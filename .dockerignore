@@ -1,0 +1,8 @@
+.git
+.env*
+datasets/
+node_modules/
+**/node_modules/
+target/
+.venv/
+mlruns/

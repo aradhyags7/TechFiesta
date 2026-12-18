@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "R1",
+  "snapshot_id": "S1",
+  "allocation_ids": [
+    "AL1"
+  ],
+  "evidence_ids": [
+    "EV1"
+  ],
+  "budget_exhausted": false
+}

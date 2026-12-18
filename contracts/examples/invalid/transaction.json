@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0.0",
+  "transaction_id": "TX-01",
+  "dataset_id": "synthetic-01",
+  "source_account_id": "A",
+  "destination_account_id": "B",
+  "amount_minor": -1,
+  "currency": "INR",
+  "timestamp": "2026-01-01T10:00:00Z"
+}

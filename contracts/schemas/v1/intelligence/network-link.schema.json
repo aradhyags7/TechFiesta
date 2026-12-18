@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "intelligence/network-link",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_ring_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_ring_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "observed_transfer",
+        "shared_identifier",
+        "similarity"
+      ]
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_ring_id",
+    "target_ring_id",
+    "kind",
+    "evidence_ids"
+  ],
+  "additionalProperties": false
+}
