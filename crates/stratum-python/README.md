@@ -1,0 +1,118 @@
+# M5 native worker handoff
+
+Use the [synthetic job](../stratum-cli/tests/job.json) to exercise both
+entry points. Its batch and request match the repository fixtures.
+The graph, snapshot, ring, observation time and policy are synthetic
+test context. This adapter accepts small JSON inputs.
+
+## Build and check
+
+Run from the repository root with Rust, Cargo and a Python 3.11+ virtual
+environment. The CLI builds without Python. For the Python package, pip
+uses Maturin to build a wheel from this checkout.
+
+```sh
+cargo build --manifest-path crates/Cargo.toml -p stratum-cli
+cargo test --manifest-path crates/Cargo.toml --workspace
+python -m pip install ./crates/stratum-python
+python -m unittest discover -s crates/stratum-python/tests -v
+```
+
+The parity tests use the debug CLI by default. Set `STRATUM_CLI` to an
+alternate executable path to check a release build. For a redistributable
+wheel, run `maturin build --release --manifest-path crates/stratum-python/Cargo.toml`
+with Maturin installed. Build separately for each operating system and
+architecture.
+
+### CLI
+
+```powershell
+Get-Content -Raw crates/stratum-cli/tests/job.json | & crates/target/debug/stratum-cli.exe afce
+```
+
+On Unix use `crates/target/debug/stratum-cli afce < crates/stratum-cli/tests/job.json`.
+Send exactly one UTF-8 JSON job on stdin. Success writes one JSON response
+to stdout. A rejected job exits 1 with an error code in JSON on stderr.
+Incorrect command usage exits 2.
+
+### Python
+
+```python
+import json
+from pathlib import Path
+import stratum_native as native
+
+job = json.loads(Path("crates/stratum-cli/tests/job.json").read_text())
+handle = native.load_snapshot(job["batch"], job["manifest"])
+try:
+    response = native.run_afce(handle, job["request"], job["config"])
+    print(response["manifest"]["stop"], response["manifest_sha256"])
+finally:
+    native.close_snapshot(handle)
+```
+
+Native code copies the input into a frozen ledger. Multiple calls can share
+one handle. Rust holds its own reference during each run and releases the
+Python interpreter lock during computation. Closing twice is safe. Calls
+that already pinned the ledger retain it until they finish. A later call
+raises `NativeError("snapshot_closed")`. Bound concurrent work in the worker.
+
+## Input responsibilities
+
+* **Shrikar** supplies normalized v1 transaction rows, the dataset ID,
+  v1 graph and snapshot, and optionally a map named `source_sequence`
+  from transaction ID to a comparable nonnegative source sequence.
+  Omit unknown values. Filter by observation availability upstream.
+* **Harsh** supplies the unchanged v1 candidate in `config.candidate`.
+  The worker materializes distinct seed IDs in the v1 request. Match
+  snapshot and ring IDs. Validate candidate accounts and seeds against
+  the pinned ledger. Paths may leave the community. The example reaches
+  C from candidate accounts A and B.
+* **Run policy** fixes the actual UTC evidence collection time `observed_at`,
+  event count limit `depth`, consecutive `gap_seconds`, total
+  `horizon_seconds`, per-currency `max_paths` and Jaccard threshold
+  `overlap_bps`. Optional `keep` defaults to 1 and `width` defaults to
+  unrestricted. Limit state pops via `request.max_states`. The worker
+  controls process resources and timeouts. No withheld labels are accepted.
+
+## Response and retries
+
+The job, configuration and response envelope are internal. Only the
+individual **v1** result, metrics, allocation and evidence objects follow
+the shared schemas. No new API route or event is implied.
+
+1. Inspect `manifest.stop`, `certified` and per-currency counters. A state
+   limit retains verified partial evidence with `budget_exhausted=true`.
+   A dropped heuristic state suppresses the v1 projection. A null `v1`
+   requires review of internal status before any publication. An empty
+   allocation list can be a valid completed search.
+2. Keep each lead separate. Every ordered path pairs its transaction IDs
+   with an integer amount. The sample carries 9,000,000 INR minor units
+   across both events. The two rows represent one source amount. Resolve
+   allocation and evidence IDs within the same run and immutable snapshot.
+   Wide aggregate amounts and objective numerators are decimal strings in
+   the internal manifest.
+3. Pin input artifacts and the actual engine build in durable worker
+   storage. Compare `manifest.context_sha256` on retries using the same
+   run ID. Reject conflicts. Preserve `observed_at` on identical retries.
+   The ledger digest includes normalized accounts, events and known order.
+   The manifest digest covers the native JSON serialization of the manifest
+   and excludes elapsed time. These digests are native comparison keys.
+   A digest alone cannot retrieve a stored object.
+4. Save the manifest and matching records before emitting completion.
+   The adapter owns no database, event stream, retry registry or HTTP route.
+
+## Failure handling
+
+Catch `stratum_native.NativeError` and inspect `exc.args[0]`. The CLI
+returns the same engine codes in its `error` field.
+
+| Code | Worker action |
+| --- | --- |
+| invalid_job, invalid_json, invalid_batch, invalid_manifest, invalid_ledger | Check shape, IDs, source order, timestamps, currency and membership. |
+| invalid_request, invalid_config, invalid_candidate, snapshot_mismatch, unknown_seed | Correct the input or join before retrying. |
+| path_limit | Enumeration exceeded its guard. Review the configuration under a fresh run ID. |
+| snapshot_closed | Load the pinned batch and manifest again. |
+| search_failed, internal_error | Record failure and investigate. Never publish a successful result. |
+
+Prism and simulation entry points belong to later milestones.

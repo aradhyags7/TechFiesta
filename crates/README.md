@@ -111,4 +111,11 @@ Cancellation, deadline and heuristic loss withhold this projection. Keep
 those statuses, ordered paths, grouping and alternatives internal pending
 schema review. Do not infer path matching from per-event totals.
 
+## M5 worker integration
+
+The [Python and CLI guide](stratum-python/README.md) covers the installed
+wheel, native snapshot lifecycle, candidate joins, typed failures and
+retry checks. Both entry points use the same AFCE adapter. The
+[synthetic job](stratum-cli/tests/job.json) is a local integration fixture.
+
 Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before working here.
