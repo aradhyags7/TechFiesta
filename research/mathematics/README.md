@@ -1,6 +1,6 @@
 # STRATUM native reconstruction design
 
-Aradhya · M0 · `docs/aradhya-m0-flow-design` · proposed for review against
+Aradhya · M0 · `feature/aradhya-algorithms-and-systems` · proposed for review against
 [v1](../../contracts/COMPATIBILITY.md). This design covers the native engine.
 The examples are synthetic acceptance criteria. No benchmark or detection
 claim follows from them.
@@ -19,14 +19,14 @@ two-event path has capacity 9,000,000. Sending that much leaves 1,000,000
 and 0 respectively. At 299 seconds there is no eligible continuation.
 Residuals have unknown purpose. An attribution is a possible explanation.
 
-| Task and proposed branch | Owned locations | Acceptance before advancing |
+| Milestone and task | Owned locations | Acceptance before advancing |
 | --- | --- | --- |
-| A1 · feature/aradhya-a1-ledger | crates/stratum-{core,data,graph} | Frozen snapshot, directed parallel events, checked minor units, tied order, fixture parsing |
-| A2 · feature/aradhya-allocation | crates/stratum-flow | Atomic path commits, split and merge checks, rollback on failure |
-| A2 · feature/aradhya-oracle | packages/reference | Independent enumeration and bounded integer solution |
-| A3 · feature/aradhya-exact | crates/stratum-afce | Match oracle objectives, verify every bound on tiny cases |
-| A3 · feature/aradhya-budget | crates/stratum-afce | Replay state limits and return only complete feasible incumbents |
-| A4 · feature/aradhya-bridge | crates/stratum-python and stratum-cli | Worker resolves every returned ID against its pinned snapshot |
+| A1 · M1 ledger | crates/stratum-{core,data,graph} | Frozen snapshot, directed parallel events, checked minor units, tied order, fixture parsing |
+| A2 · M2 allocation | crates/stratum-flow | Atomic path commits, split and merge checks, rollback on failure |
+| A2 · M2 oracle | packages/reference | Independent enumeration and bounded integer solution |
+| A3 · M3 exact search | crates/stratum-afce | Match oracle objectives, verify every bound on tiny cases |
+| A3 · M4 budgeted search | crates/stratum-afce | Replay state limits and return only complete feasible incumbents |
+| A4 · M5 bindings | crates/stratum-python and stratum-cli | Worker resolves every returned ID against its pinned snapshot |
 
 Later tasks separate Prism overlays, any requested simulator acceleration,
 benchmarks/ and experiments/ablations/afce/. Keep root build settings,
