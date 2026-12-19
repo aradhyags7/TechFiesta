@@ -1,5 +1,5 @@
 [workspace]
-members = ["stratum-core", "stratum-data", "stratum-graph"]
+members = ["stratum-core", "stratum-data", "stratum-graph", "stratum-flow"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -8,3 +8,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stratum-core = { path = "stratum-core" }
 stratum-data = { path = "stratum-data" }
+stratum-graph = { path = "stratum-graph" }
+stratum-flow = { path = "stratum-flow" }
