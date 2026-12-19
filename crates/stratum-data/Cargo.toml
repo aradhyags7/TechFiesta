@@ -1,0 +1,9 @@
+[package]
+name = "stratum-data"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+stratum-core.workspace = true
+serde_json.workspace = true
