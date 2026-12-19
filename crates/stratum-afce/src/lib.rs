@@ -2,6 +2,7 @@
 mod anytime;
 pub use anytime::*;
 pub mod evidence;
+mod trace;
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeSet;
 use stratum_flow::{Allocation, Model};
@@ -55,6 +56,7 @@ struct Node<'a> {
     cap: u64,
     upper: u128,
     serial: u64,
+    parent: Option<u64>,
 }
 
 impl Node<'_> {
@@ -113,6 +115,7 @@ fn enqueue<'a>(
     a: Allocation<'a>,
     cursor: usize,
     cap: u64,
+    parent: Option<u64>,
 ) {
     let upper = bound(&a, cursor, cap);
     queue.insert(Node {
@@ -121,6 +124,7 @@ fn enqueue<'a>(
         cap,
         upper,
         serial: metrics.generated,
+        parent,
     });
     metrics.generated += 1;
 }

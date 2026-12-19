@@ -95,27 +95,7 @@ impl Report<'_> {
             pruned += part.metrics.pruned;
             publish &= part.metrics.heuristic_dropped == 0;
             for (rank, a) in part.hypotheses.iter().enumerate() {
-                let mut paths: Vec<_> = a
-                    .amounts()
-                    .iter()
-                    .map(|(&i, &amount)| {
-                        let ids = model.paths()[i]
-                            .events
-                            .iter()
-                            .map(|k| k.as_str().to_owned())
-                            .collect::<Vec<_>>();
-                        (ids, amount)
-                    })
-                    .collect();
-                paths.sort();
-                let hid = digest(json!([
-                    "hypothesis-v1",
-                    ledger.dataset_id().as_str(),
-                    snapshot,
-                    run_id,
-                    currency,
-                    paths
-                ]));
+                let (hid, paths) = identify(a, request, currency);
                 let audit = a.audit();
                 let ids: Vec<_> = audit.events.keys().map(|k| k.as_str()).collect();
                 let (representative_id, shared, union) = group(
@@ -176,4 +156,33 @@ fn representatives_prevent_transitive_chaining() {
             expected
         );
     }
+}
+
+pub(crate) fn identify(
+    a: &stratum_flow::Allocation<'_>,
+    request: &stratum_core::Request,
+    currency: &str,
+) -> (String, Vec<(Vec<String>, u64)>) {
+    let mut paths: Vec<_> = a
+        .amounts()
+        .iter()
+        .map(|(&i, &amount)| {
+            let ids = a.model().paths()[i]
+                .events
+                .iter()
+                .map(|k| k.as_str().to_owned())
+                .collect::<Vec<_>>();
+            (ids, amount)
+        })
+        .collect();
+    paths.sort();
+    let hid = digest(json!([
+        "hypothesis-v1",
+        a.model().ledger().dataset_id().as_str(),
+        request.snapshot_id.as_str(),
+        request.run_id.as_str(),
+        currency,
+        paths
+    ]));
+    (hid, paths)
 }

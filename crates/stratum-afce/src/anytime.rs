@@ -28,6 +28,16 @@ pub enum Stop {
     Cancelled,
     Deadline,
 }
+impl Stop {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::StateLimit => "state_limit",
+            Self::FrontierEmpty => "frontier_empty",
+            Self::Cancelled => "cancelled",
+            Self::Deadline => "deadline",
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct Controls<'a> {
@@ -48,6 +58,7 @@ pub struct Partition<'a> {
 
 #[derive(Debug)]
 pub struct Report<'a> {
+    pub(crate) trace: Option<serde_json::Value>,
     pub(crate) run: &'a Run<'a>,
     pub(crate) stop: Stop,
     policy: Policy,
@@ -56,6 +67,9 @@ pub struct Report<'a> {
 }
 
 impl<'a> Report<'a> {
+    pub fn trace(&self) -> Option<&serde_json::Value> {
+        self.trace.as_ref()
+    }
     pub fn run(&self) -> &'a Run<'a> {
         self.run
     }
@@ -80,6 +94,7 @@ impl<'a> Report<'a> {
 }
 
 pub(super) struct Engine<'a> {
+    pub(super) dropped: Option<u64>,
     pub(super) queue: BTreeSet<Node<'a>>,
     pub(super) metrics: Metrics,
     pub(super) archive: Vec<Allocation<'a>>,
@@ -98,10 +113,11 @@ impl<'a> Engine<'a> {
         };
         // A fully masked Prism partition has a known zero optimum.
         if !model.seeds().is_empty() {
-            enqueue(&mut queue, &mut metrics, root, 0, cap);
+            enqueue(&mut queue, &mut metrics, root, 0, cap, None);
             metrics.peak_frontier = 1;
         }
         Ok(Self {
+            dropped: None,
             metrics,
             queue,
             archive: vec![],
@@ -126,8 +142,10 @@ impl<'a> Engine<'a> {
         Ok(())
     }
     pub(super) fn step(&mut self, prune: bool) -> Result<(), Error> {
+        self.dropped = None;
         let Node {
             mut allocation,
+            serial,
             cursor,
             cap,
             upper,
@@ -169,6 +187,7 @@ impl<'a> Engine<'a> {
                 allocation.clone(),
                 cursor,
                 cap - 1,
+                Some(serial),
             );
             allocation.commit(cursor, cap)?;
             // A generated child is feasible even if it never reaches the front.
@@ -186,13 +205,14 @@ impl<'a> Engine<'a> {
             allocation,
             next,
             next_cap,
+            Some(serial),
         );
         if self
             .policy
             .width
             .is_some_and(|w| self.queue.len() > w.get())
         {
-            self.queue.pop_first();
+            self.dropped = self.queue.pop_first().map(|n| n.serial);
             self.metrics.heuristic_dropped += 1;
         }
         self.metrics.peak_frontier = self.metrics.peak_frontier.max(self.queue.len());
@@ -218,6 +238,16 @@ pub fn anytime<'a>(
     policy: Policy,
     controls: Controls<'_>,
 ) -> Result<Report<'a>, Error> {
+    traced(run, policy, controls, 0)
+}
+
+pub fn traced<'a>(
+    run: &'a Run<'_>,
+    policy: Policy,
+    controls: Controls<'_>,
+    limit: usize,
+) -> Result<Report<'a>, Error> {
+    let mut trace = super::trace::Trace::new(limit);
     let start = Instant::now();
     let mut engines = Vec::new();
     for (currency, m) in run.models() {
@@ -226,7 +256,7 @@ pub fn anytime<'a>(
     let mut remaining = run.request().max_states.get();
     let stop = 'run: loop {
         let mut advanced = false;
-        for (_, _, engine) in &mut engines {
+        for (currency, _, engine) in &mut engines {
             if engine.queue.is_empty() {
                 continue;
             }
@@ -242,7 +272,7 @@ pub fn anytime<'a>(
             if remaining == 0 {
                 break 'run Stop::StateLimit;
             }
-            engine.step(true)?;
+            trace.step(run.request(), currency, engine)?;
             remaining -= 1;
             advanced = true;
         }
@@ -254,11 +284,14 @@ pub fn anytime<'a>(
         .into_iter()
         .map(|(code, den, e)| (code, e.finish(den)))
         .collect();
-    Ok(Report {
+    let mut report = Report {
+        trace: None,
         run,
         stop,
         policy,
         partitions,
         elapsed_ms: start.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
-    })
+    };
+    report.trace = trace.finish(&report);
+    Ok(report)
 }
