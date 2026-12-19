@@ -59,4 +59,56 @@ The path set and frontier may grow exponentially. State counts exclude
 path generation. This release returns one exact witness or an error.
 The test-only JSON-lines adapter is internal to the oracle comparison.
 
+## M4 budgeted AFCE
+
+Use the same frozen `Run` as M3. See [the budget and evidence tests](stratum-afce/tests/anytime.rs)
+for complete examples.
+
+```rust
+let report = stratum_afce::anytime(&run, Default::default(), Default::default())?;
+let records = report.evidence(observed_at, 5000)?;
+```
+
+The second argument to `anytime` is a `Policy`. By default it retains one
+verified witness and applies no heuristic queue limit. Increase `keep` for
+additional distinct feasible examples. They may include partial allocations
+completed with zeros. Only the best objective can be certified. Setting
+`width` drops the lowest priority waiting state on overflow per currency.
+Peak frontier counts retained entries after trimming. This is a state count,
+not a byte limit.
+
+The third argument accepts an optional cancellation flag and monotonic
+deadline. The search checks both before each pop. It visits nonempty
+currencies in lexicographic round-robin order and shares `max_states`.
+One pop includes at most two child states. Generation, bound computation,
+verification and archive maintenance cost time within that step. Neither
+interrupts nor timing include the earlier graph and path preparation.
+
+Read `stop()` and `certified()` separately. An empty frontier after heuristic
+drops carries no optimality claim. Each partition's best numerator and
+optional upper bound use its own denominator. Empty archives have value
+zero. A missing upper bound means no certified gap is available. Safe
+prunes and heuristic drops have independent counters.
+
+### Evidence handoff
+
+Supply an actual UTC collection time at or after the snapshot cutoff and
+a Jaccard threshold in basis points from 1 to 10,000. The 50% example
+is illustrative. Compare event ID sets only within one snapshot and currency,
+in score order against existing representatives. Store intersection and
+union counts. A shared event places both hypotheses in overlapping time
+windows. Grouping never combines their amounts.
+
+Lead IDs hash a versioned JSON array of dataset, snapshot, run, currency
+and sorted path/amount pairs with SHA-256. Allocation IDs incorporate
+the lead, event and debit. Evidence IDs also bind the observation time.
+The source ledger retains the observed amounts. The worker must bind each
+run ID to its immutable inputs, ring, configuration and build before storage.
+
+`Bundle.v1` contains only winner references per currency and the associated
+closed v1 records. A state limit sets `budget_exhausted` when work remains.
+Cancellation, deadline and heuristic loss withhold this projection. Keep
+those statuses, ordered paths, grouping and alternatives internal pending
+schema review. Do not infer path matching from per-event totals.
+
 Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before working here.

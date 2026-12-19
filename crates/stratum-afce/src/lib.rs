@@ -1,6 +1,9 @@
-//! Serial exact-small AFCE. Failure to exhaust the frontier is never an optimum.
+//! Serial AFCE with separate exact and anytime result types.
+mod anytime;
+pub use anytime::*;
+pub mod evidence;
 use std::cmp::{Ordering, Reverse};
-use std::collections::BinaryHeap;
+use std::collections::BTreeSet;
 use stratum_flow::{Allocation, Model};
 
 /// Process currencies in code order, charging each pop to the request once.
@@ -22,6 +25,7 @@ pub struct Metrics {
     pub popped: u64,
     pub generated: u64,
     pub pruned: u64,
+    pub heuristic_dropped: u64,
     pub peak_frontier: usize,
 }
 
@@ -104,14 +108,14 @@ fn bound(a: &Allocation<'_>, cursor: usize, cap: u64) -> u128 {
 }
 
 fn enqueue<'a>(
-    queue: &mut BinaryHeap<Node<'a>>,
+    queue: &mut BTreeSet<Node<'a>>,
     metrics: &mut Metrics,
     a: Allocation<'a>,
     cursor: usize,
     cap: u64,
 ) {
     let upper = bound(&a, cursor, cap);
-    queue.push(Node {
+    queue.insert(Node {
         allocation: a,
         cursor,
         cap,
@@ -119,7 +123,6 @@ fn enqueue<'a>(
         serial: metrics.generated,
     });
     metrics.generated += 1;
-    metrics.peak_frontier = metrics.peak_frontier.max(queue.len());
 }
 
 /// Explore at most max_states queue pops. No partial result escapes on a limit.
@@ -129,82 +132,22 @@ pub fn exact<'a>(model: &'a Model<'_>, max_states: u64) -> Result<Optimum<'a>, E
 }
 
 fn search<'a>(model: &'a Model<'_>, max_states: u64, prune: bool) -> Result<Optimum<'a>, Error> {
-    let mut metrics = Metrics::default();
-    let mut best = model.empty();
-    let mut queue = BinaryHeap::new();
-    let root_cap = if model.paths().is_empty() {
-        0
-    } else {
-        best.available(0)?
-    };
-    enqueue(&mut queue, &mut metrics, model.empty(), 0, root_cap);
-    while !queue.is_empty() {
-        if metrics.popped >= max_states {
-            return Err(Error::StateLimit(metrics));
+    let mut engine = Engine::new(model, Policy::default())?;
+    while !engine.queue.is_empty() {
+        if engine.metrics.popped >= max_states {
+            return Err(Error::StateLimit(engine.metrics));
         }
-        let Node {
-            mut allocation,
-            cursor,
-            cap,
-            upper,
-            ..
-        } = queue.pop().unwrap();
-        metrics.popped += 1;
-        if prune && upper < best.numerator() {
-            metrics.pruned += 1;
-            continue;
-        }
-        if allocation.numerator() > best.numerator()
-            || (best.amounts().is_empty() && !allocation.amounts().is_empty())
-        {
-            best = allocation.clone();
-        }
-        if cursor == model.paths().len() {
-            continue;
-        }
-        // Sorted nonnegative rewards make the entire suffix worth zero.
-        // Complete it once, preferring a witness over an empty optimum.
-        if prune && model.paths()[cursor].reward == 0 {
-            if best.amounts().is_empty() {
-                for i in cursor..model.paths().len() {
-                    let amount = if i == cursor {
-                        cap
-                    } else {
-                        allocation.available(i)?
-                    };
-                    if amount > 0 {
-                        allocation.commit(i, amount)?;
-                        best = allocation;
-                        break;
-                    }
-                }
-            }
-            continue;
-        }
-        // Split [0,cap] into the singleton cap and [0,cap-1]. This avoids
-        // materializing millions of sibling states for a single large transfer.
-        if cap > 0 {
-            enqueue(
-                &mut queue,
-                &mut metrics,
-                allocation.clone(),
-                cursor,
-                cap - 1,
-            );
-            allocation.commit(cursor, cap)?;
-        }
-        let next = cursor + 1;
-        let next_cap = if next < model.paths().len() {
-            allocation.available(next)?
-        } else {
-            0
-        };
-        enqueue(&mut queue, &mut metrics, allocation, next, next_cap);
+        engine.step(prune)?;
     }
-    verify(&best)?;
+    let allocation = engine
+        .archive
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| model.empty());
+    verify(&allocation)?;
     Ok(Optimum {
-        allocation: best,
-        metrics,
+        allocation,
+        metrics: engine.metrics,
     })
 }
 

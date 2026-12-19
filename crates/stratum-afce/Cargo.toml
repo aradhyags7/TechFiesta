@@ -6,9 +6,10 @@ publish = false
 
 [dependencies]
 stratum-flow.workspace = true
+sha2 = "0.10"
+serde_json.workspace = true
+stratum-core.workspace = true
 
 [dev-dependencies]
-stratum-core.workspace = true
 stratum-graph.workspace = true
 stratum-data.workspace = true
-serde_json.workspace = true

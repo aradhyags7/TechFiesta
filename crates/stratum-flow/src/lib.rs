@@ -41,6 +41,7 @@ pub struct Model<'a> {
 }
 
 /// Frozen request partitions with one shared search budget.
+#[derive(Debug)]
 pub struct Run<'a> {
     request: Request,
     models: BTreeMap<String, Model<'a>>,

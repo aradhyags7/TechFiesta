@@ -41,6 +41,18 @@ fn currency_partitions_share_one_budget() {
     }
     r.max_states = results["INR"].metrics.popped.try_into().unwrap();
     let short = stratum_flow::Run::new(&l, r, limits).unwrap();
+    let partial = stratum_afce::anytime(&short, Default::default(), Default::default()).unwrap();
+    assert_eq!(partial.stop(), stratum_afce::Stop::StateLimit);
+    assert_eq!(partial.explored(), short.request().max_states.get());
+    assert_eq!(partial.partitions()["INR"].metrics.popped, 2);
+    assert_eq!(partial.partitions()["USD"].metrics.popped, 1);
+    let records = partial
+        .evidence(l.snapshot().as_of, 5000)
+        .unwrap()
+        .v1
+        .unwrap();
+    assert_eq!(records.evidence.len(), 2);
+    assert_eq!(records.allocations.len(), 4);
     assert!(matches!(
         stratum_afce::exact_run(&short),
         Err(Error::StateLimit(_))
