@@ -7,6 +7,7 @@ use stratum_core::Instant;
 
 #[derive(Debug)]
 pub struct Lead {
+    pub support: Value,
     pub hypothesis_id: String,
     pub representative_id: String,
     pub shared: usize,
@@ -115,6 +116,19 @@ impl Report<'_> {
                     evidence.push(record.clone());
                 }
                 leads.push(Lead {
+                    support: json!({
+                        "currency": currency, "rank": rank + 1,
+                        "numerator": a.numerator().to_string(),
+                        "unresolved_seed_minor": (part.denominator / stratum_flow::SCALE - audit.source_total).to_string(),
+                        "events": audit.events.iter().map(|(id,b)|json!({
+                            "transaction_id":id.as_str(), "observed_minor":b.used+b.residual,
+                            "residual_minor":b.residual, "injected_minor":b.injected,
+                            "terminated_minor":b.terminated
+                        })).collect::<Vec<_>>(),
+                        "transitions": audit.transitions.iter().map(|((from,to),amount)|json!({
+                            "from":from.as_str(),"to":to.as_str(),"amount_minor":amount
+                        })).collect::<Vec<_>>()
+                    }),
                     hypothesis_id: hid,
                     representative_id,
                     shared,

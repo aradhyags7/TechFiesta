@@ -4,6 +4,7 @@ import json
 import stratum_native as native
 from compare import case, encode, validator
 from stratum_reference import enumerate_paths, exhaustive, highs
+from stratum_reference.handoff import check_leads
 
 REQUEST = validator("engine/counterfactual-request")
 RESULT = validator("engine/counterfactual-result")
@@ -22,6 +23,7 @@ def check(seed):
     try:
         baseline = native.run_afce(handle, data["request"], config)
         denominator = 10000 * sum(e.amount for e in rows if e.key in seeds)
+        check_leads(baseline, *enumerate_paths(rows, seeds, depth, gap, horizon), denominator)
         for account in manifest["graph"]["account_ids"]:
             request = dict(schema_version="1.0.0", scenario_id=f"{seed}-{account}", run_id="R",
                            excluded_account_ids=[account])
@@ -34,6 +36,7 @@ def check(seed):
             eligible = [key for key in seeds if key in ids]
             cap, paths = enumerate_paths(keep, eligible, depth, gap, horizon) if eligible else ({}, {})
             score = int(diff["simulated_numerator"])
+            check_leads(response["simulated"], cap, paths, denominator)
             for solver in (exhaustive, highs):
                 expected = solver(cap, paths)
                 if expected.status != "optimal" or expected.objective != score:

@@ -33,6 +33,19 @@ def execute(payload):
 
 
 class WorkerTests(unittest.TestCase):
+    def test_same_handle_rejects_conflicting_retry_but_allows_trace(self):
+        data = job()
+        handle = native.load_snapshot(data["batch"], data["manifest"])
+        self.addCleanup(native.close_snapshot, handle)
+        first = native.run_afce(handle, data["request"], data["config"])
+        replay = native.run_afce(handle, data["request"], dict(data["config"], trace_limit=1))
+        self.assertEqual(first["manifest_sha256"], replay["manifest_sha256"])
+        with self.assertRaisesRegex(native.NativeError, "^run_conflict$"):
+            native.run_afce(handle, data["request"], dict(data["config"], gap_seconds=299))
+        other = native.run_afce(handle, dict(data["request"], run_id="second"),
+                                dict(data["config"], gap_seconds=299))
+        self.assertEqual(other["manifest"]["leads"], [])
+
     def test_cli_matches_wheel(self):
         for budget, width, gap in [(100, None, 600), (1, None, 600),
                                    (100, 1, 600), (100, None, 299)]:

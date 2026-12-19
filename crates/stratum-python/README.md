@@ -100,7 +100,34 @@ the shared schemas. No new API route or event is implied.
    and excludes elapsed time. These digests are native comparison keys.
    A digest alone cannot retrieve a stored object.
 4. Save the manifest and matching records before emitting completion.
-   The adapter owns no database, event stream, retry registry or HTTP route.
+   A handle remembers one context digest per successful AFCE run ID until
+   closed. Concurrent conflicting runs cannot both succeed. Trace sampling
+   can vary without changing the context. A new handle or CLI invocation
+   has no prior bindings, so cross-process enforcement stays with the worker.
+
+### Internal adapter version 2
+
+The eligibility policy `seed-boundary-v1` permits termination at a second
+seed and forbids using it as an intermediate event. Rebuild the CLI and
+wheel together. Preserve old recordings under their original build.
+Use a fresh run ID to recompute before Prism because old manifests will
+fail baseline replay. The closed v1 wire records are unchanged.
+
+Each lead's `support` records the currency, one-based rank within that
+currency, objective numerator and unresolved seed amount against the
+original denominator, including masked seed capacity in Prism. Touched
+events list observed, injected, terminated and residual amounts. An
+untouched event retains its full observed capacity. Transitions resolve
+ordered transaction IDs and attributed minor units within that lead.
+For the example job TX-01 → TX-02 carries 9,000,000. The TX-01 residual
+is 1,000,000. Reversing the transition or increasing it by one fails
+the independent support check. Each partition also records the eligible
+path count, generated states and peak frontier. The archive holds examples
+encountered during top-one search without a global top-K guarantee.
+
+Keep this metadata internal pending review with Shrikar, Mayur and
+Sameera. The worker should preserve the original ring score, snapshot and
+build. Display partial status even when a verified witness exists.
 
 ## Failure handling
 
@@ -113,6 +140,7 @@ returns the same engine codes in its `error` field.
 | invalid_request, invalid_config, invalid_candidate, snapshot_mismatch, unknown_seed | Correct the input or join before retrying. |
 | path_limit | Enumeration exceeded its guard. Review the configuration under a fresh run ID. |
 | snapshot_closed | Load the pinned batch and manifest again. |
+| run_conflict | Retry with the original context or assign a fresh ID for a changed run. |
 | search_failed, internal_error | Record failure and investigate. Never publish a successful result. |
 
 ## M6 Prism

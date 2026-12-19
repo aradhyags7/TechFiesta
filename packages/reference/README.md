@@ -19,7 +19,9 @@ currency. The oracle scans all rows independently of the Rust graph.
 `exhaustive` checks every bounded integer vector up to a configurable product
 limit. `highs` solves an integer packing model with one constraint per event
 and rechecks the witness in Python. Compare numerators only for optimal
-results. A timeout can include a feasible witness. A size limit yields no
+results. A timeout can include a feasible witness. HiGHS records its
+configured time limit and finite solver upper bound when available.
+A size limit yields no
 claim. Scores use temporal utility scaled by 10,000 and half-up rounding.
 
 The last command requires Cargo. It runs 100 seeded synthetic cases through
@@ -42,11 +44,11 @@ as matches when both values are zero.
 | State budget | Unrestricted | Width one |
 | ---: | ---: | ---: |
 | 1 | 72 | 72 |
-| 2 | 78 | 78 |
-| 4 | 82 | 85 |
-| 8 | 93 | 94 |
-| 32 | 99 | 94 |
-| 100,000 | 100 | 94 |
+| 2 | 79 | 79 |
+| 4 | 84 | 87 |
+| 8 | 94 | 95 |
+| 32 | 99 | 95 |
+| 100,000 | 100 | 95 |
 
 The width-one policy can discard a better branch permanently. These counts
 measure objective agreement on the generated inputs only. They do not
@@ -54,10 +56,15 @@ estimate detection accuracy or production performance.
 
 ### M6 filtered-ledger comparison
 
-With the M6 wheel installed in the same environment and the reference
+With the current wheel installed in the same environment and the reference
 package on PYTHONPATH, run `python packages/reference/tests/compare_prism.py`
 from the repository root. Each of 100 graphs is tested with six separate
 account exclusions. Both independent solvers rebuild the eligible path
 set from filtered rows. The script checks v1 counterfactual schemas, fixed
 denominators, removed event counts, certified objectives, allocation
 membership and unchanged baseline digests.
+The independent single-currency checker also reconstructs every lead's
+paths, objective, transitions, source and terminal amounts, residuals,
+allocation IDs and evidence IDs. It checks the winner projection separately.
+These results use the corrected seed boundary. A path can end at a second
+seed but cannot extend beyond it.

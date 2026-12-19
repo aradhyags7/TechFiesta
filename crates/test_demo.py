@@ -50,7 +50,7 @@ class DemoTest(unittest.TestCase):
                 demo.rehearse(self.binary)
 
     def test_semantic_corruption(self):
-        for error in ("capacity", "references", "stop", "witness"):
+        for error in ("capacity", "references", "stop", "witness", "support"):
             with self.subTest(error=error):
                 record = deepcopy(self.record["baseline"])
                 if error == "capacity":
@@ -59,6 +59,8 @@ class DemoTest(unittest.TestCase):
                     record["v1"]["result"]["evidence_ids"] = []
                 elif error == "stop":
                     record["trace"]["certified"] = False
+                elif error == "support":
+                    record["manifest"]["leads"][0]["support"]["transitions"][0]["amount_minor"] += 1
                 else:
                     record["manifest"]["leads"][0]["paths"][0][0].reverse()
                 with self.assertRaisesRegex(ValueError, error):

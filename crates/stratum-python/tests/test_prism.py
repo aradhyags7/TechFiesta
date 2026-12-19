@@ -93,10 +93,12 @@ class PrismTests(unittest.TestCase):
 
     def test_partial_and_heuristic_comparisons(self):
         for width in (None, 1):
+            run_id = f"partial-{width}"
+            self.data["request"]["run_id"] = run_id
             self.data["request"]["max_states"] = 1
             self.data["config"]["width"] = width
             partial = self.afce()
-            result = native.run_prism(self.handle, partial, request("X"))
+            result = native.run_prism(self.handle, partial, dict(request("X"), run_id=run_id))
             self.assertFalse(result["baseline_certified"])
             self.assertFalse(result["comparisons"][0]["certified_comparison"])
             self.assertEqual(result["baseline_stop"], "state_limit")

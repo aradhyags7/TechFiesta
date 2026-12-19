@@ -29,6 +29,7 @@ pub enum Failure {
     Manifest,
     Ledger,
     Request,
+    Conflict,
     Config,
     Snapshot,
     Ring,
@@ -54,6 +55,7 @@ impl Failure {
             Self::Manifest => "invalid_manifest",
             Self::Ledger => "invalid_ledger",
             Self::Request => "invalid_request",
+            Self::Conflict => "run_conflict",
             Self::Config => "invalid_config",
             Self::Snapshot => "snapshot_mismatch",
             Self::Ring => "invalid_candidate",
@@ -67,6 +69,7 @@ impl Failure {
 }
 
 pub struct Handle {
+    runs: std::sync::Mutex<std::collections::HashMap<String, String>>,
     history: Option<Value>,
     ledger: Ledger,
     accounts: BTreeSet<Id>,
@@ -118,7 +121,18 @@ impl Handle {
     pub fn run(&self, request: &str, config: &str) -> Result<Value, Failure> {
         let (run, c) = self.prepare(request, config)?;
         let report = solve(&run, &c)?;
-        self.render(&report, &c, None)
+        let output = self.render(&report, &c, None)?;
+        let context = output["manifest"]["context_sha256"]
+            .as_str()
+            .ok_or(Failure::Internal)?;
+        let mut runs = self.runs.lock().map_err(|_| Failure::Internal)?;
+        let bound = runs
+            .entry(run.request().run_id.as_str().to_owned())
+            .or_insert_with(|| context.to_owned());
+        if bound != context {
+            return Err(Failure::Conflict);
+        }
+        Ok(output)
     }
 
     fn prepare(&self, request: &str, config: &str) -> Result<(Run<'_>, Config), Failure> {
@@ -176,7 +190,9 @@ impl Handle {
             .map_err(|_| Failure::Config)?;
         let req = run.request();
         let mut context = json!({
-            "adapter_version": 1,
+            "adapter_version": 2,
+            "eligibility": "seed-boundary-v1",
+            "mode": "budgeted",
             "engine_version": env!("CARGO_PKG_VERSION"),
             "objective": "temporal-10000-v1",
             "dataset_id": self.ledger.dataset_id().as_str(),
@@ -212,6 +228,9 @@ impl Handle {
                 json!({
                     "currency": currency,
                     "explored": p.metrics.popped,
+                    "generated": p.metrics.generated,
+                    "peak_frontier": p.metrics.peak_frontier,
+                    "eligible_paths": run.models()[*currency].paths().len(),
                     "safe_pruned": p.metrics.pruned,
                     "heuristic_dropped": p.metrics.heuristic_dropped,
                     "pending": p.pending,
@@ -227,6 +246,7 @@ impl Handle {
             .map(|lead| {
                 json!({
                     "hypothesis_id": lead.hypothesis_id,
+                    "support": lead.support,
                     "representative_id": lead.representative_id,
                     "shared": lead.shared,
                     "union": lead.union,

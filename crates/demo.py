@@ -88,6 +88,17 @@ def validate_run(job, response):
         require(remaining[key] >= 0 and row["currency"] == events[key]["currency"],
                 "capacity or currency mismatch")
     lead = response["manifest"]["leads"][0]
+    support = lead["support"]
+    start, end = events
+    require(support["transitions"] == [{"from": start, "to": end, "amount_minor": 800}]
+            and support["currency"] == "INR" and support["rank"] == 1
+            and support["numerator"] == "8000000"
+            and support["unresolved_seed_minor"] == str(remaining[start])
+            and support["events"] == [
+                dict(transaction_id=k, observed_minor=events[k]["amount_minor"],
+                     residual_minor=remaining[k], injected_minor=800 if k == start else 0,
+                     terminated_minor=800 if k == end else 0) for k in sorted(events)
+            ], "inconsistent support")
     require(lead["paths"] == [[list(events), 800]] and lead["source_minor"] == "800"
             and lead["allocations"] == v1["allocations"]
             and [lead["evidence"]] == v1["evidence"]

@@ -203,6 +203,7 @@ impl Handle {
             hash.update(serde_json::to_vec(&row).unwrap());
         }
         Ok(Self {
+            runs: Default::default(),
             history,
             ledger,
             accounts,
