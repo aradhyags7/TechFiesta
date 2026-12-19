@@ -115,4 +115,42 @@ returns the same engine codes in its `error` field.
 | snapshot_closed | Load the pinned batch and manifest again. |
 | search_failed, internal_error | Record failure and investigate. Never publish a successful result. |
 
-Prism and simulation entry points belong to later milestones.
+## M6 Prism
+
+Pass the full saved AFCE response as the baseline. This example uses the
+same installed package and synthetic job as above.
+
+```python
+import json
+from pathlib import Path
+import stratum_native as native
+
+job = json.loads(Path("crates/stratum-cli/tests/job.json").read_text())
+request = dict(schema_version="1.0.0", scenario_id="P1", run_id="R1",
+               excluded_account_ids=["B"])
+handle = native.load_snapshot(job["batch"], job["manifest"])
+try:
+    baseline = native.run_afce(handle, job["request"], job["config"])
+    comparison = native.run_prism(handle, baseline, request)
+    print(comparison["comparisons"])
+finally:
+    native.close_snapshot(handle)
+```
+
+For the CLI, send one object with `batch`, `manifest`, `baseline` and
+`request` on stdin to `stratum-cli prism`. Only the nested request and
+the output's `result` are v1 counterfactual objects. Keep the full
+comparison envelope internal. The `simulated` field contains the separate
+AFCE response. In this example both events touch B. The simulated INR
+partition has no eligible seeds and its attributed amount is zero.
+
+Reject `invalid_scenario` for malformed exclusions, `unknown_account` for
+absent accounts and `stale_baseline` for a mismatched run, ledger, replay
+or chained simulation. Use a new scenario ID for changed exclusions.
+The worker must load a trusted saved baseline and retain its immutable
+input and engine build. Replay checks consistency, not authenticity.
+The original AFCE computation is repeated before each simulation, so
+allow for both searches in worker resource planning.
+
+See [Prism comparison semantics](../stratum-prism/README.md) for status
+handling. Deployment, persistence and endpoints remain service-owned.

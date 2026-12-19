@@ -35,6 +35,17 @@ fn run_afce(
 }
 
 #[pyfunction]
+fn run_prism(
+    py: Python<'_>,
+    handle: &Bound<'_, Snapshot>,
+    baseline: String,
+    request: String,
+) -> PyResult<String> {
+    let pinned = handle.borrow().inner.clone().ok_or(Failure::Closed)?;
+    Ok(py.detach(move || guarded(|| pinned.prism(&baseline, &request).map(|v| v.to_string())))?)
+}
+
+#[pyfunction]
 fn close_snapshot(mut handle: PyRefMut<'_, Snapshot>) {
     handle.inner.take();
 }
@@ -45,6 +56,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Snapshot>()?;
     m.add_function(wrap_pyfunction!(load_snapshot, m)?)?;
     m.add_function(wrap_pyfunction!(run_afce, m)?)?;
+    m.add_function(wrap_pyfunction!(run_prism, m)?)?;
     m.add_function(wrap_pyfunction!(close_snapshot, m)?)?;
     Ok(())
 }

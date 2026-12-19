@@ -4,7 +4,7 @@ import json
 from ._native import NativeError, Snapshot, close_snapshot
 from . import _native
 
-__all__ = ["NativeError", "Snapshot", "load_snapshot", "run_afce", "close_snapshot"]
+__all__ = ["NativeError", "Snapshot", "load_snapshot", "run_afce", "run_prism", "close_snapshot"]
 
 
 def _encode(value):
@@ -22,3 +22,8 @@ def load_snapshot(batch, manifest) -> Snapshot:
 def run_afce(handle: Snapshot, request, config) -> dict:
     """Run AFCE with explicit seeds. Only the records inside v1 are wire objects."""
     return json.loads(_native.run_afce(handle, _encode(request), _encode(config)))
+
+
+def run_prism(handle: Snapshot, baseline, request) -> dict:
+    """Compare a verified AFCE response to one account-exclusion scenario."""
+    return json.loads(_native.run_prism(handle, _encode(baseline), _encode(request)))

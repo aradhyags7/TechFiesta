@@ -2,6 +2,8 @@
 #[cfg(feature = "python")]
 mod bindings;
 mod input;
+mod prism;
+pub use prism::process_prism;
 
 use input::Config;
 use serde::Deserialize;
@@ -15,6 +17,9 @@ use stratum_graph::Ledger;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
+    Baseline,
+    Scenario,
+    Account,
     Envelope,
     Batch,
     Manifest,
@@ -33,6 +38,9 @@ pub enum Failure {
 impl Failure {
     pub fn code(self) -> &'static str {
         match self {
+            Self::Baseline => "stale_baseline",
+            Self::Scenario => "invalid_scenario",
+            Self::Account => "unknown_account",
             Self::Envelope => "invalid_job",
             Self::Batch => "invalid_batch",
             Self::Manifest => "invalid_manifest",
@@ -89,6 +97,12 @@ fn digest(value: &Value) -> String {
 
 impl Handle {
     pub fn run(&self, request: &str, config: &str) -> Result<Value, Failure> {
+        let (run, c) = self.prepare(request, config)?;
+        let report = solve(&run, &c)?;
+        self.render(&report, &c, None)
+    }
+
+    fn prepare(&self, request: &str, config: &str) -> Result<(Run<'_>, Config), Failure> {
         let mut req = stratum_data::request(request.as_bytes()).map_err(|_| Failure::Request)?;
         let mut c: Config = serde_json::from_str(config).map_err(|_| Failure::Config)?;
         let snapshot = self.ledger.snapshot();
@@ -123,20 +137,23 @@ impl Handle {
             stratum_flow::Error::Limits => Failure::Config,
             _ => Failure::Search,
         })?;
-        let report = anytime(
-            &run,
-            Policy {
-                width: c.width,
-                keep: c.keep,
-            },
-            Default::default(),
-        )
-        .map_err(|_| Failure::Search)?;
+        Ok((run, c))
+    }
+
+    fn render(
+        &self,
+        report: &stratum_afce::Report<'_>,
+        c: &Config,
+        scenario: Option<Value>,
+    ) -> Result<Value, Failure> {
+        let snapshot = self.ledger.snapshot();
+        let ring = &c.candidate;
+        let run = report.run();
         let bundle = report
             .evidence(c.observed_at, c.overlap_bps)
             .map_err(|_| Failure::Config)?;
         let req = run.request();
-        let context = json!({
+        let mut context = json!({
             "adapter_version": 1,
             "engine_version": env!("CARGO_PKG_VERSION"),
             "objective": "temporal-10000-v1",
@@ -160,6 +177,9 @@ impl Handle {
             "keep": c.keep,
             "overlap_bps": c.overlap_bps
         });
+        if let Some(scenario) = scenario {
+            context["prism"] = scenario;
+        }
         let partitions = report
             .partitions()
             .iter()
@@ -220,4 +240,16 @@ impl Handle {
             "v1": records
         }))
     }
+}
+
+fn solve<'a>(run: &'a Run<'_>, c: &Config) -> Result<stratum_afce::Report<'a>, Failure> {
+    anytime(
+        run,
+        Policy {
+            width: c.width,
+            keep: c.keep,
+        },
+        Default::default(),
+    )
+    .map_err(|_| Failure::Search)
 }

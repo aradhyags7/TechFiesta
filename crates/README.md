@@ -118,4 +118,10 @@ wheel, native snapshot lifecycle, candidate joins, typed failures and
 retry checks. Both entry points use the same AFCE adapter. The
 [synthetic job](stratum-cli/tests/job.json) is a local integration fixture.
 
+## M6 Prism
+
+[Prism](stratum-prism/README.md) reruns AFCE with selected accounts and
+their incident transfers excluded. The [Python and CLI example](stratum-python/README.md#m6-prism)
+uses the original snapshot handle and saved AFCE response.
+
 Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before working here.
