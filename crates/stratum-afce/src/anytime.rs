@@ -113,7 +113,16 @@ impl<'a> Engine<'a> {
         };
         // A fully masked Prism partition has a known zero optimum.
         if !model.seeds().is_empty() {
-            enqueue(&mut queue, &mut metrics, root, 0, cap, None);
+            enqueue(
+                &mut queue,
+                &mut metrics,
+                root,
+                0,
+                cap,
+                None,
+                #[cfg(feature = "benchmarks")]
+                false,
+            );
             metrics.peak_frontier = 1;
         }
         Ok(Self {
@@ -146,6 +155,8 @@ impl<'a> Engine<'a> {
         let Node {
             mut allocation,
             serial,
+            #[cfg(feature = "benchmarks")]
+            fifo,
             cursor,
             cap,
             upper,
@@ -188,6 +199,8 @@ impl<'a> Engine<'a> {
                 cursor,
                 cap - 1,
                 Some(serial),
+                #[cfg(feature = "benchmarks")]
+                fifo,
             );
             allocation.commit(cursor, cap)?;
             // A generated child is feasible even if it never reaches the front.
@@ -206,6 +219,8 @@ impl<'a> Engine<'a> {
             next,
             next_cap,
             Some(serial),
+            #[cfg(feature = "benchmarks")]
+            fifo,
         );
         if self
             .policy

@@ -2,6 +2,8 @@
 mod anytime;
 pub use anytime::*;
 pub mod evidence;
+#[cfg(feature = "benchmarks")]
+pub mod measurement;
 mod trace;
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeSet;
@@ -50,6 +52,8 @@ impl From<stratum_flow::Error> for Error {
 }
 
 struct Node<'a> {
+    #[cfg(feature = "benchmarks")]
+    fifo: bool,
     allocation: Allocation<'a>,
     cursor: usize,
     // The current undecided amount ranges from 0 through cap, inclusive.
@@ -61,6 +65,10 @@ struct Node<'a> {
 
 impl Node<'_> {
     fn key(&self) -> (u128, u128, Reverse<u64>) {
+        #[cfg(feature = "benchmarks")]
+        if self.fifo {
+            return (0, 0, Reverse(self.serial));
+        }
         (
             self.upper,
             self.allocation.numerator(),
@@ -116,9 +124,16 @@ fn enqueue<'a>(
     cursor: usize,
     cap: u64,
     parent: Option<u64>,
+    #[cfg(feature = "benchmarks")] fifo: bool,
 ) {
+    #[cfg(feature = "profile-bounds")]
+    let started = std::time::Instant::now();
     let upper = bound(&a, cursor, cap);
+    #[cfg(feature = "profile-bounds")]
+    measurement::record_bound(started.elapsed().as_nanos());
     queue.insert(Node {
+        #[cfg(feature = "benchmarks")]
+        fifo,
         allocation: a,
         cursor,
         cap,
