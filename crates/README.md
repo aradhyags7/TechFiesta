@@ -124,4 +124,12 @@ retry checks. Both entry points use the same AFCE adapter. The
 their incident transfers excluded. The [Python and CLI example](stratum-python/README.md#m6-prism)
 uses the original snapshot handle and saved AFCE response.
 
+## M7 simulation, tracing and historical runs
+
+The [schedule executor](stratum-simulator/README.md) accepts synthetic
+transfer intents. The [worker guide](stratum-python/README.md#m7-historical-replay-and-tracing)
+describes observation cutoffs and bounded AFCE diagnostics. See the
+[integration checks](stratum-python/tests/test_replay.py) for a schedule
+running through the Python wheel, AFCE and Prism.
+
 Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before working here.

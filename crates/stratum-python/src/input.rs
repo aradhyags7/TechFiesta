@@ -7,12 +7,102 @@ use stratum_graph::Ledger;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Arrival {
+    transaction_id: Id,
+    #[serde(deserialize_with = "stratum_core::utc")]
+    available_at: Instant,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Visibility {
+    Observed,
+    Retrospective,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct History {
+    visibility: Visibility,
+    model_version: Id,
+    #[serde(deserialize_with = "stratum_core::utc")]
+    model_cutoff: Instant,
+    #[serde(deserialize_with = "stratum_core::utc")]
+    candidate_as_of: Instant,
+    #[serde(default)]
+    arrivals: Vec<Arrival>,
+}
+
+impl History {
+    fn apply(
+        self,
+        cutoff: Instant,
+        rows: &mut Vec<stratum_core::Transaction>,
+        sequence: &mut HashMap<Id, u64>,
+    ) -> Result<serde_json::Value, Failure> {
+        if self.model_cutoff > self.candidate_as_of || self.candidate_as_of > cutoff {
+            return Err(Failure::History);
+        }
+        let mut arrivals = std::collections::BTreeMap::new();
+        for row in self.arrivals {
+            if arrivals
+                .insert(row.transaction_id, row.available_at)
+                .is_some()
+            {
+                return Err(Failure::History);
+            }
+        }
+        let ids: BTreeSet<_> = rows.iter().map(|r| &r.transaction_id).collect();
+        if sequence.keys().any(|id| !ids.contains(id)) {
+            return Err(Failure::History);
+        }
+        let mode = match self.visibility {
+            Visibility::Observed => {
+                if ids.len() != arrivals.len() || ids.iter().any(|id| !arrivals.contains_key(*id)) {
+                    return Err(Failure::History);
+                }
+                "observed"
+            }
+            Visibility::Retrospective => {
+                if !arrivals.is_empty() {
+                    return Err(Failure::History);
+                }
+                "retrospective"
+            }
+        };
+        rows.retain(|e| {
+            e.timestamp <= cutoff && arrivals.get(&e.transaction_id).is_none_or(|t| *t <= cutoff)
+        });
+        let visible: BTreeSet<_> = rows.iter().map(|r| &r.transaction_id).collect();
+        sequence.retain(|id, _| visible.contains(id));
+        let times: Vec<_> = arrivals
+            .iter()
+            .filter(|(k, _)| visible.contains(*k))
+            .map(|(k, v)| (k.as_str(), v.to_rfc3339()))
+            .collect();
+        Ok(serde_json::json!({
+            "visibility":mode,"model_version":self.model_version.as_str(),
+            "model_cutoff":self.model_cutoff.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(),
+            "candidate_as_of":self.candidate_as_of.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(),
+            "visible_transactions":visible.len(),
+            "availability_sha256":super::digest(&serde_json::json!(times))
+        }))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Manifest {
+    #[serde(default, deserialize_with = "history")]
+    history: Option<History>,
     dataset_id: Id,
     graph: Graph,
     snapshot: Snapshot,
     #[serde(default, deserialize_with = "sequence")]
     source_sequence: HashMap<Id, u64>,
+}
+fn history<'de, D: Deserializer<'de>>(d: D) -> Result<Option<History>, D::Error> {
+    History::deserialize(d).map(Some)
 }
 
 // A repeated transaction key must never silently replace its ordering evidence.
@@ -53,6 +143,8 @@ pub struct Candidate {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    #[serde(default)]
+    pub trace_limit: usize,
     pub candidate: Candidate,
     #[serde(deserialize_with = "stratum_core::utc")]
     pub observed_at: Instant,
@@ -72,8 +164,15 @@ fn one() -> NonZeroUsize {
 
 impl Handle {
     pub fn load(batch: &str, manifest: &str) -> Result<Self, Failure> {
-        let m: Manifest = serde_json::from_str(manifest).map_err(|_| Failure::Manifest)?;
-        let rows = stratum_data::transactions(batch.as_bytes()).map_err(|_| Failure::Batch)?;
+        let mut m: Manifest = serde_json::from_str(manifest).map_err(|_| Failure::Manifest)?;
+        let mut rows = stratum_data::transactions(batch.as_bytes()).map_err(|_| Failure::Batch)?;
+        if rows.iter().any(|r| r.dataset_id != m.dataset_id) {
+            return Err(Failure::Ledger);
+        }
+        let history = m
+            .history
+            .map(|h| h.apply(m.snapshot.as_of, &mut rows, &mut m.source_sequence))
+            .transpose()?;
         let accounts = m.graph.account_ids.iter().cloned().collect::<BTreeSet<_>>();
         let ledger = Ledger::build(
             m.dataset_id,
@@ -104,6 +203,7 @@ impl Handle {
             hash.update(serde_json::to_vec(&row).unwrap());
         }
         Ok(Self {
+            history,
             ledger,
             accounts,
             content_hash: format!("{:x}", hash.finalize()),

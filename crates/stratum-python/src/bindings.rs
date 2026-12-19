@@ -46,6 +46,11 @@ fn run_prism(
 }
 
 #[pyfunction]
+fn generate_simulation(py: Python<'_>, schedule: String) -> PyResult<String> {
+    Ok(py.detach(move || super::simulate(&schedule).map(|v| v.to_string()))?)
+}
+
+#[pyfunction]
 fn close_snapshot(mut handle: PyRefMut<'_, Snapshot>) {
     handle.inner.take();
 }
@@ -57,6 +62,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(load_snapshot, m)?)?;
     m.add_function(wrap_pyfunction!(run_afce, m)?)?;
     m.add_function(wrap_pyfunction!(run_prism, m)?)?;
+    m.add_function(wrap_pyfunction!(generate_simulation, m)?)?;
     m.add_function(wrap_pyfunction!(close_snapshot, m)?)?;
     Ok(())
 }

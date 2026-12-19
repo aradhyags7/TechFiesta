@@ -27,6 +27,11 @@ impl Handle {
     pub fn prism(&self, baseline: &str, request: &str) -> Result<Value, Failure> {
         let request = serde_json::from_str(request).map_err(|_| Failure::Scenario)?;
         let mut saved: Value = serde_json::from_str(baseline).map_err(|_| Failure::Baseline)?;
+        // Optional queue telemetry is outside the reproducible AFCE result.
+        saved
+            .as_object_mut()
+            .ok_or(Failure::Baseline)?
+            .remove("trace");
         let manifest = &saved["manifest"];
         let c = &manifest["context"];
         if c.get("prism").is_some()

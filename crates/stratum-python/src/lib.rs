@@ -10,13 +10,17 @@ use serde::Deserialize;
 use serde_json::{json, value::RawValue, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
-use stratum_afce::{anytime, Policy, Stop};
+use stratum_afce::{traced, Policy};
 use stratum_core::{Id, TimeDelta};
 use stratum_flow::{Limits, Run};
 use stratum_graph::Ledger;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
+    History,
+    Simulation,
+    Funds,
+    Overflow,
     Baseline,
     Scenario,
     Account,
@@ -38,6 +42,10 @@ pub enum Failure {
 impl Failure {
     pub fn code(self) -> &'static str {
         match self {
+            Self::History => "invalid_history",
+            Self::Simulation => "invalid_schedule",
+            Self::Funds => "insufficient_funds",
+            Self::Overflow => "balance_overflow",
             Self::Baseline => "stale_baseline",
             Self::Scenario => "invalid_scenario",
             Self::Account => "unknown_account",
@@ -59,6 +67,7 @@ impl Failure {
 }
 
 pub struct Handle {
+    history: Option<Value>,
     ledger: Ledger,
     accounts: BTreeSet<Id>,
     content_hash: String,
@@ -75,6 +84,16 @@ struct Job<'a> {
     request: &'a RawValue,
     #[serde(borrow)]
     config: &'a RawValue,
+}
+
+pub fn simulate(input: &str) -> Result<Value, Failure> {
+    guarded(|| {
+        stratum_simulator::execute(input).map_err(|e| match e {
+            stratum_simulator::Error::Invalid => Failure::Simulation,
+            stratum_simulator::Error::InsufficientFunds => Failure::Funds,
+            stratum_simulator::Error::Overflow => Failure::Overflow,
+        })
+    })
 }
 
 pub fn process_job(input: &str) -> Result<Value, Failure> {
@@ -121,7 +140,10 @@ impl Handle {
         {
             return Err(Failure::Ring);
         }
-        if c.observed_at < snapshot.as_of || !(1..=10000).contains(&c.overlap_bps) {
+        if c.observed_at < snapshot.as_of
+            || !(1..=10000).contains(&c.overlap_bps)
+            || c.trace_limit > 10000
+        {
             return Err(Failure::Config);
         }
         let limits = Limits {
@@ -177,6 +199,9 @@ impl Handle {
             "keep": c.keep,
             "overlap_bps": c.overlap_bps
         });
+        if let Some(history) = &self.history {
+            context["history"] = history.clone();
+        }
         if let Some(scenario) = scenario {
             context["prism"] = scenario;
         }
@@ -212,12 +237,7 @@ impl Handle {
                 })
             })
             .collect::<Vec<_>>();
-        let stop = match report.stop() {
-            Stop::StateLimit => "state_limit",
-            Stop::FrontierEmpty => "frontier_empty",
-            Stop::Cancelled => "cancelled",
-            Stop::Deadline => "deadline",
-        };
+        let stop = report.stop().code();
         let manifest = json!({
             "context": context,
             "context_sha256": digest(&context),
@@ -234,22 +254,27 @@ impl Handle {
                 "evidence": r.evidence
             })
         });
-        Ok(json!({
+        let mut output = json!({
             "manifest_sha256": digest(&manifest),
             "manifest": manifest,
             "v1": records
-        }))
+        });
+        if let Some(trace) = report.trace() {
+            output["trace"] = trace.clone();
+        }
+        Ok(output)
     }
 }
 
 fn solve<'a>(run: &'a Run<'_>, c: &Config) -> Result<stratum_afce::Report<'a>, Failure> {
-    anytime(
+    traced(
         run,
         Policy {
             width: c.width,
             keep: c.keep,
         },
         Default::default(),
+        c.trace_limit,
     )
     .map_err(|_| Failure::Search)
 }

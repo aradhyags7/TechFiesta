@@ -4,7 +4,13 @@ import json
 from ._native import NativeError, Snapshot, close_snapshot
 from . import _native
 
-__all__ = ["NativeError", "Snapshot", "load_snapshot", "run_afce", "run_prism", "close_snapshot"]
+__all__ = ["NativeError", "Snapshot", "load_snapshot", "run_afce", "run_prism",
+           "generate_simulation", "close_snapshot"]
+
+
+def generate_simulation(schedule) -> dict:
+    """Execute a seeded, synthetic transfer schedule without evaluation labels."""
+    return json.loads(_native.generate_simulation(_encode(schedule)))
 
 
 def _encode(value):

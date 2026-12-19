@@ -154,3 +154,51 @@ allow for both searches in worker resource planning.
 
 See [Prism comparison semantics](../stratum-prism/README.md) for status
 handling. Deployment, persistence and endpoints remain service-owned.
+
+## M7 historical replay and tracing
+
+For historical runs, put a `history` object in the internal snapshot
+manifest. An example for the two-event fixture follows.
+
+```json
+{
+  "visibility": "observed",
+  "model_version": "fixture-v1",
+  "model_cutoff": "2025-12-01T00:00:00Z",
+  "candidate_as_of": "2026-01-01T10:05:00Z",
+  "arrivals": [
+    {"transaction_id": "TX-01", "available_at": "2026-01-01T10:00:00Z"},
+    {"transaction_id": "TX-02", "available_at": "2026-01-01T10:05:00Z"}
+  ]
+}
+```
+
+In observed mode supply exactly one arrival per unique transaction.
+Both event time and availability must be at or before the snapshot cutoff.
+The graph must already identify the exact visible transaction set and the
+account universe known at that cutoff. The native reader filters input rows
+and sequence metadata and verifies graph membership. Future rows and late
+arrivals are excluded from the replay hash. The worker must pin the
+historical account list, model and candidate. Native checks enforce
+model cutoff <= candidate time <= snapshot time against supplied metadata.
+The adapter cannot inspect training history or validate those declarations.
+
+When only event times exist, use `retrospective` and omit arrivals.
+The manifest labels that limitation. Omit history only for an already
+prepared M5 snapshot with upstream visibility checks. An invalid historical
+join fails with `invalid_history`, `invalid_manifest` or `invalid_ledger`.
+
+Set `config.trace_limit` to a maximum of 10,000 pops. Zero or omission
+disables tracing. The top-level `trace` is an internal diagnostic outside
+v1 and the replay digest. Read `dropped_events` before treating the stored
+prefix as complete. Sequence numbers follow the global dequeue order.
+State, parent, child and heuristic-drop IDs are local to a currency.
+The cursor identifies the next ordered path. The incumbent records verified
+support, an objective numerator and the amount counted once at source.
+Bound prunes and discarded queue entries have separate counters. Wall time
+can vary. No trace is sent to an external service.
+
+Pass the AFCE response directly to Prism. It verifies the deterministic
+baseline without replaying optional telemetry. The worker owns seek
+generations, storage and event delivery. Consumers should reject responses
+whose run or snapshot no longer matches the requested view.

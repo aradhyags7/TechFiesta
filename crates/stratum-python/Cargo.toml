@@ -18,6 +18,7 @@ stratum-graph.workspace = true
 stratum-flow.workspace = true
 stratum-afce = { path = "../stratum-afce" }
 stratum-prism = { path = "../stratum-prism" }
+stratum-simulator = { path = "../stratum-simulator" }
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value", "float_roundtrip"] }
 sha2 = "0.10"
