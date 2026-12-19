@@ -1,7 +1,7 @@
 [workspace]
 members = [
     "stratum-core", "stratum-data", "stratum-graph", "stratum-flow",
-    "stratum-afce", "stratum-python", "stratum-cli", "stratum-prism",
+    "stratum-afce", "stratum-python", "stratum-cli", "stratum-prism", "stratum-simulator",
 ]
 resolver = "2"
 
