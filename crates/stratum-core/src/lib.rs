@@ -131,3 +131,25 @@ pub struct Snapshot {
     #[serde(deserialize_with = "utc")]
     pub as_of: Instant,
 }
+
+/// The worker resolves ring membership. A ledger validates snapshot and seeds.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    pub schema_version: Version,
+    pub run_id: Id,
+    pub snapshot_id: Id,
+    pub ring_id: Id,
+    #[serde(deserialize_with = "seeds")]
+    pub seed_transaction_ids: Vec<Id>,
+    pub max_states: std::num::NonZeroU64,
+}
+
+fn seeds<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Id>, D::Error> {
+    let ids = Vec::<Id>::deserialize(d)?;
+    let mut seen = std::collections::HashSet::new();
+    if ids.is_empty() || !ids.iter().all(|id| seen.insert(id)) {
+        return Err(D::Error::custom("expected nonempty unique seed IDs"));
+    }
+    Ok(ids)
+}

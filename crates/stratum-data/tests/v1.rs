@@ -1,4 +1,21 @@
 use stratum_data::transactions;
+
+#[test]
+fn validate_seed_request() {
+    use stratum_data::request;
+    let input = include_str!("../../../contracts/examples/requests/afce-request.json");
+    let r = request(input.as_bytes()).unwrap();
+    assert_eq!(r.seed_transaction_ids[0].as_str(), "TX-01");
+    assert_eq!(r.max_states.get(), 100);
+    for invalid in [
+        input.replace("100", "0"),
+        input.replace("\"TX-01\"", ""),
+        input.replace("\"TX-01\"", "\"TX-01\",\"TX-01\""),
+        input.replace("ring_id", "unexpected"),
+    ] {
+        assert!(request(invalid.as_bytes()).is_err());
+    }
+}
 const VALID: &str = include_str!("../../../contracts/examples/valid/transaction.json");
 const INVALID: &str = include_str!("../../../contracts/examples/invalid/transaction.json");
 
