@@ -51,3 +51,13 @@ as matches when both values are zero.
 The width-one policy can discard a better branch permanently. These counts
 measure objective agreement on the generated inputs only. They do not
 estimate detection accuracy or production performance.
+
+### M6 filtered-ledger comparison
+
+With the M6 wheel installed in the same environment and the reference
+package on PYTHONPATH, run `python packages/reference/tests/compare_prism.py`
+from the repository root. Each of 100 graphs is tested with six separate
+account exclusions. Both independent solvers rebuild the eligible path
+set from filtered rows. The script checks v1 counterfactual schemas, fixed
+denominators, removed event counts, certified objectives, allocation
+membership and unchanged baseline digests.
