@@ -1,1 +1,2 @@
 highspy==1.16.1
+jsonschema>=4.20,<5

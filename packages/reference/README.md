@@ -26,3 +26,28 @@ The last command requires Cargo. It runs 100 seeded synthetic cases through
 the Rust example twice, reversing row order on replay. It checks path IDs,
 integer rewards, witness feasibility, objective and deterministic replay.
 The Python solver never receives the Rust path list as optimization input.
+
+### M4 budget comparison
+
+The same command evaluates six shared pop limits with unrestricted and
+width-one queues. It checks monotonic incumbent scores for each fixed policy,
+compares bounds to the independent optimum and validates available v1
+records against the repository schemas. Replays exclude elapsed time.
+
+Observed objective matches on 100 tiny synthetic cases with seeds 0 through
+99, Rust 1.85.0 and HiGHS 1.16.1 are shown below. Equal objective values
+can have different feasible allocations. Cases with no eligible path count
+as matches when both values are zero.
+
+| State budget | Unrestricted | Width one |
+| ---: | ---: | ---: |
+| 1 | 72 | 72 |
+| 2 | 78 | 78 |
+| 4 | 82 | 85 |
+| 8 | 93 | 94 |
+| 32 | 99 | 94 |
+| 100,000 | 100 | 94 |
+
+The width-one policy can discard a better branch permanently. These counts
+measure objective agreement on the generated inputs only. They do not
+estimate detection accuracy or production performance.

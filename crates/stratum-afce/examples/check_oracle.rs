@@ -1,6 +1,7 @@
 //! Test-only batch adapter. Expects local synthetic JSON lines from compare.py.
 use serde_json::{json, Value};
 use std::io::{self, BufRead};
+use stratum_afce::{anytime, Controls, Policy};
 use stratum_core::TimeDelta;
 use stratum_flow::{Limits, Model};
 use stratum_graph::Ledger;
@@ -40,9 +41,37 @@ fn main() {
                 ])
             })
             .collect::<Vec<_>>();
+        let mut samples = vec![];
+        for width in [None, std::num::NonZeroUsize::new(1)] {
+            for budget in [1u64, 2, 4, 8, 32, 100000] {
+                let mut input = req.clone();
+                input.max_states = budget.try_into().unwrap();
+                let run = stratum_flow::Run::new(&ledger, input, limits).unwrap();
+                let report = anytime(
+                    &run,
+                    Policy {
+                        width,
+                        ..Policy::default()
+                    },
+                    Controls::default(),
+                )
+                .unwrap();
+                let part = &report.partitions()["INR"];
+                let best = part.hypotheses.first();
+                let records=report.evidence(ledger.snapshot().as_of,5000).unwrap().v1.map(|r|
+                    json!({"result":r.result,"metrics":r.metrics,"allocations":r.allocations,"evidence":r.evidence}));
+                let amounts = part.hypotheses.first().map(|h| h.amounts());
+                let vector = (0..paths.len())
+                    .map(|i| amounts.and_then(|a| a.get(&i)).copied().unwrap_or(0))
+                    .collect::<Vec<_>>();
+                samples.push(json!({"width":width,"budget":budget,"popped":report.explored(),
+                    "score":best.map_or(0,|a|a.numerator()),"vector":vector,"records":records,
+                    "upper":part.upper,"drops":part.metrics.heuristic_dropped,"certified":report.certified()}));
+            }
+        }
         println!(
             "{}",
-            json!({"paths":paths,"score":optimum.allocation.numerator(),"popped":optimum.metrics.popped})
+            json!({"paths":paths,"score":optimum.allocation.numerator(),"popped":optimum.metrics.popped,"samples":samples})
         );
     }
 }
