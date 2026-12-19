@@ -56,6 +56,9 @@ pub struct Report<'a> {
 }
 
 impl<'a> Report<'a> {
+    pub fn run(&self) -> &'a Run<'a> {
+        self.run
+    }
     pub fn stop(&self) -> Stop {
         self.stop
     }
@@ -93,8 +96,11 @@ impl<'a> Engine<'a> {
         } else {
             root.available(0)?
         };
-        enqueue(&mut queue, &mut metrics, root, 0, cap);
-        metrics.peak_frontier = 1;
+        // A fully masked Prism partition has a known zero optimum.
+        if !model.seeds().is_empty() {
+            enqueue(&mut queue, &mut metrics, root, 0, cap);
+            metrics.peak_frontier = 1;
+        }
         Ok(Self {
             metrics,
             queue,

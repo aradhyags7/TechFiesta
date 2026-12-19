@@ -26,7 +26,7 @@ pub enum Error {
     Overflow,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Path {
     pub events: Vec<Id>,
     pub reward: u128,
@@ -80,6 +80,32 @@ impl<'a> Run<'a> {
     }
     pub fn models(&self) -> &BTreeMap<String, Model<'a>> {
         &self.models
+    }
+
+    /// Restrict a frozen universe. Exclusions cannot introduce new paths or
+    /// change the rewards or original denominator of surviving paths.
+    pub fn restricted(&self, run_id: Id, removed: &BTreeSet<Id>) -> Self {
+        let mut request = self.request.clone();
+        request.run_id = run_id;
+        let models = self
+            .models
+            .iter()
+            .map(|(code, m)| {
+                let model = Model {
+                    ledger: m.ledger,
+                    seeds: m.seeds.difference(removed).cloned().collect(),
+                    paths: m
+                        .paths
+                        .iter()
+                        .filter(|p| p.events.iter().all(|e| !removed.contains(e)))
+                        .cloned()
+                        .collect(),
+                    denominator: m.denominator,
+                };
+                (code.clone(), model)
+            })
+            .collect();
+        Self { request, models }
     }
 }
 

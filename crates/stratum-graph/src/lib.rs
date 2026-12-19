@@ -141,6 +141,9 @@ impl Ledger {
     pub fn events(&self) -> &[Transaction] {
         &self.events
     }
+    pub fn contains_account(&self, id: &Id) -> bool {
+        self.accounts.contains_key(id)
+    }
     pub fn event(&self, id: &str) -> Option<&Transaction> {
         self.by_id.get(id).map(|&i| &self.events[i])
     }
