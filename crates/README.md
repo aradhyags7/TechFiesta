@@ -132,4 +132,55 @@ describes observation cutoffs and bounded AFCE diagnostics. See the
 [integration checks](stratum-python/tests/test_replay.py) for a schedule
 running through the Python wheel, AFCE and Prism.
 
+## M9 native demo and offline fallback
+
+Run from the repository root in a Python 3.11+ virtual environment with
+Rust and Cargo. Use the same revision for the CLI and wheel.
+
+```sh
+cargo build --release --manifest-path crates/Cargo.toml -p stratum-cli
+python -m pip install "./crates/stratum-python" "jsonschema>=4.20,<5"
+python -m unittest discover -s crates -p test_demo.py -v
+python crates/demo.py freeze crates/target/demo.json
+```
+
+The [rehearsal](demo.py) uses the checked-in synthetic schedule and
+worker fixture. Only a successful rehearsal writes a new file. It refuses
+to replace an existing recording. Save the printed SHA-256 separately
+with the rehearsal notes. Keep the recording outside Git. It includes
+inputs, both search responses, the counterfactual, timings and hashes
+of the native binaries, adapter, demo script and schemas. Timings can
+change the digest between runs. CLI and wheel comparisons ignore only
+elapsed milliseconds.
+
+If the live check fails, keep the error for investigation. Announce a
+recorded replay and substitute the saved digest for SAVED_SHA256 below.
+This explicit fallback uses only standard Python and needs no native
+libraries. A mismatch stops playback. A digest verifies the file against
+your trusted copy of the digest and does not authenticate the presenter.
+
+```sh
+python -I -S crates/demo.py replay crates/target/demo.json SAVED_SHA256
+```
+
+### Walkthrough and handoff
+
+1. Show the fixture candidate score of 0.82 and the explicit first seed.
+   Harsh can check the ring and seed join here. This score is synthetic.
+2. Follow A → B → C. The fixture sends 1,469 and then 800 INR minor
+   units. Source sequence resolves the tied timestamps. The witness
+   attributes 800 units once across both legs. Mayur can inspect the
+   ordered paths in the lead. Evidence IDs alone cannot establish order.
+3. Compare the one-state partial run with the three-state certified run.
+   Shrikar can check snapshot, run and evidence references in the v1
+   records. Sameera can inspect the trace and certification flag behind
+   each result. The native trace is internal pending API integration.
+4. Exclude B in Prism. Both incident events disappear from the overlay,
+   leaving no eligible seed. The 800-unit change is conditional on that
+   exclusion. The original snapshot is searched again to verify stability.
+5. Samruddhi can use the [measured comparisons](../benchmarks/reports/M8.md)
+   for performance claims. This fixture demonstrates native interfaces
+   only. Live scoring, roles, storage, API, UI and reporting require
+   separate integration with their owners. No account action follows.
+
 Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before working here.
