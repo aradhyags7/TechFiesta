@@ -122,6 +122,22 @@ fn split_merge_conservation_and_atomic_failure() {
     assert_eq!(b.commit(usize::MAX, 0), Err(Error::UnknownPath));
 }
 #[test]
+fn designated_seed_can_end_a_path_but_cannot_relay_it() {
+    let (l, mut r) = fixture();
+    r.seed_transaction_ids.push(id("TX2"));
+    let m = Model::new(&l, &r, limits()).unwrap();
+    let has = |ids: &[&str]| {
+        m.paths()
+            .iter()
+            .any(|p| p.events.iter().map(Id::as_str).eq(ids.iter().copied()))
+    };
+    assert!(has(&["TX1", "TX2"]));
+    assert!(has(&["TX2", "TX4", "TX6"]));
+    assert!(has(&["TX1", "TX3", "TX5"]));
+    assert!(!has(&["TX1", "TX2", "TX4"]));
+}
+
+#[test]
 fn validate_scope_and_inclusive_limits() {
     let (l, mut r) = fixture();
     let mut config = limits();

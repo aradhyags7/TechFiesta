@@ -39,6 +39,10 @@ Binary search the window, then check adjacency, currency, and known order.
 A tie requires strictly increasing comparable source sequence numbers.
 IDs only stabilize iteration. Reject conflicting duplicates and future
 events. Allow later visits to an account. Never repeat an event.
+Another designated seed can be a terminal event only. Its capacity is
+shared between incoming terminations and paths starting there. Rebuild
+the eligible universe when the original seed set changes. Prism only
+removes paths from the original universe.
 
 For one snapshot and currency freeze distinct seed events S, maximum event
 count D, consecutive gap limit Δ, total horizon H, cutoff, and score version.

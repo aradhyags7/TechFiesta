@@ -3,15 +3,25 @@ from stratum_reference import Event, enumerate_paths, exhaustive, highs, verify
 
 
 class OracleTests(unittest.TestCase):
+    def test_seed_boundary(self):
+        rows = [Event(str(i), a, b, 3, i) for i, (a, b) in enumerate(["AB", "BC", "CD"])]
+        cap, paths = enumerate_paths(rows, ["0", "1"], 3, 5, 5)
+        self.assertEqual(set(paths), {("0", "1"), ("1", "2")})
+        with self.assertRaises(ValueError):
+            verify(cap, paths, [2, 2])
+
     def test_known_optimum(self):
         cap = dict(s=10, a=6, b=7, c=5)
         paths = {("s", "a"): 9000, ("s", "b"): 7000, ("s", "c"): 2000}
         for solver in (highs, exhaustive):
             result = solver(cap, paths)
+            self.assertEqual(result.upper_bound, 82000)
             self.assertEqual((result.status, result.objective, result.witness),
                              ("optimal", 82000, (6, 4, 0)))
         self.assertEqual(exhaustive(cap, paths, 1).status, "size_limit")
-        self.assertEqual(highs(cap, paths, 0).status, "timeout")
+        limited = highs(cap, paths, 0)
+        self.assertEqual((limited.status, limited.time_limit_s), ("timeout", 0))
+        self.assertTrue(limited.upper_bound is None or limited.upper_bound >= 82000)
         with self.assertRaises(ValueError):
             verify(cap, paths, [6, 7, 0])
 

@@ -165,7 +165,8 @@ impl<'a> Model<'a> {
                         .and_then(|v| v.checked_add(span / 2))
                         .ok_or(Error::Overflow)?
                         / span;
-                    if events.len() < limits.depth {
+                    // A second designated source can terminate a path, never relay it.
+                    if events.len() < limits.depth && !seeds.contains(&next.transaction_id) {
                         pending.push(events.clone())
                     }
                     paths.push(Path { events, reward });

@@ -72,6 +72,17 @@ fn build(
 }
 
 #[test]
+fn empty_snapshot_distinguishes_isolated_from_unknown() {
+    let (s, mut g, _) = fixture();
+    g.transaction_ids.clear();
+    let ledger = build((s, g, vec![]), &[]).unwrap();
+    let t = ledger.snapshot().as_of;
+    assert!(ledger.events().is_empty());
+    assert_eq!(ledger.window("A", Incoming, t, t).unwrap().count(), 0);
+    assert!(ledger.window("unknown", Outgoing, t, t).is_none());
+}
+
+#[test]
 fn inclusive_window_and_capacity() {
     let l = build(fixture(), &[]).unwrap();
     assert_eq!(l.snapshot().snapshot_id, id("S1"));

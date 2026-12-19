@@ -20,6 +20,8 @@ class Result:
     status: str
     objective: int | None = None
     witness: tuple[int, ...] | None = None
+    upper_bound: float | int | None = None
+    time_limit_s: float | None = None
 
 
 def enumerate_paths(rows, seeds, depth, gap, horizon, max_paths=1000):
@@ -40,6 +42,8 @@ def enumerate_paths(rows, seeds, depth, gap, horizon, max_paths=1000):
     while layer:
         following = []
         for path in layer:
+            if len(path) > 1 and path[-1] in seeds:
+                continue
             last = by_id[path[-1]]
             for e in rows:
                 delay = e.time - last.time
@@ -91,7 +95,7 @@ def exhaustive(cap, paths, limit=1_000_000):
             continue
         if score > best.objective:
             best = Result("optimal", score, vector)
-    return best
+    return Result(best.status, best.objective, best.witness, best.objective)
 
 
 def highs(cap, paths, seconds=10):
@@ -100,7 +104,7 @@ def highs(cap, paths, seconds=10):
     if not isfinite(seconds) or seconds < 0:
         raise ValueError("invalid time limit")
     if not paths:
-        return Result("optimal", 0, ())
+        return Result("optimal", 0, (), 0, seconds)
     upper = bounds(cap, paths)
     if sum(upper) * 10000 >= 2**53:
         raise OverflowError("outside tiny integer solver range")
@@ -121,10 +125,19 @@ def highs(cap, paths, seconds=10):
              states.kInfeasible: "infeasible", states.kUnbounded: "unbounded",
              states.kUnknown: "unknown"}.get(status, "error")
     solution = model.getSolution()
+    info = model.getInfo()
+    upper_bound = (info.mip_dual_bound if info.valid and isfinite(info.mip_dual_bound)
+                   and label in ("optimal", "timeout", "unknown") and info.mip_dual_bound >= 0
+                   else None)
     if not solution.value_valid or label not in ("optimal", "timeout", "unknown"):
-        return Result(label if label != "optimal" else "error")
+        return Result(label if label != "optimal" else "error",
+                      upper_bound=upper_bound, time_limit_s=seconds)
     values = solution.col_value
     if any(abs(x - round(x)) > 1e-6 for x in values):
         return Result("error")
     vector = tuple(round(x) for x in values)
-    return Result(label, verify(cap, paths, vector), vector)
+    objective = verify(cap, paths, vector)
+    if upper_bound is not None and upper_bound < objective - 1e-6:
+        return Result("error", time_limit_s=seconds)
+    return Result(label, objective, vector, objective if label == "optimal" else upper_bound,
+                  seconds)
