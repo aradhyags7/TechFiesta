@@ -75,7 +75,7 @@ impl Amount {
     }
 }
 
-fn utc<'de, D: Deserializer<'de>>(d: D) -> Result<Instant, D::Error> {
+pub fn utc<'de, D: Deserializer<'de>>(d: D) -> Result<Instant, D::Error> {
     let s = String::deserialize(d)?;
     // Chrono truncates finer fractions. Reject them to preserve causal order.
     if !s.ends_with('Z')

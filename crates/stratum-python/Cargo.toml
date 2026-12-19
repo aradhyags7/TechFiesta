@@ -1,0 +1,23 @@
+[package]
+name = "stratum-python"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "stratum_native"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+python = ["dep:pyo3"]
+
+[dependencies]
+stratum-core.workspace = true
+stratum-data.workspace = true
+stratum-graph.workspace = true
+stratum-flow.workspace = true
+stratum-afce = { path = "../stratum-afce" }
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2 = "0.10"
+pyo3 = { version = "0.27", optional = true, features = ["abi3-py311", "extension-module", "generate-import-lib"] }
