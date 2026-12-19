@@ -1,6 +1,7 @@
 """Synthetic ablations for eligibility, duplicate decisions and lead grouping."""
 import json
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -11,6 +12,7 @@ sys.path.insert(0, str(ROOT / "packages/reference/src"))
 sys.path.insert(0, str(ROOT / "packages/reference/tests"))
 from compare import case, encode
 from stratum_reference import enumerate_paths, exhaustive, verify
+from stratum_reference.handoff import check_leads
 
 
 def topology(rows, seeds, depth):
@@ -25,7 +27,7 @@ def topology(rows, seeds, depth):
                 continue
             candidate = partial + (e.key,)
             out.add(candidate)
-            if len(candidate) < depth:
+            if len(candidate) < depth and e.key not in seeds:
                 stack.append(candidate)
     return out
 
@@ -59,6 +61,34 @@ def enumerate_decisions(cap, paths, canonical):
     return visits, best, seen
 
 
+def amount_experiment(cap, paths, mode):
+    """Layered tiny reference search, with at most one lossy switch."""
+    keys = sorted(paths, key=lambda k: (-paths[k], k))
+    ids = sorted(cap)
+    frontier = [(cap, (), 0)]
+    generated = 0
+    for path in keys:
+        layer = {}
+        for residual, amounts, score in frontier:
+            maximum = min(residual[k] for k in path)
+            menu = [0, maximum] if mode == "endpoints" and maximum else range(maximum+1)
+            for amount in menu:
+                remaining = residual.copy()
+                for k in path:
+                    remaining[k] -= amount
+                value = score + amount * paths[path]
+                generated += 1
+                divisor = 2 if mode == "bins" else 1
+                key = tuple(remaining[k] // divisor for k in ids)
+                if key not in layer or layer[key][2] < value:
+                    layer[key] = remaining, amounts + (amount,), value
+        frontier = list(layer.values())
+    _, winner, value = max(frontier, key=lambda item: item[2])
+    if verify(cap, {k: paths[k] for k in keys}, winner) != value:
+        raise AssertionError("invalid amount witness")
+    return value, generated
+
+
 def run(seed):
     inputs = case(seed)
     rows, seeds, depth, gap, horizon = inputs
@@ -67,6 +97,19 @@ def run(seed):
     if not paths.keys() <= candidates:
         raise AssertionError("missing topology path")
     result = Counter(cases=1, topology=len(candidates), eligible=len(paths))
+    truth = exhaustive(cap, paths)
+    if truth.status != "optimal":
+        raise AssertionError("missing optimum")
+    for mode in ("integer", "endpoints", "bins"):
+        amount_experiment(cap, paths, mode)
+        start = time.perf_counter_ns()
+        for _ in range(7):
+            value, generated = amount_experiment(cap, paths, mode)
+        result[mode + "_ns"] = time.perf_counter_ns() - start
+        if value > truth.objective or (mode == "integer" and value != truth.objective):
+            raise AssertionError("objective mismatch")
+        result[mode + "_matches"] = int(value == truth.objective)
+        result[mode + "_generated"] = generated
     try:
         verify(cap, paths, [min(cap[k] for k in p) for p in paths])
     except ValueError:
@@ -86,12 +129,14 @@ def run(seed):
                      account_ids=["A", "B"], score=0.5)
     config = dict(candidate=candidate, depth=depth, gap_seconds=gap, horizon_seconds=horizon,
                   max_paths=1000, observed_at=meta["snapshot"]["as_of"], keep=8)
-    handle = native.load_snapshot(data["rows"], meta)
-    try:
-        refs = None
-        for threshold in (5000, 10000):
+    refs = None
+    for threshold in (5000, 10000):
+        # Isolate the experimental contexts, preserving IDs for the comparison.
+        handle = native.load_snapshot(data["rows"], meta)
+        try:
             answer = native.run_afce(handle, data["request"], dict(config, overlap_bps=threshold))
             leads = answer["manifest"]["leads"]
+            check_leads(answer, cap, paths, 10000 * sum(cap[k] for k in seeds))
             ids = [lead["hypothesis_id"] for lead in leads]
             current = (ids, answer["v1"]["allocations"], answer["v1"]["evidence"])
             if refs is not None and refs != current:
@@ -99,8 +144,8 @@ def run(seed):
             refs = current
             result[f"groups_{threshold}"] = len({lead["representative_id"] for lead in leads})
             result["raw_leads"] = len(ids)
-    finally:
-        native.close_snapshot(handle)
+        finally:
+            native.close_snapshot(handle)
     return result
 
 

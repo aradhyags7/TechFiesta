@@ -166,7 +166,8 @@ def quality(out, binary):
                     row["gap"] = (truth - score) / denominator
                     groups.setdefault(f'{row["method"]}-{row["budget"]}', []).append(row)
                 result.update(input=json.loads(data), seed=seed, input_sha256=sha(data.encode()),
-                              optimal=truth, exhaustive=oracle.status, highs=mip.status)
+                              optimal=truth, exhaustive=oracle.status, highs=mip.status,
+                              highs_upper=mip.upper_bound, highs_time_limit_s=mip.time_limit_s)
                 print(json.dumps(result), file=log)
         summary = {}
         for key, rows in groups.items():
