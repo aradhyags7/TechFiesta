@@ -1,5 +1,8 @@
 # Native engine
 
+See the [M0–M9 audit and current measurements](../benchmarks/reports/audit.md)
+for the eligibility correction, validation coverage and open integrations.
+
 ## A1 ledger
 
 Run from the repository root with stable Rust and Cargo.

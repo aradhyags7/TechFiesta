@@ -6,6 +6,9 @@ Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before worki
 
 ## M8 reconstruction measurements
 
+See the [M0–M9 audit](reports/audit.md) for corrected results and the
+additional batch experiment. The original M8 tables are historical.
+
 Run from the repository root with Rust, Python 3.11+ and the project
 [reference dependencies](../packages/reference/requirements.txt).
 Use a virtual environment and install psutil for process memory sampling.
@@ -24,7 +27,6 @@ Omit --offline when dependencies
 are missing. The output directory must be new. Raw inputs, sample timings,
 allocation vectors, executable digests and run summaries stay in the ignored
 results tree. Retain those files with the experiment, outside version control.
-The [M8 report](reports/M8.md) contains the aggregate results.
 
 To repeat the matched experiment, build the same example from commit
 `f93300c` in a separate checkout with the same compiler and dependency
