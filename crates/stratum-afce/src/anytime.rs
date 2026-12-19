@@ -94,6 +94,7 @@ impl<'a> Report<'a> {
 }
 
 pub(super) struct Engine<'a> {
+    suffix: Vec<(u64, u128)>,
     pub(super) dropped: Option<u64>,
     pub(super) queue: BTreeSet<Node<'a>>,
     pub(super) metrics: Metrics,
@@ -106,6 +107,7 @@ impl<'a> Engine<'a> {
         let mut metrics = Metrics::default();
         let mut queue = BTreeSet::new();
         let root = model.empty();
+        let suffix = super::fanout_suffix(model);
         let cap = if model.paths().is_empty() {
             0
         } else {
@@ -120,12 +122,14 @@ impl<'a> Engine<'a> {
                 0,
                 cap,
                 None,
+                &suffix,
                 #[cfg(feature = "benchmarks")]
                 false,
             );
             metrics.peak_frontier = 1;
         }
         Ok(Self {
+            suffix,
             dropped: None,
             metrics,
             queue,
@@ -199,6 +203,7 @@ impl<'a> Engine<'a> {
                 cursor,
                 cap - 1,
                 Some(serial),
+                &self.suffix,
                 #[cfg(feature = "benchmarks")]
                 fifo,
             );
@@ -219,6 +224,7 @@ impl<'a> Engine<'a> {
             next,
             next_cap,
             Some(serial),
+            &self.suffix,
             #[cfg(feature = "benchmarks")]
             fifo,
         );

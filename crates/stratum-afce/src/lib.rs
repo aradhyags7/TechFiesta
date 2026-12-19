@@ -93,9 +93,34 @@ impl PartialEq for Node<'_> {
 }
 impl Eq for Node<'_> {}
 
+/// For a single seed with two-event paths, every exit is distinct.
+/// A decision on one exit can only affect later paths via the shared seed.
+/// Each entry stores the maximum exit capacity and relaxed reward of a suffix.
+fn fanout_suffix(model: &Model<'_>) -> Vec<(u64, u128)> {
+    let paths = model.paths();
+    if paths.len() < 32 || model.seeds().len() != 1 || paths.iter().any(|p| p.events.len() != 2) {
+        return Vec::new();
+    }
+    let mut suffix = vec![(0u64, 0u128); paths.len() + 1];
+    for (i, path) in paths.iter().enumerate().rev() {
+        let amount = model
+            .ledger()
+            .event(path.events[1].as_str())
+            .unwrap()
+            .amount_minor
+            .minor();
+        let (largest, sum) = suffix[i + 1];
+        suffix[i] = (
+            largest.max(amount),
+            sum.saturating_add(u128::from(amount) * path.reward),
+        );
+    }
+    suffix
+}
+
 /// Every new unit debits a seed and earns at most the next (largest) reward.
 /// Independently relaxing cross-path competition also bounds remaining value.
-fn bound(a: &Allocation<'_>, cursor: usize, cap: u64) -> u128 {
+fn bound(a: &Allocation<'_>, cursor: usize, cap: u64, suffix: &[(u64, u128)]) -> u128 {
     let m = a.model();
     let paths = m.paths();
     let Some(first) = paths.get(cursor) else {
@@ -108,6 +133,13 @@ fn bound(a: &Allocation<'_>, cursor: usize, cap: u64) -> u128 {
         .sum();
     let seed_bound = remaining * first.reward;
     let mut relaxed = u128::from(cap) * first.reward;
+    if let Some(&(largest, sum)) = suffix.get(cursor + 1) {
+        // The current cursor can have an artificial cap from lazy branching.
+        // Later exits retain their full capacities only under this condition.
+        if remaining >= u128::from(largest) {
+            return a.numerator() + seed_bound.min(relaxed.saturating_add(sum));
+        }
+    }
     for (i, path) in paths.iter().enumerate().skip(cursor + 1) {
         if relaxed >= seed_bound {
             break;
@@ -124,11 +156,12 @@ fn enqueue<'a>(
     cursor: usize,
     cap: u64,
     parent: Option<u64>,
+    suffix: &[(u64, u128)],
     #[cfg(feature = "benchmarks")] fifo: bool,
 ) {
     #[cfg(feature = "profile-bounds")]
     let started = std::time::Instant::now();
-    let upper = bound(&a, cursor, cap);
+    let upper = bound(&a, cursor, cap, suffix);
     #[cfg(feature = "profile-bounds")]
     measurement::record_bound(started.elapsed().as_nanos());
     queue.insert(Node {
