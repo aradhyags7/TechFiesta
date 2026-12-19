@@ -1,5 +1,5 @@
 [workspace]
-members = ["stratum-core", "stratum-data", "stratum-graph", "stratum-flow"]
+members = ["stratum-core", "stratum-data", "stratum-graph", "stratum-flow", "stratum-afce"]
 resolver = "2"
 
 [workspace.dependencies]

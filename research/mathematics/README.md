@@ -59,11 +59,13 @@ wide integers. Display N / (Q * B). This utility is uncalibrated.
 
     queue <- root(next=0, residual=capacities, choices=[], N=0)
     while queue has work and state budget permits:
-        pop greatest upper bound, breaking ties by canonical choices and index
+        pop greatest upper bound, then greatest numerator, then earliest insertion
         consider committed paths with remaining decisions set to zero
         skip if bound < best numerator or no paths remain
-        for x from 0 through minimum residual on next path:
-            enqueue child with x committed, updated N and next index advanced
+        if remaining rewards are zero, finish with a feasible witness
+        let c be the maximum undecided amount on the next path
+        if c > 0 enqueue a sibling with the same cursor capped at c - 1
+        enqueue child with c committed, updated N and next index advanced
 
 Every feasible vector has a branch because all debits are nonnegative.
 Every additional unit consumes at least one residual seed unit and earns
@@ -73,7 +75,17 @@ This assumes irrevocable decisions, fixed rewards and denominator.
 Keep equal bounds for ties. Residuals alone lose path identity and future
 choices. Sampling amounts or limiting the beam forfeits exactness. Count
 popped states, track pending work and distinguish a budget stop from a
-proof of completion. Budget path generation and queue memory separately.
+proof of completion. A path-count guard limits enumeration per currency.
+The state budget bounds queue pops. There is no separate byte limit.
+
+M3 sorts paths by decreasing integer reward, breaking ties by ordered IDs.
+Replace Q in the residual bound by the highest remaining reward. A second
+bound sums each remaining path's reward times its current bottleneck,
+respecting the cursor cap but allowing paths to reuse the same capacity.
+This relaxation can only increase the achievable reward. Add N to the
+smaller bound. The queue keeps equal bounds and returns the first nonempty
+optimal witness. For a zero-reward suffix every completion ties, so a single
+feasible completion suffices. The proof covers one optimum per currency.
 
 ## Independent checks
 

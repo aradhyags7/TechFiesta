@@ -133,7 +133,7 @@ pub struct Snapshot {
 }
 
 /// The worker resolves ring membership. A ledger validates snapshot and seeds.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
     pub schema_version: Version,

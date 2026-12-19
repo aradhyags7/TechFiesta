@@ -40,6 +40,48 @@ pub struct Model<'a> {
     denominator: u128,
 }
 
+/// Frozen request partitions with one shared search budget.
+pub struct Run<'a> {
+    request: Request,
+    models: BTreeMap<String, Model<'a>>,
+}
+
+impl<'a> Run<'a> {
+    pub fn new(ledger: &'a Ledger, request: Request, limits: Limits) -> Result<Self, Error> {
+        if request.snapshot_id != ledger.snapshot().snapshot_id {
+            return Err(Error::Snapshot);
+        }
+        if request.seed_transaction_ids.is_empty() {
+            return Err(Error::Seeds);
+        }
+        let mut groups = BTreeMap::<String, Vec<Id>>::new();
+        for id in &request.seed_transaction_ids {
+            let e = ledger
+                .event(id.as_str())
+                .ok_or_else(|| Error::UnknownSeed(id.clone()))?;
+            groups
+                .entry(e.currency.as_str().to_owned())
+                .or_default()
+                .push(id.clone());
+        }
+        let mut models = BTreeMap::new();
+        for (currency, ids) in groups {
+            let partition = Request {
+                seed_transaction_ids: ids,
+                ..request.clone()
+            };
+            models.insert(currency, Model::new(ledger, &partition, limits)?);
+        }
+        Ok(Self { request, models })
+    }
+    pub fn request(&self) -> &Request {
+        &self.request
+    }
+    pub fn models(&self) -> &BTreeMap<String, Model<'a>> {
+        &self.models
+    }
+}
+
 impl<'a> Model<'a> {
     pub fn new(ledger: &'a Ledger, request: &Request, limits: Limits) -> Result<Self, Error> {
         if request.snapshot_id != ledger.snapshot().snapshot_id {
