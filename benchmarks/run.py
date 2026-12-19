@@ -117,7 +117,7 @@ def profile(out, binaries, repeats):
                 write(out / f"{label}.json", rows)
                 stages = ["parse", "graph", "paths", "search", "output", "total", "roundtrip"]
                 stats = {stage: percentiles([row[stage] for row in rows]) for stage in stages}
-                stats.update(input_sha256=sha(data.encode()), events=n+1, paths=n, budget=128,
+                stats.update(input_sha256=sha(data.encode()), events=n+1, path_count=n, budget=128,
                              peak_bytes=peak(runner.process), peak_queue=rows[0]["peak_queue"],
                              popped=rows[0]["popped"], stop=rows[0]["stop"],
                              throughput_per_s=1e9*len(rows)/sum(r["total"] for r in rows))
