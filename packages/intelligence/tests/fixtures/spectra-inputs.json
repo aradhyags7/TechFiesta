@@ -1,0 +1,106 @@
+{
+  "candidate_ring": {
+    "schema_version": "1.0.0",
+    "ring_id": "ring-01",
+    "snapshot_id": "snap-01",
+    "account_ids": ["A", "B"],
+    "score": 0.7
+  },
+  "snapshot": {
+    "schema_version": "1.0.0",
+    "snapshot_id": "snap-01",
+    "graph_id": "graph-01",
+    "as_of": "2026-01-01T10:05:00Z"
+  },
+  "graph": {
+    "schema_version": "1.0.0",
+    "graph_id": "graph-01",
+    "account_ids": ["A", "B", "C"],
+    "transaction_ids": ["tx-02", "tx-01"],
+    "as_of": "2026-01-01T10:05:00Z"
+  },
+  "transactions": [
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-01",
+      "source_account_id": "A",
+      "destination_account_id": "B",
+      "amount_minor": 100,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:00:00Z",
+      "dataset_id": "synthetic-01"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-02",
+      "source_account_id": "B",
+      "destination_account_id": "C",
+      "amount_minor": 90,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:05:00Z",
+      "dataset_id": "synthetic-01"
+    }
+  ],
+  "requests": [
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-01",
+      "snapshot_id": "snap-01",
+      "ring_id": "ring-01",
+      "seed_transaction_ids": ["tx-01"],
+      "max_states": 100
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-02",
+      "snapshot_id": "snap-01",
+      "ring_id": "ring-01",
+      "seed_transaction_ids": ["tx-01"],
+      "max_states": 100
+    }
+  ],
+  "results": [
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-02",
+      "snapshot_id": "snap-01",
+      "allocation_ids": ["al-01"],
+      "evidence_ids": ["ev-02"],
+      "budget_exhausted": true
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-01",
+      "snapshot_id": "snap-01",
+      "allocation_ids": ["al-01", "al-02"],
+      "evidence_ids": ["ev-01"],
+      "budget_exhausted": false
+    }
+  ],
+  "allocations": [
+    {
+      "schema_version": "1.0.0",
+      "allocation_id": "al-01",
+      "run_id": "run-02",
+      "transaction_id": "tx-01",
+      "amount_minor": 60,
+      "currency": "INR"
+    },
+    {
+      "schema_version": "1.0.0",
+      "allocation_id": "al-02",
+      "run_id": "run-01",
+      "transaction_id": "tx-02",
+      "amount_minor": 75,
+      "currency": "INR"
+    },
+    {
+      "schema_version": "1.0.0",
+      "allocation_id": "al-01",
+      "run_id": "run-01",
+      "transaction_id": "tx-01",
+      "amount_minor": 75,
+      "currency": "INR"
+    }
+  ]
+}

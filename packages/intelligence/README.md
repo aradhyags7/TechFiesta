@@ -2,4 +2,30 @@
 
 Candidate rings, reconstructed flows and historical snapshots → Roles, exposure, fingerprints, cross-ring leads and timelines.
 
-Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before working here. This directory currently defines boundaries only.
+Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before working here.
+
+## Load Spectra fixture inputs
+
+[The Spectra fixture](tests/fixtures/spectra-inputs.json) contains a candidate
+ring, snapshot, observed graph, transactions and two overlapping AFCE runs.
+Each record follows its matching v1 schema.
+
+Validate incoming records against their shared schemas before passing the
+decoded records to `stratum_intelligence.spectra.inputs.load_spectra_inputs`.
+The loader checks cross-record references and keeps each request/result pair
+in its own run. Allocation IDs are scoped to a run. The loader retains the
+candidate score, timestamp text, evidence IDs and budget-exhausted flag.
+Cross-ring flows are included when their transactions belong to the selected
+snapshot graph.
+
+The fixture represents each competing hypothesis with a separate run ID.
+Representing multiple alternative hypotheses under a single run would
+require an upstream discriminator.
+
+Run the fixture and join tests from the repository root in PowerShell:
+
+```powershell
+$env:PYTHONPATH = "packages/intelligence/src"
+python -m pip install -r packages/intelligence/requirements-test.txt
+python -m pytest packages/intelligence/tests
+```
