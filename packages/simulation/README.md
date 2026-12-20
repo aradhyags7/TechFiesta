@@ -79,3 +79,33 @@ generating background transfers.
 For a custom run, call `stratum_simulation.fan_in.generate_fan_in` with your
 dataset ID, seed, account count, event count, start time and currency. The
 event count includes the three planted transfers.
+
+## Select a scenario
+
+From the repository root, use the same import path to export a scenario:
+
+```powershell
+python -m stratum_simulation.export_scenario circular-network circular-fixture --dataset-id synthetic-02
+```
+
+Choose a distinct, opaque dataset ID for each fixture that will be ingested
+together. The sample exporter defaults to seed 42, six accounts and 12
+transfers. Override these with `--seed`, `--account-count` and `--event-count`.
+The event count includes both scheduled and background transfers.
+
+| Scenario | Scheduled activity |
+| --- | --- |
+| `normal` | Background transfers with empty evaluation labels |
+| `fan-in` | Three senders pay a common recipient |
+| `fan-out` | One sender pays three recipients |
+| `gather-scatter` | A common recipient collects and redistributes funds |
+| `scatter-gather` | Funds are distributed and then reconsolidated |
+| `multi-layer-chain` | Funds move through four successive transfers |
+| `circular-network` | Three transfers return funds to the starting account |
+| `connected-networks` | A bridge transfer joins two groups |
+| `merchant-exposure` | A scheduled merchant payment stays outside the planted labels |
+| `gradual-emergence` | One, two and three planted transfers appear in successive windows |
+
+Gradual emergence requires at least nine events. The v1 ground-truth file
+identifies the planted transfers and rings as lists scoped to the scenario.
+Detailed account roles and per-ring membership require a shared contract change.

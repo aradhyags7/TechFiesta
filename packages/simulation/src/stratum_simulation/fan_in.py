@@ -1,22 +1,15 @@
 """Generate a controlled fan-in fixture with withheld evaluation truth."""
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime
 from random import Random
-from typing import Literal, TypedDict
 
 from .accounts import generate_accounts
-from .transactions import Transaction, _transaction_at, generate_transactions
+from .scenario_stream import GroundTruth, ScheduledTransfer, assemble_scenario
+from .transactions import Transaction
 
 
 SENDER_COUNT = 3
-
-
-class GroundTruth(TypedDict):
-    schema_version: Literal["1.0.0"]
-    scenario_id: str
-    ring_ids: list[str]
-    transaction_ids: list[str]
 
 
 def generate_fan_in(
@@ -51,52 +44,24 @@ def generate_fan_in(
         [index for index in range(account_count) if index not in senders]
     )
     slots = sorted(rng.sample(range(event_count), SENDER_COUNT))
-    planted: dict[int, tuple[str, str, int]] = {}
+    planted: dict[int, ScheduledTransfer] = {}
     for slot, sender in zip(slots, senders, strict=True):
         account = accounts[sender]
         amount = rng.randint(1, account.opening_balance_minor // 2)
-        planted[slot] = (account.account_id, accounts[recipient].account_id, amount)
+        planted[slot] = ScheduledTransfer(account.account_id, accounts[recipient].account_id, amount)
         # Reserve planted debits before drawing background transfers. The
         # background also omits planted credits from its available balances.
         accounts[sender] = replace(
             account, opening_balance_minor=account.opening_balance_minor - amount
         )
 
-    background = iter(
-        generate_transactions(
-            accounts,
-            seed=rng.getrandbits(64),
-            event_count=event_count - SENDER_COUNT,
-            start_time=start_time,
-            currency=currency,
-        )
+    return assemble_scenario(
+        accounts,
+        planted,
+        scenario_id="fan-in",
+        ring_ids=["ring-01"],
+        seed=rng.getrandbits(64),
+        event_count=event_count,
+        start_time=start_time,
+        currency=currency,
     )
-    start_utc = start_time.astimezone(timezone.utc)
-    transactions: list[Transaction] = []
-    for index in range(event_count):
-        if index in planted:
-            source_id, destination_id, amount = planted[index]
-        else:
-            transfer = next(background)
-            source_id = transfer["source_account_id"]
-            destination_id = transfer["destination_account_id"]
-            amount = transfer["amount_minor"]
-        transactions.append(
-            _transaction_at(
-                index=index,
-                start_utc=start_utc,
-                dataset_id=dataset_id,
-                source_account_id=source_id,
-                destination_account_id=destination_id,
-                amount_minor=amount,
-                currency=currency,
-            )
-        )
-
-    truth: GroundTruth = {
-        "schema_version": "1.0.0",
-        "scenario_id": "fan-in",
-        "ring_ids": ["ring-01"],
-        "transaction_ids": [transactions[slot]["transaction_id"] for slot in slots],
-    }
-    return transactions, truth
