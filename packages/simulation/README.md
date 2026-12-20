@@ -40,3 +40,22 @@ sender and a distinct recipient from the same dataset, then samples a positive
 amount in minor units up to the sender's available funds and the v1 transaction
 limit. Each call generates the complete stream for its dataset, with IDs scoped
 to that dataset.
+
+## Export and validate the ingestion fixture
+
+[The baseline fixture](tests/fixtures/baseline.transactions.json) contains 12
+transfers between six seeded synthetic accounts. It uses the same JSON array
+format as the [shared minimal transaction fixture](../../contracts/fixtures/minimal/transactions.json).
+
+From the repository root in PowerShell, regenerate the sample and run the
+simulation tests:
+
+```powershell
+$env:PYTHONPATH = "packages/simulation/src"
+python -m stratum_simulation.export_baseline baseline.transactions.json
+python -m pip install -r packages/simulation/requirements-test.txt
+python -m pytest packages/simulation/tests
+```
+
+The tests compare the export to the checked-in fixture and validate each
+record against the shared v1 transaction schema with date-time checks enabled.
