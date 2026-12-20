@@ -18,3 +18,25 @@ The generator samples fictional account categories and opening balances from a
 seed. Opening balances are in minor units of the simulation's currency. Their
 uniform range of 0 to 1,000,000 is a baseline assumption. Category and opening
 balance are internal simulation fields.
+
+## Generate baseline transfers
+
+```python
+from datetime import datetime, timezone
+
+from stratum_simulation.transactions import generate_transactions
+
+transactions = generate_transactions(
+    accounts,
+    seed=42,
+    event_count=12,
+    start_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    currency="INR",
+)
+```
+
+The baseline schedules one transfer per minute. Each transfer selects a funded
+sender and a distinct recipient from the same dataset, then samples a positive
+amount in minor units up to the sender's available funds and the v1 transaction
+limit. Each call generates the complete stream for its dataset, with IDs scoped
+to that dataset.
