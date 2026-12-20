@@ -24,6 +24,29 @@ class Transaction(TypedDict):
     timestamp: str
 
 
+def _transaction_at(
+    *,
+    index: int,
+    start_utc: datetime,
+    dataset_id: str,
+    source_account_id: str,
+    destination_account_id: str,
+    amount_minor: int,
+    currency: str,
+) -> Transaction:
+    timestamp = start_utc + index * EVENT_INTERVAL
+    return {
+        "schema_version": "1.0.0",
+        "transaction_id": f"tx-{index + 1:08x}",
+        "dataset_id": dataset_id,
+        "source_account_id": source_account_id,
+        "destination_account_id": destination_account_id,
+        "amount_minor": amount_minor,
+        "currency": currency,
+        "timestamp": timestamp.isoformat().removesuffix("+00:00") + "Z",
+    }
+
+
 def generate_transactions(
     accounts: Sequence[SyntheticAccount],
     *,
@@ -84,18 +107,16 @@ def generate_transactions(
             funded_accounts.append(recipient)
         balances[recipient] += amount
 
-        timestamp = start_utc + index * EVENT_INTERVAL
         transactions.append(
-            {
-                "schema_version": "1.0.0",
-                "transaction_id": f"tx-{index + 1:08x}",
-                "dataset_id": dataset_id,
-                "source_account_id": account_ids[sender],
-                "destination_account_id": account_ids[recipient],
-                "amount_minor": amount,
-                "currency": currency,
-                "timestamp": timestamp.isoformat().removesuffix("+00:00") + "Z",
-            }
+            _transaction_at(
+                index=index,
+                start_utc=start_utc,
+                dataset_id=dataset_id,
+                source_account_id=account_ids[sender],
+                destination_account_id=account_ids[recipient],
+                amount_minor=amount,
+                currency=currency,
+            )
         )
 
     return transactions

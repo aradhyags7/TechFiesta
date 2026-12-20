@@ -59,3 +59,23 @@ python -m pytest packages/simulation/tests
 
 The tests compare the export to the checked-in fixture and validate each
 record against the shared v1 transaction schema with date-time checks enabled.
+
+## Export a fan-in scenario
+
+With the same Python import path, export the seeded scenario to a new directory:
+
+```powershell
+python -m stratum_simulation.export_fan_in fan-in-fixture
+```
+
+The run plants three transfers to a common recipient within a 12-transfer
+stream. It reserves the planted amounts from opening balances before
+generating background transfers.
+
+- Give ingestion only `fan-in-fixture/engine/transactions.json`.
+- Give evaluation `fan-in-fixture/evaluation/ground-truth.json`. The v1
+  truth record identifies the scenario, ring and planted transaction IDs.
+
+For a custom run, call `stratum_simulation.fan_in.generate_fan_in` with your
+dataset ID, seed, account count, event count, start time and currency. The
+event count includes the three planted transfers.
