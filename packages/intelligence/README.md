@@ -202,3 +202,36 @@ Exposure still uses the full selected snapshot.
   date. Payments during review can continue an established pattern.
 - `payers_outside_flow` lists current payers absent from this run's positive
   allocations in the same currency. Incomplete runs can leave links unobserved.
+
+## Review preliminary Aegis assessments
+
+```python
+from stratum_intelligence.aegis.assessment import assess_accounts
+
+for row in assess_accounts(spectra):
+    exposure = row.exposure
+    print(exposure.account_id, exposure.run_id, exposure.currency,
+          exposure.exposure_ratio, row.outlook, row.review_required)
+    print(row.reasons, row.uncertainties)
+```
+
+Each assessment keeps its own run and currency, Spectra role evidence,
+behavior, participation, exposure and snapshot cutoff. Disagreements between
+Spectra roles are flagged. Never add exposure across alternative runs.
+Every outcome requires investigator review and triggers no account action.
+
+These provisional rules are for synthetic examples. The thresholds have
+no empirical calibration. Established receipts mean merchant-like history
+or a recurring incoming payment that continued during review.
+
+- `possible_bystander` requires exposure at or below 5%, established receipts,
+  one current payer linked to the flow and at least two outside it. The role
+  must be bystander or unknown. Repeated attributed interactions, any attributed
+  outflow or a payment after the first attributed receipt rule out this label.
+- `possible_participant` requires at least 50% exposure plus either a pass-through
+  role with verified rapid forwarding of at least half the attributed inflow,
+  or repeated attributed interactions with a collector, consolidator,
+  distributor or coordinator role for the account.
+- `uncertain` covers incomplete runs, missing inflow, participation indicators
+  alongside established receipts, and all other inconclusive combinations.
+  A missing reconstruction produces no rows.
