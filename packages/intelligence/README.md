@@ -4,6 +4,36 @@ Candidate rings, reconstructed flows and historical snapshots → Roles, exposur
 
 Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before working here.
 
+## Run Spectra and inspect the Aegis handoff
+
+From the repository root in PowerShell, run the synthetic example:
+
+```powershell
+$env:PYTHONPATH = "packages/intelligence/src"
+python -m pip install -r packages/intelligence/requirements.txt
+python -m stratum_intelligence.spectra.pipeline packages/intelligence/tests/fixtures/spectra-aegis-inputs.json
+```
+
+The command validates each input record against the checkout's v1 schemas,
+joins the records and prints a JSON array of validated account roles in
+account ID order. The [input fixture](tests/fixtures/spectra-aegis-inputs.json)
+and [expected roles](tests/fixtures/spectra-aegis-roles.json) cover three
+accounts in the same snapshot.
+
+| Account | Spectra proposal | Evidence for review |
+| --- | --- | --- |
+| B | collector | Two attributed senders and 155 attributed minor units across 250 observed incoming and outgoing units |
+| L | unknown | 5 of 200 incoming minor units are attributed to this run |
+| M | bystander | Three payers, one active in the reconstructed flow and no allocation to M |
+
+For Python callers, pass the decoded fixture to
+`stratum_intelligence.spectra.pipeline.run_spectra`. The result exposes
+`account_roles()` for the six-field v1 records, `proposals` for explanations
+and evidence IDs, and `inputs` for the original snapshot and separate
+reconstructions. Aegis can match each role by snapshot, ring and account ID
+and inspect exposure by run and currency. Role confidence measures rule
+support. Exposure uses financial amounts from the corresponding run.
+
 ## Load Spectra fixture inputs
 
 [The Spectra fixture](tests/fixtures/spectra-inputs.json) contains a candidate
