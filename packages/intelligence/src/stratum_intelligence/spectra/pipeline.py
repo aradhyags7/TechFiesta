@@ -43,6 +43,7 @@ class SpectraResult:
 
     inputs: SpectraInputs
     proposals: dict[str, RoleProposal]
+    holding_links: tuple[HoldingLink, ...] = ()
 
     def account_roles(self) -> list[dict[str, str | float]]:
         validator = _validator("intelligence/account-role")
@@ -81,8 +82,9 @@ def run_spectra(
             validator.validate(record)
 
     inputs = load_spectra_inputs(**payload)
-    proposals = propose_roles(inputs, holding_links=holding_links)
-    return SpectraResult(inputs, proposals)
+    links = tuple(holding_links)
+    proposals = propose_roles(inputs, holding_links=links)
+    return SpectraResult(inputs, proposals, links)
 
 
 def main() -> None:

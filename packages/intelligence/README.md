@@ -156,3 +156,28 @@ reconstructions and accounts with no external activity produce no rows.
 Each row retains the incoming transaction IDs, contributing allocation IDs,
 run evidence IDs and budget status. A budget-exhausted run gives a partial
 measurement. Participation and investigator review are separate from this ratio.
+
+## Inspect Aegis participation indicators
+
+Pass the same Spectra result to `compute_participation` to inspect each
+exposure row with its transaction references and forwarding evidence.
+
+```python
+from stratum_intelligence.aegis.participation import compute_participation
+
+for row in compute_participation(spectra):
+    print(row.exposure.account_id, row.repeated_attributed_counterparty_count,
+          row.subsequent_payment_ids, row.forwarding_ratio)
+```
+
+A repeat counterparty has at least two distinct payments in either direction
+within one currency. The attributed count requires positive allocations on at
+least two distinct payments in the same AFCE run. Splitting a payment across
+allocations still counts as one interaction.
+
+Subsequent payments occur strictly after the first attributed receipt.
+Only verified `holding_links` supplied to `run_spectra` establish matched
+forwarding. The forwarding ratio divides matched value by the row's attributed
+inflow. Rapid value includes each match held for up to 300 seconds, using the
+Spectra fixture threshold. With no links, the matched amounts and ratio are
+unknown (`None`). With only slower matches, the rapid amount is zero.
