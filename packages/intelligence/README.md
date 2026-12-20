@@ -235,3 +235,37 @@ or a recurring incoming payment that continued during review.
 - `uncertain` covers incomplete runs, missing inflow, participation indicators
   alongside established receipts, and all other inconclusive combinations.
   A missing reconstruction produces no rows.
+
+## Export Aegis v1 review records
+
+With the Spectra prerequisites above, run this from the repository root.
+
+```powershell
+$env:PYTHONPATH = "packages/intelligence/src"
+python -m stratum_intelligence.aegis.pipeline packages/intelligence/tests/fixtures/spectra-aegis-inputs.json
+```
+
+The [expected output](tests/fixtures/aegis-assessments.json) contains one
+record per assessment in run, account and currency order. In run `run-03`,
+B received 150 attributed INR minor units, L received 5 and M received 0.
+All three require review. A zero amount can also occur for sender-only
+accounts, whose exposure ratio is undefined.
+
+```python
+from stratum_intelligence.aegis.pipeline import run_aegis
+from stratum_intelligence.spectra.pipeline import run_spectra
+
+result = run_aegis(run_spectra(payload))
+records = result.bystander_assessments()
+```
+
+The exporter checks every record against the shared
+[v1 schema](../../contracts/schemas/v1/intelligence/bystander-assessment.schema.json)
+before releasing the array. If the total exceeds the schema limit, export
+fails without rounding, splitting or printing partial results.
+
+The v1 records carry the schema version, account ID, run ID, AFCE evidence IDs,
+exposure in minor units, currency and mandatory review flag. Keep the result
+with its snapshot for investigation. Use `result.assessments` for explanations,
+uncertainty, exposure ratios and supporting transactions, and `result.spectra`
+for the original candidate score, snapshot and reconstruction details.

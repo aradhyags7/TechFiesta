@@ -1,0 +1,29 @@
+[
+  {
+    "schema_version": "1.0.0",
+    "account_id": "B",
+    "run_id": "run-03",
+    "evidence_ids": ["ev-03"],
+    "exposure_minor": 150,
+    "currency": "INR",
+    "review_required": true
+  },
+  {
+    "schema_version": "1.0.0",
+    "account_id": "L",
+    "run_id": "run-03",
+    "evidence_ids": ["ev-03"],
+    "exposure_minor": 5,
+    "currency": "INR",
+    "review_required": true
+  },
+  {
+    "schema_version": "1.0.0",
+    "account_id": "M",
+    "run_id": "run-03",
+    "evidence_ids": ["ev-03"],
+    "exposure_minor": 0,
+    "currency": "INR",
+    "review_required": true
+  }
+]
