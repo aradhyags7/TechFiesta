@@ -45,3 +45,19 @@ retention is incoming minus outgoing. Pass-through and retention ratios divide
 outgoing and net retention, respectively, by incoming. A zero inflow leaves
 both ratios undefined. Ratios describe snapshot aggregates and remain
 unclipped when outgoing exceeds incoming.
+
+## Compute Spectra timing
+
+`stratum_intelligence.spectra.temporal.compute_temporal_features` counts
+observed transfers and measures the activity span and mean and median gaps
+between events. It includes events at the snapshot cutoff and excludes
+later events. A single event has a zero span and no interarrival gaps.
+
+The shared v1 allocation format has no incoming-to-outgoing link, so the
+default result leaves holding time unknown. When such a link is available
+from a trusted source, pass it as an internal `HoldingLink` with the run ID,
+both allocation IDs and the matched amount in minor units. Holding summaries
+are per run and currency. The mean is weighted by the matched amount, and
+the median is the earliest duration at which at least half the matched
+amount has accumulated. The linked amounts must fit within both allocation
+capacities across all matches in the run.
