@@ -29,3 +29,19 @@ $env:PYTHONPATH = "packages/intelligence/src"
 python -m pip install -r packages/intelligence/requirements-test.txt
 python -m pytest packages/intelligence/tests
 ```
+
+## Compute Spectra features
+
+Pass the loaded inputs to `stratum_intelligence.spectra.features.compute_features`
+to get one feature record per candidate ring account. In-degree and out-degree
+count distinct observed senders and recipients, including counterparties
+outside the ring. A counterparty seen in both directions counts once in the
+combined count. Self-transfers contribute to both monetary totals and do not
+count toward degree.
+
+Observed amounts are grouped by currency. Attributed amounts are grouped by
+AFCE run and then by currency. Each total uses integer minor units. Net
+retention is incoming minus outgoing. Pass-through and retention ratios divide
+outgoing and net retention, respectively, by incoming. A zero inflow leaves
+both ratios undefined. Ratios describe snapshot aggregates and remain
+unclipped when outgoing exceeds incoming.
