@@ -125,3 +125,34 @@ activity. Use the lowest score across agreeing results. Disagreement or an
 exhausted reconstruction budget yields `unknown` with zero confidence.
 These thresholds are initial choices for synthetic fixtures. Probability
 calibration requires independently labeled examples.
+
+## Compute Aegis exposure
+
+Use the validated Spectra result to measure the share of incoming funds
+attributed to each reconstruction. For example, from the repository root
+with the intelligence source directory on the Python import path:
+
+```python
+import json
+from pathlib import Path
+
+from stratum_intelligence.aegis.exposure import compute_exposure
+from stratum_intelligence.spectra.pipeline import run_spectra
+
+fixture = Path("packages/intelligence/tests/fixtures/spectra-aegis-inputs.json")
+spectra = run_spectra(json.loads(fixture.read_bytes()))
+for row in compute_exposure(spectra):
+    print(row.account_id, row.run_id, row.currency, row.exposure_ratio)
+```
+
+Each row covers one ring account, AFCE run and observed currency in the
+selected snapshot. The denominator includes all payments from other accounts,
+including payers outside the ring. The numerator sums positive allocations
+on those incoming transfers within one run. Both totals exclude self-transfers.
+The fixture gives B 150/200, L 5/200 and M 0/225 in INR minor units.
+
+A sender with zero inflow has an undefined ratio (`None`). Missing
+reconstructions and accounts with no external activity produce no rows.
+Each row retains the incoming transaction IDs, contributing allocation IDs,
+run evidence IDs and budget status. A budget-exhausted run gives a partial
+measurement. Participation and investigator review are separate from this ratio.
