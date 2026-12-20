@@ -181,3 +181,24 @@ forwarding. The forwarding ratio divides matched value by the row's attributed
 inflow. Rapid value includes each match held for up to 300 seconds, using the
 Spectra fixture threshold. With no links, the matched amounts and ratio are
 unknown (`None`). With only slower matches, the rapid amount is zero.
+
+## Compare Aegis payment history
+
+Call `stratum_intelligence.aegis.legitimate_behavior.compute_behavior(spectra)`
+with the validated Spectra result. Each row retains its participation and
+exposure evidence. The review period begins at the earlier of the run's first
+seed or first positively attributed transfer between different accounts.
+Earlier transactions in the snapshot provide the historical comparison.
+Exposure still uses the full selected snapshot.
+
+- The returning payer share counts distinct current payers who also paid
+  during the historical period. It is undefined if either period lacks payers.
+- The initial merchant-like activity rule looks for at least three distinct
+  historical payers across at least three UTC receipt dates. Fewer than three
+  dates leave this indicator unknown. It describes a pattern for human review.
+- Recurring payments require the same sender, recipient, currency and amount
+  on at least three earlier dates with equal day gaps or gaps of 28–31 days.
+  Each occurrence references the first matching transaction ID on its UTC
+  date. Payments during review can continue an established pattern.
+- `payers_outside_flow` lists current payers absent from this run's positive
+  allocations in the same currency. Incomplete runs can leave links unobserved.
