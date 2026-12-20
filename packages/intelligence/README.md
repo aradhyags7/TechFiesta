@@ -61,3 +61,37 @@ are per run and currency. The mean is weighted by the matched amount, and
 the median is the earliest duration at which at least half the matched
 amount has accumulated. The linked amounts must fit within both allocation
 capacities across all matches in the run.
+
+## Propose Spectra roles
+
+Call `stratum_intelligence.spectra.role_rules.propose_roles(inputs)` with the
+result of `load_spectra_inputs`. Each candidate account gets a proposed role,
+a confidence score, a reason and supporting transaction and AFCE evidence IDs
+grouped by run and currency. Pass verified matches through `holding_links`
+when available.
+
+| Role | Evidence used by the fixture rules |
+| --- | --- |
+| `collector` | At least two distinct attributed senders |
+| `distributor` | At least two distinct attributed recipients |
+| `consolidator` | Two incoming branches have a common earlier origin |
+| `pass_through` | Explicit links match at least 80% of both attributed directions, with a weighted median holding time of at most 300 seconds |
+| `exit` | An ordered path of at least two transfers ends at the account with no observed outflow in that currency |
+| `coordinator` | One ordered incoming and outgoing pair connects a fan-in group to a separate fan-out group |
+| `bystander` | A receive-only account has at least three payers, exactly one payer with attributed activity and no attribution of its own |
+| `unknown` | Evidence is missing, weak, incomplete or conflicting |
+
+Reconvergence takes precedence over ordinary collection. Reciprocal flows,
+attributed self-transfers, simultaneous collection and distribution, or rapid
+forwarding combined with branching or bridging trigger abstention. The
+coordinator label describes a structural position only. Bystander proposals
+need exposure review.
+
+Confidence measures rule support. For attributed roles, divide attributed
+value by observed value across both directions within each run and currency.
+Coverage below 50% yields `unknown`. For pass-through, cap the score at the
+matched share. Bystander support uses the fraction of payers without attributed
+activity. Use the lowest score across agreeing results. Disagreement or an
+exhausted reconstruction budget yields `unknown` with zero confidence.
+These thresholds are initial choices for synthetic fixtures. Probability
+calibration requires independently labeled examples.
