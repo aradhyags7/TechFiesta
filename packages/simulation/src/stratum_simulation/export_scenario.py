@@ -6,13 +6,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .combined import generate_combined
 from .scenario_stream import GroundTruth
 from .scenarios import SCENARIO_IDS, generate_scenario
 from .transactions import Transaction
 
 
 def write_fixture(
-    output: Path, transactions: list[Transaction], truth: GroundTruth
+    output: Path, transactions: list[Transaction], truth: GroundTruth | list[GroundTruth]
 ) -> None:
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
@@ -32,8 +33,12 @@ def write_fixture(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario_id", choices=SCENARIO_IDS)
+    parser.add_argument("scenario_id", choices=(*SCENARIO_IDS, "all"))
     parser.add_argument("output", type=Path, help="new directory for this fixture")
+    parser.add_argument(
+        "--also", action="append", choices=SCENARIO_IDS, default=[],
+        help="add another scenario to this dataset; may be repeated",
+    )
     parser.add_argument("--dataset-id", default="stratum-lab-fixture-v1")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--account-count", type=int, default=6)
@@ -41,8 +46,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        transactions, truth = generate_scenario(
-            args.scenario_id,
+        settings = dict(
             dataset_id=args.dataset_id,
             seed=args.seed,
             account_count=args.account_count,
@@ -50,6 +54,14 @@ def main() -> None:
             start_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
             currency="INR",
         )
+        if args.scenario_id == "all":
+            if args.also:
+                parser.error("--also cannot be used with all")
+            transactions, truth = generate_combined(SCENARIO_IDS, **settings)
+        elif args.also:
+            transactions, truth = generate_combined([args.scenario_id, *args.also], **settings)
+        else:
+            transactions, truth = generate_scenario(args.scenario_id, **settings)
         write_fixture(args.output, transactions, truth)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))

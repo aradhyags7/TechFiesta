@@ -109,3 +109,24 @@ The event count includes both scheduled and background transfers.
 Gradual emergence requires at least nine events. The v1 ground-truth file
 identifies the planted transfers and rings as lists scoped to the scenario.
 Detailed account roles and per-ring membership require a shared contract change.
+
+## Combine scenarios in one fixture
+
+Select all ten scenarios or add selected scenarios with repeated `--also`
+arguments:
+
+```powershell
+python -m stratum_simulation.export_scenario all combined-fixture --dataset-id synthetic-03
+python -m stratum_simulation.export_scenario normal selected-fixture --also fan-in --also merchant-exposure --dataset-id synthetic-04
+```
+
+The account and event counts apply **per scenario** in a combined run, so
+the default full fixture has 120 transfers. The transaction file contains
+one chronological stream under the requested dataset ID. Account IDs are
+distinct across scenarios, and simultaneous events are ordered reproducibly
+from the seed. The evaluation file contains an array of v1 ground-truth
+records with one record per selected scenario. Transaction references in
+these records use the final IDs assigned in the combined stream.
+
+Send only `engine/transactions.json` to ingestion. Keep
+`evaluation/ground-truth.json` with the corresponding dataset for evaluation.
