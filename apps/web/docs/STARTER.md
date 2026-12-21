@@ -1,0 +1,54 @@
+# STRATUM workstation starter (apps/web)
+
+Foundation for the investigator workstation described in the Frontend & Visualization development plan. It builds, type-checks and passes its tests. It runs fully offline on a **synthetic fixture** that follows `contracts/schemas/v1` exactly.
+
+## Run it
+
+```bash
+cd apps/web
+pnpm install
+pnpm dev            # http://localhost:5173
+pnpm typecheck
+pnpm test           # Vitest unit tests
+pnpm exec playwright install chromium && pnpm test:e2e   # smoke test
+```
+
+Requires Node 22+ and pnpm 10+.
+
+> `pnpm install` creates `apps/web/pnpm-lock.yaml`. Lockfiles are a **shared path** under `docs/development/module-boundaries.md`. Agree with the team before committing it.
+
+## What is already working
+
+| Area | File(s) | Status |
+|---|---|---|
+| Shell: left nav, top command bar, main canvas, inspector, bottom playback strip | `src/layouts/WorkstationLayout.tsx` | Working |
+| Routing for all 15 views + report mount | `src/app/router.tsx`, `src/app/navigation.ts` | Working |
+| Contract types for every v1 schema | `src/api/generated/contracts.ts` | Hand-mirrored from schemas |
+| Data seam (fixture now, HTTP later) | `src/api/source.ts`, `mockSource.ts`, `client.ts` | Working |
+| TanStack Query hooks + mutations | `src/api/queries`, `src/api/mutations` | Working |
+| One investigation state (Zustand) | `src/stores/investigation.ts` | Working |
+| Replay with stale-generation guard and dedupe | `src/stores/playback.ts`, `src/visualization/simulation/fixtureReplay.ts` | Working (fixture driver) |
+| Synthetic fixture (A→B→C/D→E→F, bystander M, ring C2, dangling EV-005) | `src/mocks/fixtures/syntheticDemo.ts` | Working |
+| Renderer-neutral graph view model | `src/visualization/graph/viewModel.ts` | Working |
+| SVG preview graph (also the no-WebGL fallback) | `src/visualization/graph/PreviewGraph.tsx` | Working |
+| Risk / role / flow legend + encoding modes | `src/components/panels/Legend.tsx` | Working |
+| Context inspector (account / transaction / case, observed vs attributed, missing refs) | `src/components/panels/ContextInspector.tsx` | Working |
+| Virtualized transaction table | `src/components/tables/TransactionTable.tsx` | Working |
+| Command Center (live graph + stream + case queue) | `src/features/command-center/View.tsx` | Starter (SVG; upgrade to cosmos.gl/PixiJS) |
+| Network Explorer (ring + 1-hop, table toggle) | `src/features/network-explorer/View.tsx` | Starter (SVG; upgrade to G6) |
+| Every other view | `src/features/*/View.tsx` | Placeholder listing purpose, renderer, contracts and gaps |
+| Design tokens | `src/styles/globals.css`, `src/styles/tokens.ts` | Working |
+| Tests | `tests/unit/*.test.ts`, `tests/visual/smoke.spec.ts` | 10 unit tests pass; smoke test passes |
+
+## Rules baked into the code
+
+- Views never import fixtures. They call hooks in `src/api/queries`, which go through the active `DataSource`.
+- No authoritative risk, attribution, roles or groupings are computed in the UI. Missing values render as "Unavailable", never 0.
+- Observed amount and attributed amount stay as separate fields (`observedMinor`, `allocatedMinor`).
+- Money stays in integer minor units until `formatMinor()` at display time.
+- Every seek or reset bumps `generation`. Events from an older generation are dropped.
+- `src/features/reports/` belongs to the reports owner. The workstation mounts it from `src/app/ReportMount.tsx` only.
+
+## Not done yet (next milestones)
+
+AntV G6 case graph, cosmos.gl overview, PixiJS movement layer, ELK + d3-sankey AFCE view, ECharts metrics, Chronos timeline, Prism, Lab, Genome, Nexus, telemetry, Web Worker layout, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.

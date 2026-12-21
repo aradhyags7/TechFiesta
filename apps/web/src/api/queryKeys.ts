@@ -1,0 +1,21 @@
+/** Server-cache keys. Always include the context IDs that scope a payload. */
+export const qk = {
+  scenario: () => ["scenario"] as const,
+  snapshots: () => ["snapshots"] as const,
+  transactions: (asOf?: string) => ["transactions", { asOf }] as const,
+  cases: () => ["cases"] as const,
+  case: (caseId: string) => ["case", caseId] as const,
+  rings: (snapshotId?: string) => ["rings", { snapshotId }] as const,
+  riskScores: (accountIds: string[]) => ["riskScores", [...accountIds].sort()] as const,
+  roles: (ringId: string, snapshotId: string) => ["roles", ringId, snapshotId] as const,
+  afce: (runId: string) => ["afce", runId] as const,
+  allocations: (runId: string) => ["allocations", runId] as const,
+  searchMetrics: (runId: string) => ["searchMetrics", runId] as const,
+  evidence: (ids: string[]) => ["evidence", [...ids].sort()] as const,
+  bystanders: (runId: string) => ["bystanders", runId] as const,
+  explanations: (caseId: string) => ["explanations", caseId] as const,
+  timeline: (ringId: string) => ["timeline", ringId] as const,
+  emergence: (ringId: string) => ["emergence", ringId] as const,
+  fingerprints: () => ["fingerprints"] as const,
+  networkLinks: () => ["networkLinks"] as const,
+};
