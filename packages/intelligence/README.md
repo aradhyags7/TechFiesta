@@ -740,3 +740,36 @@ with a placeholder of zero where a value is unavailable. The next 55 are
 availability flags in the same order. A measured zero carries a flag of one.
 The raw descriptors retain the original numeric values and explicit missing
 values. Use the flags to identify measured coordinates when comparing cases.
+
+## Compare and rank Genome fingerprints
+
+```python
+from stratum_intelligence.genome.similarity import cosine_similarity, rank_similar
+
+comparison = cosine_similarity(query, candidate)
+print(comparison.score, comparison.shared_dimensions, comparison.shared_fraction)
+
+matches = rank_similar(
+    query, historical_fingerprints, limit=5, minimum_shared=20,
+    available_at=evidence_availability_by_candidate,
+)
+```
+
+Pairwise cosine uses jointly available descriptor values from fingerprints with
+the same currency, ordered layout and fitted scale. A measured zero
+participates. If the common subset is empty or has zero norm on either side,
+the score is undefined. The score ranges from −1 to 1 and the shared count
+reports how much evidence was used. A high score on a small shared subset
+supports a narrower comparison than the same score with broad coverage.
+
+Ranking scans every eligible candidate with a snapshot cutoff earlier than
+the query. Supply `available_at` for point-in-time evidence checks, keyed by
+`(ring_id, snapshot_id, run_id)`, where `run_id` can be `None`. With that
+mapping, candidates need a recorded availability time at or before the query
+cutoff. With no mapping, eligibility uses snapshot cutoffs and the caller's
+candidate selection. The search skips incompatible profiles and undefined
+scores. Set `minimum_shared` to require more measured coordinates.
+
+Results sort by descending score, then descending shared count, then ring,
+snapshot and run IDs. Alternative runs remain individual matches. Similarity
+provides ranked leads for review.
