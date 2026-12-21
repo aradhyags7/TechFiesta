@@ -103,6 +103,13 @@ $env:OMP_NUM_THREADS = '1'
 python -B packages/ml/tests/run_afce_fixture.py 'C:/path/to/engine/crates/target/debug/stratum-cli.exe' --l9
 ```
 
+Add `--report` and a new local JSON path to export a synthetic handoff report after both snapshots pass. The report includes the model configuration, split cutoffs, fixture and native binary hashes, library versions, score and embedding records, candidate, and AFCE response for each snapshot. With `--l9`, the run summary includes Spectra and Aegis results. Keep the generated report outside Git. Its `synthetic_fixture` mode identifies the source of the results.
+
+```powershell
+$report = Join-Path $env:TEMP ('techfiesta-ml-fixture-' + [guid]::NewGuid().ToString() + '.json')
+python -B packages/ml/tests/run_afce_fixture.py 'C:/path/to/engine/crates/target/debug/stratum-cli.exe' --l9 --report $report
+```
+
 ### AMLSim planted validation
 
 Use IBM's [AMLSim sample at `7338a4b`](https://github.com/IBM-Labs/AMLSim/tree/7338a4bcb1af9bcfea2201ad7daccfe2a4d569ca/sample/outputs) and the same native CLI and intelligence checkout as above. The runner reads `sample/outputs/tx.csv` as historical background, preserving source row identifiers with an `ibm-` prefix. The fixture maps simulation steps to UTC days from 2017-01-01 and represents amounts as USD cents. It adds one training-only scenario and two held-out chains with merchant payment history. The [held-out truth](tests/fixtures/amlsim_planted_truth.json) is read after GraphSAGE scores the snapshot and Leiden produces candidates.

@@ -1,10 +1,12 @@
 """Smoke-test the synthetic ML handoff against a built native AFCE CLI."""
 
 import argparse
+import hashlib
 import json
 import subprocess
 from dataclasses import asdict
 from datetime import datetime, timezone
+from importlib.metadata import version
 from pathlib import Path
 from unittest import TestCase
 
@@ -14,7 +16,7 @@ from stratum_ml.graphs.account_graph import build_account_graph
 from stratum_ml.inference.handoff import prepare_worker_handoff
 from stratum_ml.training.graphsage import GraphSAGEConfig, train_graphsage
 from stratum_ml.training.split import build_chronological_split
-from synthetic_split_fixture import load_chronological_fixture, load_snapshot_fixture
+from synthetic_split_fixture import FIXTURES, load_chronological_fixture, load_snapshot_fixture
 
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "contracts/schemas/v1"
@@ -84,7 +86,7 @@ def check_l9(check, job, v1, lead):
     return summary
 
 
-def run_checks(binary: Path, *, with_l9: bool = False) -> None:
+def run_checks(binary: Path, *, with_l9: bool = False, report_path: Path | None = None) -> None:
     snapshots, features, _ = load_snapshot_fixture()
     _, labels, boundaries = load_chronological_fixture()
     split = build_chronological_split(features, labels, boundaries=boundaries)
@@ -94,6 +96,7 @@ def run_checks(binary: Path, *, with_l9: bool = False) -> None:
     )
     observed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     check = TestCase()
+    runs = []
     for graph in graphs[1:]:
         handoff = prepare_worker_handoff(model, graph)
         candidate_handoff, = handoff.candidates
@@ -189,7 +192,45 @@ def run_checks(binary: Path, *, with_l9: bool = False) -> None:
         }
         if with_l9:
             summary["l9"] = check_l9(check, job, v1, lead)
+        if report_path is not None:
+            runs.append({
+                "summary": summary,
+                "inference_result": handoff.inference_result,
+                "risk_scores": handoff.risk_scores,
+                "embeddings": handoff.embeddings,
+                "candidate": candidate,
+                "afce_request": request,
+                "afce_response": response,
+            })
         print(json.dumps(summary))
+
+    if report_path is not None:
+        report = {
+            "mode": "synthetic_fixture",
+            "dataset_id": split.dataset_id,
+            "feature_version": split.feature_version,
+            "model_version": model.model_version,
+            "model_config": asdict(model.config),
+            "boundaries": asdict(split.boundaries),
+            "observed_at": observed_at,
+            "fixture_sha256": {
+                name: file_sha256(FIXTURES / name)
+                for name in ("chronological_split.json", "chronological_labels.json")
+            },
+            "native_cli_sha256": file_sha256(binary),
+            "library_versions": {name: version(name) for name in ("torch", "torch-geometric", "igraph", "leidenalg")},
+            "runs": runs,
+        }
+        # Serialize first and create a new file only after every fixture check passed.
+        payload = json.dumps(report, indent=2, allow_nan=False) + "\n"
+        with report_path.open("x", encoding="utf-8") as handle:
+            handle.write(payload)
+        print(f"Wrote synthetic handoff report to {report_path}")
+
+
+def file_sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def invoke(binary: Path, job: dict) -> subprocess.CompletedProcess[str]:
@@ -200,5 +241,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("native_cli", type=Path, help="Path to the built stratum-cli executable")
     parser.add_argument("--l9", action="store_true", help="Run Spectra and Aegis from Mayur's checkout")
+    parser.add_argument("--report", type=Path, help="Write a new local JSON report after all checks pass")
     args = parser.parse_args()
-    run_checks(args.native_cli.resolve(strict=True), with_l9=args.l9)
+    run_checks(args.native_cli.resolve(strict=True), with_l9=args.l9, report_path=args.report)
