@@ -25,4 +25,4 @@ python -B packages/ml/tools/amlsim_inputs.py `
   (Join-Path $root 'amlsim-24k-inputs-v1')
 ```
 
-Choose a new output directory outside the repository. Keep the extract and the input manifest together so every edge remains traceable. This step prepares the inputs and split coverage for the model comparison.
+Choose a new output directory outside the repository. Keep the extract and the input manifest together so every edge remains traceable. The [benchmark runner](amlsim-benchmark-run.md) consumes these inputs for the model comparison.
