@@ -101,6 +101,16 @@ $env:OMP_NUM_THREADS = '1'
 python -B packages/ml/tests/run_afce_fixture.py 'C:/path/to/engine/crates/target/debug/stratum-cli.exe' --l9
 ```
 
+### AMLSim planted validation
+
+Use IBM's [AMLSim sample at `7338a4b`](https://github.com/IBM-Labs/AMLSim/tree/7338a4bcb1af9bcfea2201ad7daccfe2a4d569ca/sample/outputs) and the same native CLI and intelligence checkout as above. The runner reads `sample/outputs/tx.csv` as historical background, preserving source row identifiers with an `ibm-` prefix. The fixture maps simulation steps to UTC days from 2017-01-01 and represents amounts as USD cents. It adds one training-only scenario and two held-out chains with merchant payment history. The [held-out truth](tests/fixtures/amlsim_planted_truth.json) is read after GraphSAGE scores the snapshot and Leiden produces candidates.
+
+The report matches each planted group to its best unused candidate with Jaccard overlap of at least 0.5, then follows the candidate's automatic seed through AFCE. A separate positive control supplies the known review neighborhood and planted seed to validate Spectra roles and Aegis bystanders with native allocations. It reports those control findings separately from detected-path coverage.
+
+```powershell
+python -B packages/ml/tests/run_amlsim_validation.py 'C:/path/to/AMLSim/sample/outputs/tx.csv' 'C:/path/to/engine/crates/target/debug/stratum-cli.exe'
+```
+
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 
 ```powershell

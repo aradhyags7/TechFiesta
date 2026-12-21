@@ -25,7 +25,7 @@ def validate(name, record):
     Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(record)
 
 
-def check_l9(check, job, v1, lead):
+def evaluate_l9(check, job, v1, lead):
     """Feed one native witness into Mayur's Spectra and Aegis fixture entry points."""
     from stratum_intelligence.aegis.pipeline import run_aegis
     from stratum_intelligence.spectra.pipeline import run_spectra
@@ -47,19 +47,18 @@ def check_l9(check, job, v1, lead):
         "results": [v1["result"]],
         "allocations": v1["allocations"],
     }, holding_links=links)
-    sample, = collect_holding_samples(spectra.inputs, holding_links=links)
-    check.assertEqual((sample.account_id, sample.currency, sample.elapsed_seconds, sample.link.amount_minor),
-                      ("B", "INR", 300, 900))
+    samples = collect_holding_samples(spectra.inputs, holding_links=links)
     check.assertEqual(spectra.inputs.candidate_score, job["config"]["candidate"]["score"])
 
     roles = spectra.account_roles()
-    check.assertCountEqual([row["account_id"] for row in roles], ["A", "B", "C"])
+    members = job["config"]["candidate"]["account_ids"]
+    check.assertCountEqual([row["account_id"] for row in roles], members)
     for role in roles:
         validate("intelligence/account-role", role)
         check.assertEqual((role["ring_id"], role["snapshot_id"]), (request["ring_id"], request["snapshot_id"]))
     aegis = run_aegis(spectra)
     assessments = aegis.bystander_assessments()
-    check.assertCountEqual([row["account_id"] for row in assessments], ["A", "B", "C"])
+    check.assertCountEqual([row["account_id"] for row in assessments], members)
     for assessment in assessments:
         validate("intelligence/bystander-assessment", assessment)
         check.assertEqual(assessment["run_id"], request["run_id"])
@@ -67,14 +66,22 @@ def check_l9(check, job, v1, lead):
         check.assertTrue(assessment["review_required"])
     roles_by_account = {row["account_id"]: row["role"] for row in roles}
     outlooks = {item.exposure.account_id: item.outlook for item in aegis.assessments}
-    check.assertEqual(roles_by_account["B"], "pass_through")
-    check.assertEqual(outlooks["B"], "possible_participant")
     return {
         "roles": roles_by_account,
         "outlooks": outlooks,
         "exposure_minor": {row["account_id"]: row["exposure_minor"] for row in assessments},
-        "holding_seconds_at_B": int(sample.elapsed_seconds),
+        "holding_samples": [
+            [row.account_id, row.currency, float(row.elapsed_seconds), row.link.amount_minor] for row in samples
+        ],
     }
+
+
+def check_l9(check, job, v1, lead):
+    summary = evaluate_l9(check, job, v1, lead)
+    check.assertEqual(summary["holding_samples"], [["B", "INR", 300, 900]])
+    check.assertEqual(summary["roles"]["B"], "pass_through")
+    check.assertEqual(summary["outlooks"]["B"], "possible_participant")
+    return summary
 
 
 def run_checks(binary: Path, *, with_l9: bool = False) -> None:
