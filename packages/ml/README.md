@@ -139,6 +139,12 @@ $env:PYTHONPATH = Join-Path $intelligenceCheckout 'packages/intelligence/src'
 python -B packages/ml/tests/run_weekly_replay.py
 ```
 
+### L7 alert text handoff
+
+`stratum_ml.explainability.alert.render_alert` takes a case ID, the original Leiden candidate, and the matching native AFCE response. It emits the existing [v1 explanation record](../../contracts/schemas/v1/investigation/explanation.schema.json), with the text and selected evidence ID, for Sameera's React dashboard. Display the text as plain text. The renderer reconciles the selected witness's paths, source amount, allocations, and evidence references. When multiple published witnesses exist, the caller selects one evidence ID. Uncertified runs omit attribution claims.
+
+The native fixture check now validates an explanation on each held-out snapshot and includes it in `--report` output. Add `--l9` to include verified Spectra role proposals and Aegis review data from the same fixture run. Operation and emergence text needs linked evidence for the same case. The standalone L10 and L11 fixtures use separate scenarios.
+
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 
 ```powershell

@@ -12,6 +12,7 @@ from unittest import TestCase
 
 from jsonschema import Draft202012Validator
 
+from stratum_ml.explainability.alert import render_alert
 from stratum_ml.graphs.account_graph import build_account_graph
 from stratum_ml.inference.handoff import prepare_worker_handoff
 from stratum_ml.training.graphsage import GraphSAGEConfig, train_graphsage
@@ -27,7 +28,7 @@ def validate(name, record):
     Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(record)
 
 
-def evaluate_l9(check, job, v1, lead):
+def evaluate_l9(check, job, v1, lead, *, include_records=False):
     """Feed one native witness into Mayur's Spectra and Aegis fixture entry points."""
     from stratum_intelligence.aegis.pipeline import run_aegis
     from stratum_intelligence.spectra.pipeline import run_spectra
@@ -68,7 +69,7 @@ def evaluate_l9(check, job, v1, lead):
         check.assertTrue(assessment["review_required"])
     roles_by_account = {row["account_id"]: row["role"] for row in roles}
     outlooks = {item.exposure.account_id: item.outlook for item in aegis.assessments}
-    return {
+    summary = {
         "roles": roles_by_account,
         "outlooks": outlooks,
         "exposure_minor": {row["account_id"]: row["exposure_minor"] for row in assessments},
@@ -76,10 +77,13 @@ def evaluate_l9(check, job, v1, lead):
             [row.account_id, row.currency, float(row.elapsed_seconds), row.link.amount_minor] for row in samples
         ],
     }
+    if include_records:
+        summary.update(role_records=roles, assessment_records=assessments)
+    return summary
 
 
 def check_l9(check, job, v1, lead):
-    summary = evaluate_l9(check, job, v1, lead)
+    summary = evaluate_l9(check, job, v1, lead, include_records=True)
     check.assertEqual(summary["holding_samples"], [["B", "INR", 300, 900]])
     check.assertEqual(summary["roles"]["B"], "pass_through")
     check.assertEqual(summary["outlooks"]["B"], "possible_participant")
@@ -190,8 +194,18 @@ def run_checks(binary: Path, *, with_l9: bool = False, report_path: Path | None 
             "allocation_count": len(v1["allocations"]), "evidence_count": len(v1["evidence"]),
             "rejected_unknown_seed": True,
         }
+        roles, assessments = (), ()
         if with_l9:
             summary["l9"] = check_l9(check, job, v1, lead)
+            roles = summary["l9"].pop("role_records")
+            assessments = summary["l9"].pop("assessment_records")
+        alert = render_alert(f"case-{graph.snapshot_id}", candidate, response, roles=roles, assessments=assessments)
+        validate("investigation/explanation", alert)
+        check.assertEqual(alert["evidence_ids"], v1["result"]["evidence_ids"])
+        check.assertIn("900 INR minor units at source", alert["text"])
+        if with_l9:
+            check.assertIn("Spectra proposed pass through for B.", alert["text"])
+        summary["alert"] = alert
         if report_path is not None:
             runs.append({
                 "summary": summary,
