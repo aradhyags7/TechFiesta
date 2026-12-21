@@ -295,3 +295,36 @@ window is an analysis view of the supplied ledger. For live replay, pass the
 backend's transaction set for each cutoff so graph membership and late-arriving
 records reflect what was available at that time. The synthetic replay uses
 transaction event times to decide what was visible.
+
+## Measure observed network evolution
+
+Pass the prepared windows for one network to `compute_evolution`.
+
+```python
+from stratum_intelligence.chronos.evolution import compute_evolution
+
+evolution = compute_evolution(windows)
+for change in evolution.changes:
+    print(change.current.snapshot.snapshot_id, change.account_count_change,
+          change.transaction_count_change, change.value_change_by_currency_minor)
+```
+
+- Active accounts are the senders and recipients in the window. A newly seen
+  account appears for the first time in the supplied history. A reactivated
+  account was seen before but absent in the previous window. Inactive accounts
+  were active in the previous window and are absent in the current one.
+- Each observed transfer contributes once to the transaction count and its
+  currency's integer total, including self-transfers. Changes are signed
+  differences between adjacent windows. Overlapping windows describe activity
+  at each cutoff and should be read individually.
+- Directed density divides the number of distinct sender-to-recipient pairs
+  between different accounts by the number of possible directed pairs. It is
+  zero for fewer than two active accounts.
+- The structural layer count is the number of groups in the longest directed
+  chain after grouping accounts that can reach one another. An empty graph has
+  zero layers. A single account or isolated cycle has one layer. This measures
+  graph structure without making an inference about the path taken by funds.
+
+`evolution.snapshots` includes the first window as a baseline. Changes start
+at the second window. Each series has one window per cutoff, with original
+snapshot IDs and timestamps available on the metrics.
