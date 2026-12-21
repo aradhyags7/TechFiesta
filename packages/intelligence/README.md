@@ -269,3 +269,29 @@ exposure in minor units, currency and mandatory review flag. Keep the result
 with its snapshot for investigation. Use `result.assessments` for explanations,
 uncertainty, exposure ratios and supporting transactions, and `result.spectra`
 for the original candidate score, snapshot and reconstruction details.
+
+## Prepare historical snapshots for Chronos
+
+Pass v1 transaction records from one dataset and v1 snapshot records to
+`prepare_snapshots`. For a synthetic replay, generate daily snapshot records
+at UTC midnight on both the first and last dates and each date between them.
+
+```python
+from datetime import date
+from stratum_intelligence.chronos.snapshots import daily_snapshot_records, prepare_snapshots
+
+schedule = daily_snapshot_records(date(2026, 1, 1), date(2026, 1, 3), prefix="lab")
+windows = prepare_snapshots(payload["transactions"], schedule)
+# Use [payload["snapshot"]] in place of schedule to use a supplied cutoff and IDs.
+```
+
+The default window covers seven days. Pass `window_days` to change its length.
+Each window includes the cutoff and excludes the exact start time. Transactions
+are ordered by UTC timestamp and then transaction ID. Scheduled dates with no
+transactions still produce an empty window.
+
+Chronos retains the supplied snapshot and graph IDs as provenance. The returned
+window is an analysis view of the supplied ledger. For live replay, pass the
+backend's transaction set for each cutoff so graph membership and late-arriving
+records reflect what was available at that time. The synthetic replay uses
+transaction event times to decide what was visible.
