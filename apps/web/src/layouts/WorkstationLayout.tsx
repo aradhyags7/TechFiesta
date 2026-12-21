@@ -12,6 +12,7 @@ import { useCaseDeepLink } from "@/app/useCaseDeepLink";
 import { useInvestigation } from "@/stores/investigation";
 import { usePlayback } from "@/stores/playback";
 import { streamLabel, useStreamState } from "@/hooks/useStreamState";
+import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
 import { useScenario } from "@/api/queries";
 import { getSource } from "@/api/client";
 import { NARROW, useMediaQuery } from "@/hooks/useMediaQuery";
@@ -26,7 +27,8 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export function WorkstationLayout() {
-  const { caseId, snapshotId, runId, inspectorOpen, setInspectorOpen } = useInvestigation();
+  const { caseId, inspectorOpen, setInspectorOpen } = useInvestigation();
+  const { ringId, snapshotId, runId } = useCaseAtCursor();
   const scenario = useScenario().data;
   const source = getSource();
   const navigate = useNavigate();
@@ -95,7 +97,7 @@ export function WorkstationLayout() {
         </div>
         <div className="ml-auto flex items-center gap-4 whitespace-nowrap font-mono text-xs text-fg-muted">
           <span>case: <span className="text-fg">{caseId ?? "—"}</span></span>
-          <span>snapshot: <span className="text-fg">{snapshotId ?? "latest"}</span></span>
+          <span>snapshot: <span className="text-fg">{snapshotId ?? (ringId ? "Unavailable" : "latest")}</span></span>
           <span>run: <span className="text-fg">{runId ?? (caseId ? "Unavailable" : "—")}</span></span>
           <span className="flex items-center gap-1" title="Connection status">
             {stream === "disconnected" ? <WifiOff className="size-3.5 text-review" /> : <Wifi className="size-3.5" />} {streamLabel[stream]}

@@ -4,28 +4,22 @@
  */
 import { X } from "lucide-react";
 import { useInvestigation } from "@/stores/investigation";
-import {
-  useAccountRoles,
-  useBystanders,
-  useCase,
-  useEvidence,
-  useFlowAllocations,
-  useRiskScores,
-  useTransactions,
-} from "@/api/queries";
+import { useAccountRoles, useBystanders, useCase, useEvidence, useFlowAllocations, useRiskScores } from "@/api/queries";
 import { formatMinor } from "@/utils/money";
 import { formatUtc } from "@/utils/time";
 import { resolveRefs } from "@/utils/references";
-import { useReplayCursor } from "@/hooks/useVisibleTransactions";
+import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
+import { useVisibleTransactions } from "@/hooks/useVisibleTransactions";
 import { scoresAsOf } from "@/visualization/graph/viewModel";
 import { Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { roleStyle } from "@/styles/tokens";
+import { EvidenceList } from "./EvidenceList";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 
 /** `title` lets the drawer supply its own (Radix) heading element. */
 export function ContextInspector({ onClose, className, title }: { onClose: () => void; className?: string; title?: React.ReactNode }) {
-  const { selection, ringId, snapshotId, runId } = useInvestigation();
+  const selection = useInvestigation((s) => s.selection);
   return (
     <aside className={cn("flex h-full shrink-0 flex-col bg-surface", className)} aria-label="Context inspector">
       <header className="flex items-center justify-between border-b border-border px-3 py-2">
@@ -35,10 +29,11 @@ export function ContextInspector({ onClose, className, title }: { onClose: () =>
         </Button>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3 text-sm">
-        <Context ringId={ringId} snapshotId={snapshotId} runId={runId} />
+        <Context />
         {selection.kind === "none" && <p className="text-fg-muted">Select an account, transaction or case.</p>}
         {selection.kind === "account" && <AccountDetail id={selection.id} />}
         {selection.kind === "transaction" && <TransactionDetail id={selection.id} />}
+        {selection.kind === "evidence" && <EvidenceDetail id={selection.id} />}
         {selection.kind === "case" && <CaseDetail id={selection.id} />}
       </div>
     </aside>
@@ -54,42 +49,52 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   );
 }
 
-function Context({ ringId, snapshotId, runId }: { ringId: string | null; snapshotId: string | null; runId: string | null }) {
+/** A record still on its way is not a missing one. */
+const absent = (isLoading: boolean, what?: string) => <Missing what={isLoading ? "Loading…" : what} />;
+
+function Context() {
+  const { ringId, snapshotId, runId, runIsLater } = useCaseAtCursor();
   return (
     <div className="rounded border border-border p-2 text-xs">
       <Row k="Ring" v={ringId ?? <Missing what="None" />} />
-      <Row k="Snapshot" v={snapshotId ?? <Missing what="None" />} />
-      <Row k="Run" v={runId ?? <Missing what="None" />} />
+      <Row k="Snapshot" v={snapshotId ?? <Missing what={ringId ? "Not reached yet" : "None"} />} />
+      <Row k="Run" v={runId ?? <Missing what={runIsLater ? "After the replay time" : "None"} />} />
     </div>
   );
 }
 
 function AccountDetail({ id }: { id: string }) {
-  const { ringId, snapshotId, runId } = useInvestigation();
+  const { ringId, snapshotId, runId, asOf, isLoading } = useCaseAtCursor();
   // The same rule as the graph: the latest score at the replay cursor, never a later one.
-  const risk = scoresAsOf(useRiskScores([id]).data, useReplayCursor())[0];
-  const role = useAccountRoles(ringId, snapshotId).data?.find((r) => r.account_id === id);
-  const bystander = useBystanders(runId).data?.find((b) => b.account_id === id);
+  const scores = useRiskScores([id]);
+  const risk = scoresAsOf(scores.data, asOf)[0];
+  const roles = useAccountRoles(ringId, snapshotId);
+  const role = roles.data?.find((r) => r.account_id === id);
+  const bystanders = useBystanders(runId);
+  const bystander = bystanders.data?.find((b) => b.account_id === id);
+  const noScore = absent(scores.isLoading);
+  const noRole = absent(isLoading || roles.isLoading);
   return (
     <div className="space-y-3">
       <h3 className="font-mono text-base">Account {id}</h3>
       <div>
-        <Row k="Risk score" v={risk ? risk.score.toFixed(2) : <Missing />} />
-        <Row k="Model" v={risk?.model_version ?? <Missing />} />
-        <Row k="As of" v={risk ? formatUtc(risk.as_of) : <Missing />} />
+        <Row k="Risk score" v={risk ? risk.score.toFixed(2) : noScore} />
+        <Row k="Model" v={risk?.model_version ?? noScore} />
+        <Row k="As of" v={risk ? formatUtc(risk.as_of) : noScore} />
       </div>
       <div>
         <div className="mb-1 flex items-center gap-2">
           <ProvenanceBadge kind="predicted">Predicted role</ProvenanceBadge>
         </div>
-        <Row k="Role" v={role ? `${roleStyle[role.role].glyph} ${roleStyle[role.role].label}` : <Missing />} />
-        <Row k="Confidence" v={role ? role.confidence.toFixed(2) : <Missing />} />
+        <Row k="Role" v={role ? `${roleStyle[role.role].glyph} ${roleStyle[role.role].label}` : noRole} />
+        <Row k="Confidence" v={role ? role.confidence.toFixed(2) : noRole} />
       </div>
+      {bystanders.isLoading && <Missing what="Loading bystander review…" />}
       {bystander && (
         <div className="rounded border border-bystander/40 p-2">
           <p className="mb-1 text-xs text-bystander">Aegis: review required</p>
           <Row k="Exposure" v={formatMinor(bystander.exposure_minor, bystander.currency)} />
-          <Row k="Evidence" v={bystander.evidence_ids.join(", ")} />
+          <EvidenceList ids={bystander.evidence_ids} />
           <p className="mt-1 text-[11px] text-fg-muted">Exposure is not a score of involvement.</p>
         </div>
       )}
@@ -98,10 +103,16 @@ function AccountDetail({ id }: { id: string }) {
 }
 
 function TransactionDetail({ id }: { id: string }) {
-  const { runId } = useInvestigation();
-  const t = useTransactions().data?.find((x) => x.transaction_id === id);
-  const alloc = useFlowAllocations(runId).data?.find((a) => a.transaction_id === id);
-  if (!t) return <Missing what={`Transaction ${id} not loaded`} />;
+  const { runId, runIsLater } = useCaseAtCursor();
+  const { query, visible } = useVisibleTransactions();
+  const t = visible.find((x) => x.transaction_id === id);
+  const allocations = useFlowAllocations(runId);
+  const alloc = allocations.data?.find((a) => a.transaction_id === id);
+  if (!t) {
+    if (query.isLoading) return absent(true);
+    const isLater = query.data?.some((x) => x.transaction_id === id);
+    return <Missing what={`Transaction ${id} ${isLater ? "is after the replay time" : "not loaded"}`} />;
+  }
   return (
     <div className="space-y-3">
       <h3 className="font-mono text-base">{t.transaction_id}</h3>
@@ -114,18 +125,51 @@ function TransactionDetail({ id }: { id: string }) {
       </div>
       <div className="rounded border border-border p-2">
         <div className="mb-1"><ProvenanceBadge kind="attributed" /></div>
-        <Row k="Amount" v={alloc ? formatMinor(alloc.amount_minor, alloc.currency) : <Missing what={runId ? "No allocation in run" : "No run selected"} />} />
+        <Row k="Amount" v={alloc ? formatMinor(alloc.amount_minor, alloc.currency) : absent(allocations.isLoading, runId ? "No allocation in run" : runIsLater ? "Run is after the replay time" : "No run selected")} />
         <Row k="Allocation" v={alloc?.allocation_id ?? <Missing what="—" />} />
       </div>
     </div>
   );
 }
 
+function EvidenceDetail({ id }: { id: string }) {
+  const select = useInvestigation((s) => s.select);
+  const evidence = useEvidence([id]);
+  const e = evidence.data?.[0];
+  const { query, visible, asOf } = useVisibleTransactions();
+  if (!e) return absent(evidence.isLoading, `Evidence ${id} not loaded`);
+  if (asOf && e.observed_at > asOf) return <Missing what={`Evidence ${id} is after the replay time`} />;
+  const { resolved, missing } = resolveRefs(e.transaction_ids, visible, (t) => t.transaction_id);
+  return (
+    <div className="space-y-3">
+      <h3 className="font-mono text-base">{e.evidence_id}</h3>
+      <Row k="Observed at" v={formatUtc(e.observed_at, { withDate: true })} />
+      <Row k="Run" v={e.run_id} />
+      <div>
+        <p className="mb-1 text-xs text-fg-muted">Transfers</p>
+        <ul className="space-y-1 font-mono text-xs">
+          {resolved.map((t) => (
+            <li key={t.transaction_id}>
+              <button
+                type="button"
+                className="w-full rounded px-1.5 py-0.5 text-left hover:bg-surface-2"
+                onClick={() => select({ kind: "transaction", id: t.transaction_id })}
+              >
+                {t.transaction_id} · {t.source_account_id} → {t.destination_account_id}
+              </button>
+            </li>
+          ))}
+          {!query.isLoading && missing.map((m) => <li key={m} className="px-1.5 text-review">{m} · unresolved reference</li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function CaseDetail({ id }: { id: string }) {
-  const c = useCase(id).data;
-  const ev = useEvidence(c?.evidence_ids ?? []);
-  const { resolved, missing } = resolveRefs(c?.evidence_ids ?? [], ev.data, (e) => e.evidence_id);
-  if (!c) return <Missing what={`Case ${id} not loaded`} />;
+  const query = useCase(id);
+  const c = query.data;
+  if (!c) return absent(query.isLoading, `Case ${id} not loaded`);
   return (
     <div className="space-y-3">
       <h3 className="font-mono text-base">{c.case_id}</h3>
@@ -133,14 +177,7 @@ function CaseDetail({ id }: { id: string }) {
       <Row k="Rings" v={c.ring_ids.join(", ")} />
       <div>
         <p className="mb-1 text-xs text-fg-muted">Evidence</p>
-        <ul className="space-y-1 font-mono text-xs">
-          {resolved.map((e) => (
-            <li key={e.evidence_id}>{e.evidence_id} · {e.transaction_ids.length} tx · {formatUtc(e.observed_at)}</li>
-          ))}
-          {missing.map((m) => (
-            <li key={m} className="text-review">{m} · unresolved reference</li>
-          ))}
-        </ul>
+        <EvidenceList ids={c.evidence_ids} />
       </div>
     </div>
   );

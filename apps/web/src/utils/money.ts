@@ -28,6 +28,15 @@ export function formatMinor(
   }).format(major);
 }
 
+/** Reads an amount typed in major units ("2500.50") as integer minor units. Null if it is not one. */
+export function parseMajor(text: string, currency: string): number | null {
+  const [, whole, fraction = ""] = text.replace(/[,\s]/g, "").match(/^(\d+)(?:\.(\d*))?$/) ?? [];
+  const digits = minorDigits(currency);
+  if (whole === undefined || fraction.length > digits) return null;
+  const minor = Number(whole + fraction.padEnd(digits, "0"));
+  return Number.isSafeInteger(minor) ? minor : null;
+}
+
 /** Exact value for tooltips: never rounded or compacted. */
 export const formatMinorExact = (amountMinor: number | null | undefined, currency: string | null | undefined) =>
   formatMinor(amountMinor, currency);

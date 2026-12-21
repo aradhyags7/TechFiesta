@@ -18,11 +18,38 @@ export type Selection =
 /** Which visual encoding is active. The legend must describe exactly this. */
 export type EncodingMode = "risk" | "role" | "flow";
 
+/** What the case graph and its table show. Display only. null means no limit. */
 export interface Filters {
-  roles: AccountRoleKind[] | null; // null = all
+  /** "none" stands for accounts with no role supplied. */
+  roles: (AccountRoleKind | "none")[] | null;
+  /** Limits on the supplied score, inclusive. */
+  minRisk: number | null;
+  maxRisk: number | null;
+  /** Whether to show accounts that have no score. Never treated as a score of 0. */
+  unscored: boolean;
+  /** Event time, UTC, inclusive. */
+  from: string | null;
+  to: string | null;
+  /** Limits on the observed amount, inclusive, in minor units of `currency`. */
   minAmountMinor: number | null;
+  maxAmountMinor: number | null;
+  currency: string | null;
+  /** "allocated" = has an AFCE attributed amount in the active run, "observed" = has none. */
   edgeKinds: ("observed" | "allocated")[];
 }
+
+export const NO_FILTERS: Filters = {
+  roles: null,
+  minRisk: null,
+  maxRisk: null,
+  unscored: true,
+  from: null,
+  to: null,
+  minAmountMinor: null,
+  maxAmountMinor: null,
+  currency: null,
+  edgeKinds: ["observed", "allocated"],
+};
 
 export interface InvestigationState {
   caseId: string | null;
@@ -34,11 +61,14 @@ export interface InvestigationState {
   hovered: Selection;
   mode: EncodingMode;
   filters: Filters;
+  /** Accounts the user expanded (true) or collapsed (false) in the case graph. The rest follow the default. */
+  expansion: Record<string, boolean>;
   inspectorOpen: boolean;
 
   /**
    * Replaces the whole case context. Anything not supplied becomes null, so a
-   * new case never inherits the previous case's run or snapshot.
+   * new case never inherits the previous case's run or snapshot. Filters and
+   * expanded accounts also start fresh, unless the same case is opened again.
    */
   openCase: (c: {
     caseId: string;
@@ -55,6 +85,7 @@ export interface InvestigationState {
   hover: (s: Selection) => void;
   setMode: (m: EncodingMode) => void;
   setFilters: (f: Partial<Filters>) => void;
+  setExpanded: (accountId: string, expanded: boolean) => void;
   setInspectorOpen: (open: boolean) => void;
   /** Explicit reset. Route changes must NOT call this. */
   reset: () => void;
@@ -69,7 +100,8 @@ const initial = {
   selection: { kind: "none" } as Selection,
   hovered: { kind: "none" } as Selection,
   mode: "risk" as EncodingMode,
-  filters: { roles: null, minAmountMinor: null, edgeKinds: ["observed", "allocated"] } as Filters,
+  filters: NO_FILTERS,
+  expansion: {} as Record<string, boolean>,
   inspectorOpen: true,
 };
 
@@ -83,6 +115,7 @@ export const useInvestigation = create<InvestigationState>()((set) => ({
       snapshotId,
       selection: { kind: "case", id: caseId },
       inspectorOpen: openInspector ? true : s.inspectorOpen,
+      ...(caseId === s.caseId ? {} : { filters: NO_FILTERS, expansion: {} }),
     })),
   setSnapshot: (snapshotId) => set({ snapshotId }),
   setRun: (runId) => set({ runId }),
@@ -92,6 +125,7 @@ export const useInvestigation = create<InvestigationState>()((set) => ({
   hover: (hovered) => set({ hovered }),
   setMode: (mode) => set({ mode }),
   setFilters: (f) => set((s) => ({ filters: { ...s.filters, ...f } })),
+  setExpanded: (id, expanded) => set((s) => ({ expansion: { ...s.expansion, [id]: expanded } })),
   setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
   reset: () => set(initial),
 }));

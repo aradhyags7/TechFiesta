@@ -43,6 +43,9 @@ export interface PlaybackState {
   setStatus: (status: PlaybackStatus) => void;
 }
 
+/** A replay has started, even if no event has arrived yet. Records from after its cursor must not be shown. */
+export const isReplaying = ({ status, asOf }: Pick<PlaybackState, "status" | "asOf">) => asOf !== null || status !== "idle";
+
 export const usePlayback = create<PlaybackState>()((set, get) => ({
   status: "idle",
   generation: 0,

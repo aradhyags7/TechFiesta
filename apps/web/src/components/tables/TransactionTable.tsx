@@ -7,9 +7,9 @@ import { formatMinor } from "@/utils/money";
 import { formatUtc } from "@/utils/time";
 import { cn } from "@/utils/cn";
 
-const COLS = "grid grid-cols-[88px_120px_1fr_1fr_120px_64px] gap-2";
+const COLS = "grid grid-cols-[88px_minmax(72px,120px)_minmax(56px,1fr)_minmax(56px,1fr)_112px_56px] gap-2";
 
-export function TransactionTable({ rows, highlightIds }: { rows: Transaction[]; highlightIds?: Set<string> }) {
+export function TransactionTable({ rows, highlightIds }: { rows: Transaction[]; highlightIds?: ReadonlySet<string> }) {
   const parentRef = useRef<HTMLDivElement>(null);
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
@@ -35,6 +35,7 @@ export function TransactionTable({ rows, highlightIds }: { rows: Transaction[]; 
                 key={t.transaction_id}
                 role="row"
                 tabIndex={0}
+                aria-selected={sel}
                 onClick={() => select({ kind: "transaction", id: t.transaction_id })}
                 onKeyDown={(e) => e.key === "Enter" && select({ kind: "transaction", id: t.transaction_id })}
                 className={cn(
