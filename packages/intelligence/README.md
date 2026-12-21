@@ -1051,3 +1051,43 @@ after projection. Both indexes recovered seven of the ten exact leads for the
 weakest masked query at shortlist size 160. The similar recalls for both
 indexes suggest that the fixed representation explains most of the loss on
 this fixture. Nexus uses exact search for live retrieval.
+
+## Export Nexus v1 records and replay a snapshot
+
+Pass a built graph to `build_nexus_handoff` to obtain the validated network-link
+and candidate-operation records. The handoff also exposes the graph, candidate
+evidence, bridge rings, and common endpoints for review.
+
+```python
+from stratum_intelligence.nexus.pipeline import build_nexus_handoff
+
+handoff = build_nexus_handoff(graph)
+links = handoff.network_link_records()
+operations = handoff.operation_records()
+```
+
+The v1 link records use `observed_transfer`, `shared_identifier`, and
+`similarity`. A verified shared identifier carries its original association
+evidence IDs. Shared membership and shared transaction citations remain in the
+review graph. Those citations can also contribute existing evidence IDs to a
+candidate operation. A raw transaction ID stays on the underlying transfer.
+For v1 links without a separate evidence reference, `evidence_ids` is empty.
+
+A v1 link identifies its endpoints by ring ID. Several historical matches to
+the same ring produce one v1 similarity record. The review graph preserves
+each match's snapshot, AFCE run, descriptor coverage, and score. Similarity
+links are leads for human review.
+
+From the repository root, replay the synthetic Nexus fixture in PowerShell.
+
+```powershell
+$env:PYTHONPATH = "packages/intelligence/src"
+python -B -m stratum_intelligence.nexus.pipeline packages/intelligence/tests/fixtures/nexus-handoff-inputs.json
+```
+
+The replay prints the validated records and a local `review` section with the
+original edge evidence, ambiguous transfers, and connection analysis. The
+[fixture](tests/fixtures/nexus-handoff-inputs.json) uses compact normalized
+fingerprint vectors and explicit availability timestamps. The tests verify
+byte-for-byte replay after input reordering and check integration with the
+existing Genome v1 handoff.
