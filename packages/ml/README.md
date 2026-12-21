@@ -62,6 +62,12 @@ The synthetic [snapshot fixture](tests/fixtures/chronological_split.json) and [l
 
 `score_graphsage` accepts the fitted CPU model and a compatible graph from the training freeze or later. It returns each account's sigmoid score and embedding, with the dataset, snapshot, cutoff, feature version, and model version. The synthetic fixture uses four embedding dimensions for the smoke test. This full-graph run checks the model path on the fixture. NFPC-scale training and comparison remain separate work.
 
+## Held-out ranking comparison
+
+`stratum_ml.evaluation.ranking.evaluate_test_ranking` takes the chronological split, all test snapshot scores from one model version, and a positive review budget. Evaluate LightGBM and GraphSAGE against the same split and budget. The evaluator checks dataset, snapshot, cutoff, currency, feature version, and account coverage before calculating metrics. Only confirmed targets contribute to the metrics. Coverage counts include accounts with unavailable, unknown, or disputed targets.
+
+Average precision weights each distinct score threshold's precision by its increase in recall. Equal scores enter together. Precision and recall at the review budget rank eligible rows by decreasing score, breaking ties by snapshot ID then account ID. The budget counts account-snapshot observations across the test partition. When a test partition contains no confirmed positives, average precision and recall are undefined. The synthetic fixture checks evaluation mechanics with one positive and one negative. NFPC evaluation requires the larger locked cohort.
+
 From the repository root in PowerShell, install the [L2 dependencies](requirements-lightgbm.txt) and [L3 dependencies](requirements-graphsage.txt) in a local Python environment and run the ML checks there.
 
 ```powershell
