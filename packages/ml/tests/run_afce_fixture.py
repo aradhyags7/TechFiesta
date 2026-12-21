@@ -10,10 +10,9 @@ from unittest import TestCase
 
 from jsonschema import Draft202012Validator
 
-from stratum_ml.discovery.leiden import detect_candidate_rings
-from stratum_ml.discovery.seeds import suggest_seed_transactions
 from stratum_ml.graphs.account_graph import build_account_graph
-from stratum_ml.training.graphsage import GraphSAGEConfig, score_graphsage, train_graphsage
+from stratum_ml.inference.handoff import prepare_worker_handoff
+from stratum_ml.training.graphsage import GraphSAGEConfig, train_graphsage
 from stratum_ml.training.split import build_chronological_split
 from synthetic_split_fixture import load_chronological_fixture, load_snapshot_fixture
 
@@ -37,9 +36,9 @@ def run_checks(binary: Path) -> None:
     observed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     check = TestCase()
     for graph in graphs[1:]:
-        candidates = detect_candidate_rings(graph, score_graphsage(model, graph))
-        ring, = candidates.rings
-        hint, = suggest_seed_transactions(graph, candidates)
+        handoff = prepare_worker_handoff(model, graph)
+        candidate_handoff, = handoff.candidates
+        ring, hint = candidate_handoff.ring, candidate_handoff.hints
         request = hint.as_afce_request(run_id=f"fixture-{graph.snapshot_id}", max_states=100)
         candidate = ring.as_v1_record()
         transactions = [
@@ -59,8 +58,8 @@ def run_checks(binary: Path) -> None:
                 "graph": ledger_graph,
                 "snapshot": snapshot,
                 "history": {
-                    "visibility": "retrospective", "model_version": model.model_version,
-                    "model_cutoff": model.training_label_cutoff, "candidate_as_of": graph.as_of,
+                    "visibility": "retrospective", "model_version": handoff.model_version,
+                    "model_cutoff": handoff.training_label_cutoff, "candidate_as_of": handoff.as_of,
                 },
             },
             "request": request,
@@ -69,6 +68,14 @@ def run_checks(binary: Path) -> None:
                 "gap_seconds": 600, "horizon_seconds": 1200, "max_paths": 50, "overlap_bps": 5000,
             },
         }
+        validate("ml/inference-result", handoff.inference_result)
+        check.assertEqual(handoff.inference_result["score_ids"], [row["score_id"] for row in handoff.risk_scores])
+        check.assertEqual(tuple(row["account_id"] for row in handoff.risk_scores), graph.account_ids)
+        check.assertEqual(tuple(row["account_id"] for row in handoff.embeddings), graph.account_ids)
+        for row in handoff.risk_scores:
+            validate("ml/risk-score", row)
+        for row in handoff.embeddings:
+            validate("ml/embedding", row)
         validate("ml/candidate-ring", candidate)
         validate("engine/afce-request", request)
         validate("domain/graph", ledger_graph)
@@ -114,7 +121,8 @@ def run_checks(binary: Path) -> None:
         check.assertEqual(rejected.returncode, 1)
         check.assertEqual(json.loads(rejected.stderr), {"error": "unknown_seed"})
         print(json.dumps({
-            "snapshot_id": graph.snapshot_id, "ring_score": ring.score,
+            "snapshot_id": graph.snapshot_id, "risk_scores": len(handoff.risk_scores),
+            "embeddings": len(handoff.embeddings), "candidates": len(handoff.candidates), "ring_score": ring.score,
             "stop": manifest["stop"], "certified": manifest["certified"],
             "path": path, "source_minor": int(lead["source_minor"]), "currency": "INR",
             "allocation_count": len(v1["allocations"]), "evidence_count": len(v1["evidence"]),

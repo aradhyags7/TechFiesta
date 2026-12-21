@@ -78,7 +78,9 @@ A candidate requires at least two accounts. Its score is the arithmetic mean of 
 
 ### Native AFCE fixture check
 
-Build `stratum-cli` from the engine checkout at `fdfd14e6a3a00d533483d2695fb87ed42983d900` with `cargo build --manifest-path crates/Cargo.toml -p stratum-cli`. Run the smoke check from the ML checkout with that binary and the local ML dependencies. It refits GraphSAGE on the synthetic training graph, builds Leiden candidates and observed seeds for the held-out snapshots, and sends each job through the native CLI adapter. It validates the shared v1 records, checks the returned path and attributed amount, and checks that an unknown seed is rejected. The fixture uses retrospective event-time visibility.
+`stratum_ml.inference.handoff.prepare_worker_handoff` takes a fitted GraphSAGE model and a complete account graph for one snapshot. It returns v1 risk-score and embedding records, an inference result referencing the score IDs, and Leiden candidates paired with observed seed hints. The enclosing Python object carries dataset, snapshot, cutoff, and model metadata. Persist embeddings with their dataset and snapshot context because the standalone v1 embedding record has no snapshot field. Score IDs are stable for the same dataset, snapshot, currency, model version, and account. Use a fresh model version when the fitted model changes. The worker owns scheduling, storage, and publication.
+
+Build `stratum-cli` from the engine checkout at `fdfd14e6a3a00d533483d2695fb87ed42983d900` with `cargo build --manifest-path crates/Cargo.toml -p stratum-cli`. Run the smoke check from the ML checkout with that binary and the local ML dependencies. It refits GraphSAGE on the synthetic training graph, consumes the worker handoff on the held-out snapshots, and sends each candidate job through the native CLI adapter. It validates the shared v1 records, checks the returned path and attributed amount, and checks that an unknown seed is rejected. The fixture uses retrospective event-time visibility.
 
 ```powershell
 python -m pip install 'jsonschema>=4.20,<5'
