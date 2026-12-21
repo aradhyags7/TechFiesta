@@ -32,21 +32,25 @@ def _degree_histogram(degrees: tuple[int, ...]) -> tuple[int, ...]:
     return tuple(histogram[degree] for degree in range(max(degrees, default=-1) + 1))
 
 
-def compute_structural_descriptors(inputs: SpectraInputs) -> StructuralDescriptors:
-    """Summarize distinct directed edges between members at the selected snapshot."""
+def _observed_ring_edges(inputs: SpectraInputs) -> set[tuple[str, str]]:
     members = set(inputs.ring_account_ids)
-    edges = {
+    return {
         (transfer.source_account_id, transfer.destination_account_id)
         for transfer in inputs.observed_transfers
         if transfer.source_account_id in members
         and transfer.destination_account_id in members
         and transfer.source_account_id != transfer.destination_account_id
     }
+
+
+def compute_structural_descriptors(inputs: SpectraInputs) -> StructuralDescriptors:
+    """Summarize distinct directed edges between members at the selected snapshot."""
+    edges = _observed_ring_edges(inputs)
     incoming = Counter(target for _, target in edges)
     outgoing = Counter(source for source, _ in edges)
     degrees = tuple((incoming[account], outgoing[account]) for account in inputs.ring_account_ids)
     return StructuralDescriptors(
-        account_count=len(members),
+        account_count=len(inputs.ring_account_ids),
         directed_edge_count=len(edges),
         in_degree_histogram=_degree_histogram(tuple(in_degree for in_degree, _ in degrees)),
         out_degree_histogram=_degree_histogram(tuple(out_degree for _, out_degree in degrees)),

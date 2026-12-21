@@ -576,3 +576,28 @@ and AFCE allocations contribute no edges.
 The descriptor values depend on network structure. Account labels and input
 order can change while the values stay the same. The Spectra result retains
 the original ring, snapshot and transaction context for review.
+
+## Count motifs in Genome
+
+```python
+from stratum_intelligence.genome.motifs import compute_motif_descriptors
+
+motifs = compute_motif_descriptors(spectra.inputs)
+print(motifs.fan_in_count, motifs.three_cycle_count, motifs.split_rejoin_count)
+```
+
+Motifs use the same directed edges between members as the structural descriptors.
+Each occurrence can share accounts or edges with other occurrences. Additional
+edges within the pattern are allowed. Counts describe the observed graph at the
+snapshot, independent of transaction order or AFCE attribution.
+
+| Motif | What contributes one occurrence |
+| --- | --- |
+| Fan-in | Two different senders to one recipient, with the sender pair counted once. |
+| Fan-out | One sender to two different recipients, with the recipient pair counted once. |
+| Chain | An ordered path of two or three directed hops through distinct accounts. |
+| Cycle | A directed loop through two, three or four distinct accounts. Rotating the starting account leaves the count unchanged. Opposite directions are counted separately when they use different edges. |
+| Split and rejoin | Two distinct two-hop paths from one source to one destination. The two intermediate accounts form an unordered pair. Three branches with the same endpoints give three pairs. |
+
+An empty ring has zero occurrences. Motifs describe observed connections.
+The original snapshot and its transaction records supply the evidence for review.
