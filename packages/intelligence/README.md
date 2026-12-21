@@ -364,3 +364,32 @@ counts transfer value and can include successive payments along a route.
 A zero attributed total leaves the share undefined. Compare shares in the
 same currency via `comparison.concentration_changes` and keep alternative runs
 as individual results.
+
+## Track candidate network identity in Chronos
+
+Pass prepared windows and the corresponding v1 candidate-ring records from one
+dataset. Each step retains the supplied ring IDs and scores. A network identity
+is the pair of snapshot ID and ring ID where that identity began.
+
+```python
+from stratum_intelligence.chronos.lineage import track_lineage
+
+steps = track_lineage(windows, candidate_rings)
+for step in steps:
+    for community in step.communities:
+        print(community.ref, community.identity)
+```
+
+Chronos compares consecutive windows. The Jaccard score divides the number of
+shared members by the total number of distinct members in the two communities.
+A continuation must meet the provisional minimum score of 0.5 and be each
+community's unique best match. If membership scores tie, the higher count of
+shared internal transfers takes priority. A transfer contributes evidence when
+the same observed record occurs in both windows and connects different members
+of both communities. Equal-ranked matches remain unresolved.
+
+`step.overlaps` preserves every adjacent pair that shares members and its
+supporting evidence. `step.continuations` lists the pairs that inherit an
+identity. Other communities start with their own references, including
+communities seen after a gap in supplied candidates. Scores and identities refer
+to the supplied history and can be replayed in cutoff order.
