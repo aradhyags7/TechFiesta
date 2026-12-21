@@ -68,10 +68,16 @@ The synthetic [snapshot fixture](tests/fixtures/chronological_split.json) and [l
 
 Average precision weights each distinct score threshold's precision by its increase in recall. Equal scores enter together. Precision and recall at the review budget rank eligible rows by decreasing score, breaking ties by snapshot ID then account ID. The budget counts account-snapshot observations across the test partition. When a test partition contains no confirmed positives, average precision and recall are undefined. The synthetic fixture checks evaluation mechanics with one positive and one negative. NFPC evaluation requires the larger locked cohort.
 
-From the repository root in PowerShell, install the [L2 dependencies](requirements-lightgbm.txt) and [L3 dependencies](requirements-graphsage.txt) in a local Python environment and run the ML checks there.
+## L5 Leiden candidate rings
+
+`stratum_ml.discovery.leiden.detect_candidate_rings` takes an account graph and the matching GraphSAGE score and embedding batch. It projects observed transfers onto undirected account pairs, collapsing parallel transfers and both directions into one pair and dropping self-links. Each pair with positive cosine similarity receives that similarity as its weight. Leiden partitions the resulting graph using a fixed seed and a configurable resolution. [Leiden partition API](https://leidenalg.readthedocs.io/en/stable/reference.html#leidenalg.find_partition)
+
+A candidate requires at least two accounts. Its score is the arithmetic mean of its members' GraphSAGE scores. The stable ID is derived from the dataset, snapshot, model version, and sorted membership. `as_v1_record()` emits the closed [candidate-ring contract](../../contracts/schemas/v1/ml/candidate-ring.schema.json). The batch carries model and projection provenance. Candidate scores are investigation leads. The source graph remains available with original directed transfers and transaction IDs.
+
+From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 
 ```powershell
-python -m pip install -r packages/ml/requirements-lightgbm.txt -r packages/ml/requirements-graphsage.txt
+python -m pip install -r packages/ml/requirements-lightgbm.txt -r packages/ml/requirements-graphsage.txt -r packages/ml/requirements-leiden.txt
 $env:PYTHONPATH = 'packages/ml/src'
 $env:OMP_NUM_THREADS = '1'
 python -B -m unittest discover -s packages/ml/tests -v
