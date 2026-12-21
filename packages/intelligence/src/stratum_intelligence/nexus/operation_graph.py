@@ -59,6 +59,25 @@ class NexusGraph:
     nodes: tuple[RingNode, ...]
     edges: tuple[RingEdge, ...]
 
+    def supporting_edges(self) -> tuple[RingEdge, ...]:
+        """Return nonempty observed or shared links between distinct current rings."""
+        current = {
+            node.ref for node in self.nodes
+            if node.ref.snapshot_id == self.observed.snapshot_id and not node.historical
+        }
+        supported = []
+        for edge in self.edges:
+            if edge.source not in current or edge.target not in current or edge.source == edge.target:
+                continue
+            evidence = edge.evidence
+            if isinstance(evidence, ObservedNetworkLink) and evidence.transfers:
+                supported.append(edge)
+            elif isinstance(evidence, SharedNetworkLink) and (
+                evidence.shared_account_ids or evidence.identifiers or evidence.transactions
+            ):
+                supported.append(edge)
+        return tuple(supported)
+
     def neighbors(
         self, ref: RingRef, *, kind: LinkKind, direction: Direction = "either"
     ) -> tuple[RingRef, ...]:

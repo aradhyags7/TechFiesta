@@ -59,24 +59,10 @@ class OperationCandidate:
 def find_candidate_operations(graph: NexusGraph) -> tuple[OperationCandidate, ...]:
     """Find connected components of two or more current rings with supporting links."""
     network = graph.observed
-    nodes = {
-        node.ref: node for node in graph.nodes
-        if node.ref.snapshot_id == network.snapshot_id and not node.historical
-    }
+    nodes = {node.ref: node for node in graph.nodes}
     neighbors: dict[RingRef, set[RingRef]] = defaultdict(set)
-    supported = []
-    for edge in graph.edges:
-        if edge.source not in nodes or edge.target not in nodes or edge.source == edge.target:
-            continue
-        link = edge.evidence
-        if isinstance(link, ObservedNetworkLink) and link.transfers:
-            supported.append(edge)
-        elif isinstance(link, SharedNetworkLink) and (
-            link.shared_account_ids or link.identifiers or link.transactions
-        ):
-            supported.append(edge)
-        else:
-            continue
+    supported = graph.supporting_edges()
+    for edge in supported:
         neighbors[edge.source].add(edge.target)
         neighbors[edge.target].add(edge.source)
 

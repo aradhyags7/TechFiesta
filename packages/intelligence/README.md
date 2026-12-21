@@ -970,3 +970,35 @@ The comparison used an unweighted, undirected graph and the modularity
 objective with two iterations and random seed 17.
 Nexus uses connected components in the package. The comparison ran offline
 with [python-igraph 0.11.9](https://python.igraph.org/en/0.11.9/api/igraph.Graph.html#community_leiden).
+
+## Review bridge rings and common endpoints in Nexus
+
+```python
+from stratum_intelligence.nexus.connections import analyze_nexus_connections
+
+connections = analyze_nexus_connections(graph)
+for bridge in connections.bridge_rings:
+    print(bridge.ring.ring_id, bridge.groups_after_removal)
+for endpoint in connections.common_account_endpoints:
+    print(endpoint.account_id, endpoint.ring_refs)
+```
+
+A bridge ring is one whose removal would split its own connected component.
+Nexus uses the same observed transfers and shared evidence as candidate
+grouping. It checks connectivity in either direction and retains the original
+incident links, including payment direction, in `supporting_edges`.
+
+A common account endpoint sends or receives recorded payments involving at
+least two distinct counterparty rings. It can be inside or outside the ring
+memberships. Nexus uses payments from the selected snapshot graph and skips
+payments within one ring or with an account assigned to multiple rings. Each
+contact retains the original payment and its direction relative to the
+endpoint. Receiving and sending payments through the same account can make it
+a common endpoint. Any inference about the movement of funds needs separate
+evidence.
+
+`verified_payment_endpoints` reports opaque payment identifiers independently
+of account IDs. Each result preserves the issuer namespace and both sides'
+verified associations from shared evidence. Common endpoints can include
+shared services. Review the evidence and account context before drawing a
+conclusion about the rings.
