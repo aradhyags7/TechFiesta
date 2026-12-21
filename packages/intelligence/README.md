@@ -477,3 +477,34 @@ boundaries = rpt.Pelt(model="l2", min_size=2, jump=1).fit(np.asarray(counts)).pr
 These results illustrate how the methods behave with the chosen settings.
 Ruptures is an optional experiment dependency. The Chronos pipeline uses
 the confirmed baseline and its point-in-time evidence.
+
+## Record emergence and detection times
+
+```python
+from stratum_intelligence.chronos.emergence import estimate_emergence
+
+result = estimate_emergence(
+    ring_id, change,
+    available_at=observation_availability_by_snapshot,
+    detected_at=recorded_detection_time,
+)
+record = result.to_v1_record()
+```
+
+Chronos uses the first shifted window's cutoff as `estimated_at`. This estimate
+has the precision of the snapshot schedule. The exact start of the activity
+can fall within or before that window.
+
+Provide a UTC availability time for each baseline, shifted and confirming
+snapshot. For a signal derived from AFCE or Spectra, this time includes when
+the relevant intelligence output became available. The latest availability
+time is `evidence_ready_at`. A baseline observation can arrive after the
+confirmation window. Chronos checks every supplied availability against the
+corresponding cutoff before accepting a detection time.
+
+`detected_at` comes from the detection log or an explicitly simulated decision
+time in a synthetic test. With no recorded time, omit that argument to keep
+the estimate and evidence availability for retrospective review. Export to
+the [v1 emergence schema](../../contracts/schemas/v1/intelligence/emergence.schema.json)
+requires a recorded detection at or after `evidence_ready_at`. Availability
+details and the underlying change-point observations remain in the Python result.

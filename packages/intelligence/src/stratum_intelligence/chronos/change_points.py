@@ -52,10 +52,14 @@ class SignalObservation:
 class ChangeEvidence:
     previous: SignalObservation
     first_shift: SignalObservation
-    baseline_snapshot_ids: tuple[str, ...]
+    baseline: tuple[SignalObservation, ...]
     typical_delta: Fraction
     threshold: Fraction
     initial_residual: Fraction
+
+    @property
+    def baseline_snapshot_ids(self) -> tuple[str, ...]:
+        return tuple(observation.snapshot_id for observation in self.baseline)
 
 
 @dataclass(frozen=True)
@@ -141,7 +145,9 @@ def _detect(
 ) -> Iterable[ChangePoint]:
     cadence = Fraction(config.cadence // timedelta(microseconds=1), 1_000_000)
     floor = Fraction(config.role_share_floor if metric == "role_share" else config.count_floor)
-    history: deque[tuple[str, str, Fraction]] = deque(maxlen=config.history_deltas)
+    history: deque[tuple[SignalObservation, SignalObservation, Fraction]] = deque(
+        maxlen=config.history_deltas
+    )
     previous = None
     pending = None
     for current in observations:
@@ -175,13 +181,13 @@ def _detect(
                     pending = ChangeEvidence(
                         previous=previous,
                         first_shift=current,
-                        baseline_snapshot_ids=(history[0][0], *(end for _, end, _ in history)),
+                        baseline=(history[0][0], *(end for _, end, _ in history)),
                         typical_delta=typical,
                         threshold=threshold,
                         initial_residual=residual,
                     )
             if pending is None:
-                history.append((previous.snapshot_id, current.snapshot_id, delta))
+                history.append((previous, current, delta))
         previous = current
 
 
