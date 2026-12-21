@@ -126,6 +126,19 @@ Add `--l10-fixture <new-local-json-path>` to the AMLSim command to generate prop
 
 At Mayur's `89f13b6`, Nexus has no operation-linking entry point. The Genome similarity handoff is outside the Phase 1 hard-link test. Shared-coordinator linking needs an explicit example with a supported shared coordinator and an agreed ring scope. Shrikar's production handoff must supply opaque identity keys, their availability, and resolvable evidence provenance.
 
+### L11 weekly replay fixture
+
+Use Mayur's intelligence checkout at `21ca42caeb711b035825ea59e22dc336e680fc68`. The runner generates ten weekly snapshots each for two sustained activity shifts and one steady control. The candidate records are fixture inputs with changing per-snapshot IDs and stable membership. Chronos joins their lineage, estimates a shift using seven-day cadence, and confirms it when the next window arrives. The fixture simulates each snapshot's availability one hour after its cutoff and uses that time for recorded detections. `ruptures` PELT uses the same weekly counts with L2 cost, minimum segment length 2, stride 1, and penalty 12. Its final endpoint is excluded from change-point results. The [planted timestamps](tests/fixtures/weekly_replay_truth.json) are compared after both methods run.
+
+Run this check with Python 3.11 and the pinned `ruptures` version. The optional report includes ordered snapshot IDs, weekly counts, cutoff dates, and validated emergence records for the timeline handoff.
+
+```powershell
+$intelligenceCheckout = 'C:/path/to/mayur-checkout'
+python -m pip install -r (Join-Path $intelligenceCheckout 'packages/intelligence/requirements.txt') 'ruptures==1.1.10'
+$env:PYTHONPATH = Join-Path $intelligenceCheckout 'packages/intelligence/src'
+python -B packages/ml/tests/run_weekly_replay.py
+```
+
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 
 ```powershell
