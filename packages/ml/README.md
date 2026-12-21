@@ -76,6 +76,17 @@ A candidate requires at least two accounts. Its score is the arithmetic mean of 
 
 `stratum_ml.discovery.seeds.suggest_seed_transactions` takes the matching graph and candidate batch and returns separate seed hints. It prefers observed transfers entering a ring, then falls back to internal transfers. Each group is ordered by timestamp and transaction ID. Outgoing-only transfers and self-transfers are excluded. The default is one seed per ring. A worker can supply its run ID and state budget to `as_afce_request()` to build a [v1 engine request](../../contracts/schemas/v1/engine/afce-request.schema.json). The request requires at least one seed and the engine can follow paths outside the candidate membership.
 
+### Native AFCE fixture check
+
+Build `stratum-cli` from the engine checkout at `fdfd14e6a3a00d533483d2695fb87ed42983d900` with `cargo build --manifest-path crates/Cargo.toml -p stratum-cli`. Run the smoke check from the ML checkout with that binary and the local ML dependencies. It refits GraphSAGE on the synthetic training graph, builds Leiden candidates and observed seeds for the held-out snapshots, and sends each job through the native CLI adapter. It validates the shared v1 records, checks the returned path and attributed amount, and checks that an unknown seed is rejected. The fixture uses retrospective event-time visibility.
+
+```powershell
+python -m pip install 'jsonschema>=4.20,<5'
+$env:PYTHONPATH = 'packages/ml/src'
+$env:OMP_NUM_THREADS = '1'
+python -B packages/ml/tests/run_afce_fixture.py 'C:/path/to/engine/crates/target/debug/stratum-cli.exe'
+```
+
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 
 ```powershell
