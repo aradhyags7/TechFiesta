@@ -671,3 +671,32 @@ A run or currency without verified links has no holding row. A verified pair
 with identical timestamps records a zero-second hold. The original Spectra
 result, hypothesis and samples preserve the snapshot and allocation references
 for review, including whether the AFCE run stopped early.
+
+## Summarize counterparties and roles in Genome
+
+```python
+from stratum_intelligence.genome.behavior import compute_behavioral_descriptors
+
+behavior = compute_behavioral_descriptors(spectra)
+for row in behavior.observed:
+    print(row.currency, row.repeated_pair_share, row.reciprocal_pair_share)
+print([(row.role, row.proportion) for row in behavior.role_mix])
+```
+
+Counterparty summaries use distinct observed payments, grouped by currency.
+Each pair has at least one ring member. Internal pairs count once,
+self-transfers are excluded and an external counterparty counts once even
+when it interacts with several members. A repeated pair has at least two
+payments in either direction. The repeated transaction share counts all
+payments involving repeated pairs. Reciprocal pairs have payments in both
+directions. Each AFCE run repeats the calculation using its positively
+allocated payments. Several allocations on one payment count once. A run
+with no positive in-scope payments has no counterparty rows.
+
+The overall role mix uses the shared account-role vocabulary and gives each
+candidate member one vote based on Spectra's snapshot proposal. Per-run mixes
+use role evidence in each currency. The denominator stays the whole ring.
+Members without a role in that slice count as unknown, and
+`evidence_account_count` identifies how many members have a Spectra evidence
+entry there. An empty ring has undefined role proportions. Original proposals,
+evidence and the incomplete-run flag remain available through the result.
