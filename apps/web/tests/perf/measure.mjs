@@ -6,7 +6,8 @@
  *   pnpm perf --runs=1 --sizes=1000
  *
  * Leave the mouse and keyboard alone while it runs: the window is real and reacts to both.
- * Ignore a replay marked `valid: false`; nothing was being replayed.
+ * A replay marked `valid: false` delivered nothing: ignore its numbers. The script then
+ * exits with code 1 and prints the page's "[replay]" log, which shows what playback did.
  *
  * Prints JSON. Copy real numbers, with the machine details, into docs/PERFORMANCE.md.
  */
@@ -57,6 +58,8 @@ const record = (page, ms) =>
 async function measure(browser) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.bringToFront();
+  const log = [];
+  page.on("console", (m) => m.text().startsWith("[replay]") && log.push(`${Date.now() - t0} ms ${m.text()}`));
   await page.addInitScript(() => {
     window.__startup = [];
     new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__startup.push(e.duration))).observe({ type: "longtask", buffered: true });
@@ -102,8 +105,13 @@ async function measure(browser) {
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
   });
+  const valid = events > 0 && status === "playing";
+  if (!valid) {
+    process.exitCode = 1;
+    console.error(`Empty replay (status ${status}, ${events} events):\n  ${log.join("\n  ")}`);
+  }
   await page.close();
-  return { counts, readyMs, startupLongTasksMs: startup, idle, pan, replay: { ...replay, eventsApplied: events, counts: replayCounts, status, valid: events > 0 && status === "playing" }, gpu };
+  return { counts, readyMs, startupLongTasksMs: startup, idle, pan, replay: { ...replay, eventsApplied: events, counts: replayCounts, status, valid, ...(valid ? {} : { log }) }, gpu };
 }
 
 const results = {

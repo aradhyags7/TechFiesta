@@ -111,3 +111,40 @@ test("a lost stream is reported in the header and the view", async ({ page }) =>
   await expect(page.getByText("Event stream disconnected.")).toBeVisible();
   await expect(page.locator("header").getByText("disconnected")).toBeVisible();
 });
+
+test("synthetic scores appear and change with the replay cursor", async ({ page }) => {
+  await openCommandCenter(page);
+  const label = page.locator('[data-account="B"]');
+  await page.getByRole("button", { name: /^S1 / }).click();
+  await expect(label).toHaveText("B · 0.55");
+  const at = (await labelPositions(page))["B"]!;
+  await page.mouse.move(at[0]!, at[1]!);
+  await page.mouse.click(at[0]!, at[1]!);
+  await expect(inspector(page).getByText("0.55")).toBeVisible();
+  await expect(inspector(page).getByText("synthetic-fixture-0")).toBeVisible();
+
+  await page.getByLabel("Speed").selectOption("8");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
+  await expect(label).toHaveText("B · 0.88"); // the 11:00 score is still in the future at 10:58
+  await expect(inspector(page).getByText("0.88")).toBeVisible();
+
+  await page.getByRole("button", { name: /^S1 / }).click();
+  await expect(label).toHaveText("B · 0.55");
+  await expect(inspector(page).getByText("0.55")).toBeVisible();
+});
+
+test("every play after a seek delivers events", async ({ page }) => {
+  const log: string[] = [];
+  page.on("console", (m) => m.text().startsWith("[replay]") && log.push(`${m.type()} ${m.text()}`));
+  await openCommandCenter(page);
+  await page.getByLabel("Speed").selectOption("8");
+  for (let i = 0; i < 8; i++) {
+    await page.getByRole("button", { name: /^S1 / }).click();
+    await expect(page.getByText("events: 0")).toBeVisible();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(page.getByText(/^events: [1-9]/), log.join("\n")).toBeVisible();
+  }
+  expect(log.filter((l) => l.startsWith("warning"))).toEqual([]);
+  expect(log.filter((l) => l.includes("-> playing"))).toHaveLength(8);
+});

@@ -29,7 +29,7 @@ A long task is one that blocks the main thread for more than 50 ms.
 - **60 FPS is the ceiling here.** The display refreshes at 60 Hz, so these runs cannot show how much headroom is left.
 - **The first load ever is slower.** The first trial at 1,000 accounts took 9.7 s, with startup tasks of 1.0 s and 1.4 s. A CPU profile of a later load found about 0.9 s in the browser compiling cosmos.gl's shaders, which are cached afterwards. Open the Command Center once before a demo.
 - **Replay speed was modest.** About 30 events per second, which is the fixture driver's maximum. Bursts of hundreds of events per second are not tested.
-- **One earlier replay did not run.** In a first set of 3 runs per size, one replay at 1,000 accounts applied 0 events. It did not happen again in 8 targeted attempts, in another 10 runs, or in the 10 runs above, and the cause is unknown. That set is not in the tables. The script now marks such a run `valid: false`.
+- **One earlier replay did not run.** In a first set of 3 runs per size, one replay at 1,000 accounts applied 0 events. It did not happen again in 8 targeted attempts, in another 10 runs, or in the 10 runs above, and the cause is unknown. That set is not in the tables. The app now logs a `[replay]` warning when play delivers nothing for 3 seconds. `pnpm perf` marks such a run `valid: false`, prints that log and exits with code 1.
 
 ## Setup
 

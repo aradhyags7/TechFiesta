@@ -1,9 +1,10 @@
 /** Bottom strip: play / pause / seek / speed / as-of. Drives the replay driver. */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Pause, Play, RotateCcw, SkipBack } from "lucide-react";
 import { usePlayback } from "@/stores/playback";
 import { useSnapshots, useTransactions } from "@/api/queries";
 import { createFixtureReplay } from "@/visualization/simulation/fixtureReplay";
+import { watchReplay } from "@/visualization/simulation/replayWatch";
 import { useInvestigation } from "@/stores/investigation";
 import { formatUtc } from "@/utils/time";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,16 @@ export function PlaybackBar() {
     driver.start();
     return () => driver.stop();
   }, [transactions, status, generation, speed]);
+
+  // Separate from the driver on purpose: it has to notice when the driver never runs.
+  const loaded = useRef(transactions);
+  useEffect(() => {
+    loaded.current = transactions;
+  }, [transactions]);
+  useEffect(
+    () => watchReplay((from) => loaded.current?.filter((t) => !from || t.timestamp > from).length ?? null),
+    [],
+  );
 
   const sorted = useMemo(() => [...snapshots].sort((a, b) => a.as_of.localeCompare(b.as_of)), [snapshots]);
 
