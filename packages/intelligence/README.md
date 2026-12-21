@@ -419,3 +419,61 @@ current community starts its own identity.
 Disappearance describes the supplied candidate lists. An empty list represents
 a cutoff with no supplied candidates. Keep a missing detection result distinct
 from an evaluated empty list when interpreting the events.
+
+## Detect sustained changes in Chronos
+
+```python
+from stratum_intelligence.chronos.change_points import detect_change_points
+
+for change in detect_change_points(evolution):
+    print(change.metric, change.direction, change.evidence.first_shift.as_of,
+          change.confirmed_by.as_of)
+```
+
+Chronos compares transaction counts, distinct directed counterparty pairs and
+the largest number of distinct senders observed paying one recipient. Pass an
+`IntelligenceEvolution` to include Spectra role shares, including the unknown
+category. To also track accounts with verified rapid forwarding, supply
+`runs_by_snapshot` with the comparable AFCE run ID selected for each cutoff.
+The forwarding count uses verified departures within the rolling window and
+stays separate by currency. A partial run or a currency with no verified
+in-window links leaves that measurement unknown.
+
+The baseline uses the median of recent per-window changes to estimate the
+current trend. By default it requires three prior changes and retains up to
+seven. A shift must depart from that trend by more than the largest historical
+deviation and meet the larger of six median absolute deviations or an absolute
+floor of three for counts and 25 percentage points for role shares. The next
+comparable observation must still depart in the same direction by at least
+that threshold. Missing or irregular observations interrupt comparison. Each
+confirmed point retains the contributing snapshot IDs, the first shifted
+window and the confirming window. These settings are provisional and can be
+adjusted with `ChangePointConfig`.
+
+### Retrospective PELT check
+
+On five synthetic transaction-count sequences, we compared Chronos with
+Ruptures 1.1.10 using the full sequence, an L2 cost, minimum segment length 2,
+stride 1 and penalty 12. Indices start at zero. Ruptures returns the final
+endpoint with the segment boundaries, so the sample discards it.
+[Ruptures PELT guide](https://centre-borelli.github.io/ruptures-docs/user-guide/detection/pelt/)
+
+| Counts | Chronos first shift and confirmation | PELT boundaries |
+| --- | --- | --- |
+| 10 repeated eight times | None | None |
+| 10, 12, 14, 16, 18, 20, 22, 24 | None | 2, 5 |
+| 10, 10, 10, 10, 10, 20, 20, 20 | 5 and 6 | 5 |
+| 10, 10, 10, 10, 10, 20, 10, 10 | None | 4, 6 |
+| 10, 10, 40, 40 | None | 2 |
+
+```python
+import numpy as np
+import ruptures as rpt
+
+counts = [10, 10, 10, 10, 10, 20, 20, 20]
+boundaries = rpt.Pelt(model="l2", min_size=2, jump=1).fit(np.asarray(counts)).predict(pen=12)[:-1]
+```
+
+These results illustrate how the methods behave with the chosen settings.
+Ruptures is an optional experiment dependency. The Chronos pipeline uses
+the confirmed baseline and its point-in-time evidence.
