@@ -52,6 +52,7 @@ class ObservedNetwork:
     rings: tuple[RingMembership, ...]
     links: tuple[ObservedNetworkLink, ...]
     ambiguous_transfers: tuple[AmbiguousTransfer, ...]
+    observed_transfers: tuple[ObservedTransfer, ...] = ()
 
 
 def _ring_memberships(
@@ -76,14 +77,18 @@ def _ring_memberships(
     return tuple(rings[ring_id] for ring_id in sorted(rings))
 
 
-def _directed_links(
-    rings: tuple[RingMembership, ...], transfers: Iterable[ObservedTransfer]
-) -> tuple[tuple[ObservedNetworkLink, ...], tuple[AmbiguousTransfer, ...]]:
+def _rings_by_account(rings: tuple[RingMembership, ...]) -> dict[str, list[str]]:
     rings_by_account: dict[str, list[str]] = defaultdict(list)
     for ring in rings:
         for account in ring.account_ids:
             rings_by_account[account].append(ring.ring_id)
+    return rings_by_account
 
+
+def _directed_links(
+    rings: tuple[RingMembership, ...], transfers: Iterable[ObservedTransfer]
+) -> tuple[tuple[ObservedNetworkLink, ...], tuple[AmbiguousTransfer, ...]]:
+    rings_by_account = _rings_by_account(rings)
     by_pair: dict[tuple[str, str], list[ObservedTransfer]] = defaultdict(list)
     ambiguous = []
     for transfer in transfers:
@@ -134,5 +139,5 @@ def build_observed_links(
     return ObservedNetwork(
         snapshot_id=snapshot["snapshot_id"], graph_id=graph["graph_id"],
         as_of=snapshot["as_of"], graph_as_of=graph["as_of"],
-        rings=rings, links=links, ambiguous_transfers=ambiguous,
+        rings=rings, links=links, ambiguous_transfers=ambiguous, observed_transfers=tuple(ordered),
     )

@@ -843,3 +843,35 @@ membership lists. Those payments contribute no directed totals. Each direct
 link retains the original transactions in time and transaction ID order,
 including their currency, timestamp and dataset. Opposite directions have
 their own links, and each currency has a separate integer total.
+
+## Find shared evidence between rings in Nexus
+
+```python
+from stratum_intelligence.nexus.shared_entities import build_shared_links
+
+links = build_shared_links(
+    observed, identifier_associations=verified_associations,
+    requests=afce_requests, evidence=evidence_records,
+)
+for link in links:
+    print(link.source_ring_id, link.target_ring_id, link.shared_account_ids)
+```
+
+Each link represents an unordered pair of rings in the same snapshot. It keeps
+three types of support with their own provenance.
+
+- Shared membership comes from candidate rings that contain the same account.
+- Identifier matches require verified associations for distinct accounts on
+  the two sides. Nexus compares opaque values within the same kind and issuer
+  namespace. This baseline accepts device, contact and payment-endpoint
+  associations. It uses verification times and evidence IDs supplied by the
+  upstream verifier. Unverified associations, branch and postal-code records,
+  and verifications after the snapshot cutoff contribute no matches.
+- Shared transaction evidence requires two rings to cite the same transaction
+  in the selected graph. Nexus joins v1 evidence records to their rings through
+  their AFCE requests. The link retains the original transaction, evidence IDs
+  and run IDs for each side. Evidence after the snapshot cutoff contributes no
+  links. Evidence dated before its cited transaction is rejected.
+
+These links describe shared references for investigator review. Transfer
+directions and totals remain available on the observed network.
