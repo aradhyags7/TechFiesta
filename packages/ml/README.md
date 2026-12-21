@@ -167,6 +167,8 @@ python -B packages/ml/tests/run_phase1_synthetic_validation.py 'C:/path/to/AMLSi
 
 The optional report is written after all checks pass. It includes hashes of the AMLSim sample and native executable, library versions, role results, and the combined case records. Keep it outside Git.
 
+See the [worker and React handoff](integration-handoff.md) for the record joins, review-action examples, and checked synthetic export.
+
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 
 ```powershell

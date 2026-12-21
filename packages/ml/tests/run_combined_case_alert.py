@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import TestCase
 
-from run_afce_fixture import invoke, validate
+from run_afce_fixture import evaluate_l9, invoke, validate
 from run_weekly_replay import build_timeline, utc, weekly_inputs
 from stratum_intelligence.nexus.pipeline import replay_fixture
 from stratum_ml.explainability.alert import EmergenceAlertContext, OperationAlertContext, render_alert
@@ -68,6 +68,8 @@ def run(binary, report):
     check.assertEqual(process.returncode, 0, process.stderr)
     response = json.loads(process.stdout)
     check.assertTrue(response["manifest"]["certified"])
+    lead, = response["manifest"]["leads"]
+    l9 = evaluate_l9(check, job, response["v1"], lead, include_records=True)
     alert = render_alert(
         "case-weekly-early", candidate, response,
         operation_context=OperationAlertContext(
@@ -87,6 +89,10 @@ def run(binary, report):
                      "2-ring operation", "2026-02-09T00:00:00Z", "2026-02-16T01:00:00Z"):
         check.assertIn(expected, alert["text"])
     result = {"mode": "synthetic_combined_case", "candidate": candidate, "snapshot": snapshot,
+              "dataset_id": transactions[0]["dataset_id"], "snapshots": snapshots,
+              "transactions": transactions,
+              "candidates": [*candidates, peer], "role_records": l9["role_records"],
+              "assessment_records": l9["assessment_records"],
               "operation": operation, "operation_links": links, "identifier_associations": associations,
               "timeline": timeline, "emergence": emergence, "lineage_ring_ids": lineage,
               "afce_request": request, "afce_response": response, "explanation": alert}

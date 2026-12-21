@@ -88,7 +88,7 @@ def check_l9(check, job, v1, lead):
     return summary
 
 
-def run_checks(binary: Path, *, with_l9: bool = False, report_path: Path | None = None) -> None:
+def run_checks(binary: Path, *, with_l9: bool = False, report_path: Path | None = None) -> dict:
     from stratum_ml.inference.handoff import prepare_worker_handoff
     from stratum_ml.training.graphsage import GraphSAGEConfig, train_graphsage
 
@@ -136,13 +136,17 @@ def run_checks(binary: Path, *, with_l9: bool = False, report_path: Path | None 
             },
         }
         validate("ml/inference-result", handoff.inference_result)
+        check.assertEqual(handoff.inference_result["snapshot_id"], snapshot["snapshot_id"])
+        check.assertEqual(handoff.inference_result["model_version"], handoff.model_version)
         check.assertEqual(handoff.inference_result["score_ids"], [row["score_id"] for row in handoff.risk_scores])
         check.assertEqual(tuple(row["account_id"] for row in handoff.risk_scores), graph.account_ids)
         check.assertEqual(tuple(row["account_id"] for row in handoff.embeddings), graph.account_ids)
         for row in handoff.risk_scores:
             validate("ml/risk-score", row)
+            check.assertEqual((row["model_version"], row["as_of"]), (handoff.model_version, snapshot["as_of"]))
         for row in handoff.embeddings:
             validate("ml/embedding", row)
+            check.assertEqual(row["model_version"], handoff.model_version)
         validate("ml/candidate-ring", candidate)
         validate("engine/afce-request", request)
         validate("domain/graph", ledger_graph)
@@ -207,40 +211,42 @@ def run_checks(binary: Path, *, with_l9: bool = False, report_path: Path | None 
         if with_l9:
             check.assertIn("Spectra proposed pass through for B.", alert["text"])
         summary["alert"] = alert
-        if report_path is not None:
-            runs.append({
-                "summary": summary,
-                "inference_result": handoff.inference_result,
-                "risk_scores": handoff.risk_scores,
-                "embeddings": handoff.embeddings,
-                "candidate": candidate,
-                "afce_request": request,
-                "afce_response": response,
-            })
+        runs.append({
+            "summary": summary,
+            "snapshot": snapshot,
+            "currency": handoff.currency,
+            "inference_result": handoff.inference_result,
+            "risk_scores": handoff.risk_scores,
+            "embeddings": handoff.embeddings,
+            "candidate": candidate,
+            "afce_request": request,
+            "afce_response": response,
+        })
         print(json.dumps(summary))
 
+    report = {
+        "mode": "synthetic_fixture",
+        "dataset_id": split.dataset_id,
+        "feature_version": split.feature_version,
+        "model_version": model.model_version,
+        "model_config": asdict(model.config),
+        "boundaries": asdict(split.boundaries),
+        "observed_at": observed_at,
+        "fixture_sha256": {
+            name: file_sha256(FIXTURES / name)
+            for name in ("chronological_split.json", "chronological_labels.json")
+        },
+        "native_cli_sha256": file_sha256(binary),
+        "library_versions": {name: version(name) for name in ("torch", "torch-geometric", "igraph", "leidenalg")},
+        "runs": runs,
+    }
     if report_path is not None:
-        report = {
-            "mode": "synthetic_fixture",
-            "dataset_id": split.dataset_id,
-            "feature_version": split.feature_version,
-            "model_version": model.model_version,
-            "model_config": asdict(model.config),
-            "boundaries": asdict(split.boundaries),
-            "observed_at": observed_at,
-            "fixture_sha256": {
-                name: file_sha256(FIXTURES / name)
-                for name in ("chronological_split.json", "chronological_labels.json")
-            },
-            "native_cli_sha256": file_sha256(binary),
-            "library_versions": {name: version(name) for name in ("torch", "torch-geometric", "igraph", "leidenalg")},
-            "runs": runs,
-        }
         # Serialize first and create a new file only after every fixture check passed.
         payload = json.dumps(report, indent=2, allow_nan=False) + "\n"
         with report_path.open("x", encoding="utf-8") as handle:
             handle.write(payload)
         print(f"Wrote synthetic handoff report to {report_path}")
+    return report
 
 
 def file_sha256(path: Path) -> str:
