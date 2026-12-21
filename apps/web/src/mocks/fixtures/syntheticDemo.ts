@@ -125,7 +125,7 @@ export const riskScores: RiskScore[] = (
 
 export const cases: Case[] = [
   { schema_version: V, case_id: "CASE-001", ring_ids: ["SYN-C1"], evidence_ids: ["EV-001", "EV-002", "EV-003"], status: "open" },
-  { schema_version: V, case_id: "CASE-002", ring_ids: ["SYN-C2"], evidence_ids: ["EV-004"], status: "triage" },
+  { schema_version: V, case_id: "CASE-002", ring_ids: ["SYN-C2"], evidence_ids: ["EV-004", "EV-005"], status: "triage" },
 ];
 
 export const accountRoles: AccountRole[] = (

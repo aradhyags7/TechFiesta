@@ -3,10 +3,9 @@
  * + case queue + status.
  */
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
-import { caseSearch, type OpenCaseState } from "@/app/deepLink";
 import { getSource } from "@/api/client";
 import { useCandidateRings, useCases, useRiskScores, useSnapshots } from "@/api/queries";
+import { useOpenCase } from "@/hooks/useOpenCase";
 import { useReplayCursor, useVisibleTransactions } from "@/hooks/useVisibleTransactions";
 import { usePlayback } from "@/stores/playback";
 import { useInvestigation } from "@/stores/investigation";
@@ -94,9 +93,7 @@ function CaseQueue() {
   const snapshots = useSnapshots().data ?? [];
   const asOf = useReplayCursor();
   const status = usePlayback((s) => s.status);
-  const openCaseId = useInvestigation((s) => s.caseId);
-  const select = useInvestigation((s) => s.select);
-  const navigate = useNavigate();
+  const openCase = useOpenCase();
 
   return (
     <Panel title="Suspicious case queue">
@@ -118,12 +115,7 @@ function CaseQueue() {
               </div>
               <Button
                 size="sm"
-                onClick={() => {
-                  // The deep link opens the case (useCaseDeepLink). If it is already open, just select it.
-                  if (openCaseId === c.case_id) select({ kind: "case", id: c.case_id });
-                  const state: OpenCaseState = { openInspector: true };
-                  navigate({ pathname: "/explorer", search: caseSearch(c.case_id) }, { state });
-                }}
+                onClick={() => openCase(c.case_id, "/explorer")}
               >
                 Open in Network Explorer
               </Button>
