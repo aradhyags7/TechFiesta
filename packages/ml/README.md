@@ -143,7 +143,14 @@ python -B packages/ml/tests/run_weekly_replay.py
 
 `stratum_ml.explainability.alert.render_alert` takes a case ID, the original Leiden candidate, and the matching native AFCE response. It emits the existing [v1 explanation record](../../contracts/schemas/v1/investigation/explanation.schema.json), with the text and selected evidence ID, for Sameera's React dashboard. Display the text as plain text. The renderer reconciles the selected witness's paths, source amount, allocations, and evidence references. When multiple published witnesses exist, the caller selects one evidence ID. Uncertified runs omit attribution claims.
 
-The native fixture check now validates an explanation on each held-out snapshot and includes it in `--report` output. Add `--l9` to include verified Spectra role proposals and Aegis review data from the same fixture run. Operation and emergence text needs linked evidence for the same case. The standalone L10 and L11 fixtures use separate scenarios.
+The native fixture check validates an explanation on each held-out snapshot and includes it in `--report` output. Add `--l9` to include verified Spectra role proposals and Aegis review data from the same fixture run.
+
+`run_combined_case_alert.py` reuses the early weekly replay case and the same Chronos checkout. It uses the final weekly candidate for a native AFCE run and a Nexus operation based on two verified fictional contact associations. The alert checks the operation's snapshot and identifier evidence, and joins Chronos's emergence to the current candidate through its original ring lineage. The closed explanation cites the AFCE and Nexus evidence IDs. The optional local report also retains the v1 timeline and emergence records, which carry dates and ring identity separately from evidence IDs.
+
+```powershell
+$env:PYTHONPATH = 'packages/ml/src;' + (Join-Path $intelligenceCheckout 'packages/intelligence/src')
+python -B packages/ml/tests/run_combined_case_alert.py 'C:/path/to/engine/crates/target/debug/stratum-cli.exe'
+```
 
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 

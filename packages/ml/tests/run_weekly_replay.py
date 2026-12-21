@@ -49,8 +49,7 @@ def weekly_inputs(name, start_week):
     return transactions, snapshots, candidates
 
 
-def evaluate_case(name, start_week, check):
-    transactions, snapshots, candidates = weekly_inputs(name, start_week)
+def build_timeline(transactions, snapshots, candidates, check):
     windows = prepare_snapshots(transactions, snapshots, window_days=7)
     cadence = ChangePointConfig(cadence=WEEK)
     anchor = CommunityRef(snapshots[0]["snapshot_id"], candidates[0]["ring_id"])
@@ -73,6 +72,12 @@ def evaluate_case(name, start_week, check):
     timeline = run_chronos(
         windows, candidates, anchor=anchor, change_config=cadence, available_at=available, detections=detections
     )
+    return windows, timeline
+
+
+def evaluate_case(name, start_week, check):
+    transactions, snapshots, candidates = weekly_inputs(name, start_week)
+    windows, timeline = build_timeline(transactions, snapshots, candidates, check)
     record = timeline.timeline_record()
     check.assertEqual(record["snapshot_ids"], [row["snapshot_id"] for row in snapshots])
     counts = [len(window.observed_transfers) for window in windows]
