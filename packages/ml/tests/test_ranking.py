@@ -1,18 +1,12 @@
 import unittest
 from dataclasses import replace
 
-from stratum_ml.baselines.lightgbm import (
-    LightGBMAccountScore,
-    LightGBMConfig,
-    LightGBMScoreBatch,
-    score_lightgbm,
-    train_lightgbm,
-)
+from run_benchmark_fixture import run_fixture
+from stratum_ml.baselines.lightgbm import LightGBMAccountScore, LightGBMScoreBatch
+from stratum_ml.evaluation.benchmark import run_account_benchmark
 from stratum_ml.evaluation.ranking import evaluate_test_ranking
-from stratum_ml.graphs.account_graph import build_account_graph
-from stratum_ml.training.graphsage import GraphSAGEConfig, score_graphsage, train_graphsage
 from stratum_ml.training.split import SplitPartition, build_chronological_split
-from synthetic_split_fixture import load_chronological_fixture, load_snapshot_fixture
+from synthetic_split_fixture import load_chronological_fixture, load_label_fixture, load_snapshot_fixture
 
 
 class RankingTest(unittest.TestCase):
@@ -70,22 +64,25 @@ class RankingTest(unittest.TestCase):
                 evaluate_test_ranking(self.split, [batch], review_budget=1)
 
     def test_fitted_models_evaluate_on_the_same_test_cohort(self):
-        snapshots, _, _ = load_snapshot_fixture()
-        training_graph = build_account_graph(snapshots[0], self.batches[0])
-        test_graph = build_account_graph(snapshots[2], self.batches[2])
-        tabular = train_lightgbm(
-            self.split, model_version="lightgbm-fixture-v1",
-            config=LightGBMConfig(boosting_rounds=12, min_data_in_leaf=1, min_data_in_bin=1),
-        )
-        graph = train_graphsage(
-            [training_graph], self.split, model_version="graphsage-fixture-v1", config=GraphSAGEConfig(embedding_dim=4)
-        )
-        for batch in (score_lightgbm(tabular, self.batches[2]), score_graphsage(graph, test_graph)):
-            with self.subTest(model_version=batch.model_version):
-                result = evaluate_test_ranking(self.split, [batch], review_budget=1)
-                self.assertEqual(result.model_version, batch.model_version)
+        report = run_fixture()
+        self.assertEqual(report.dataset_version, "chronological-fixture-v1")
+        self.assertTrue(report.coverage.train.has_both_classes)
+        self.assertEqual(report.coverage.test.disputed, 1)
+        for result, version in ((report.lightgbm, "lightgbm-fixture-v1"), (report.graphsage, "graphsage-fixture-v1")):
+            with self.subTest(model_version=version):
+                self.assertEqual(result.model_version, version)
                 self.assertEqual(result.boundaries, self.split.boundaries)
                 self.assertEqual((result.scored_count, result.eligible_count, result.positive_count), (3, 2, 1))
-                self.assertEqual(result.reviewed_count, 1)
+                self.assertEqual((result.review_budget, result.reviewed_count), (1, 1))
                 self.assertIsNotNone(result.average_precision)
                 self.assertIsNotNone(result.recall_at_k)
+
+    def test_benchmark_rejects_a_snapshot_with_the_wrong_cutoff(self):
+        snapshots, batches, boundaries = load_snapshot_fixture()
+        snapshots[2] = replace(snapshots[2], as_of=batches[1].as_of)
+        with self.assertRaisesRegex(ValueError, "snapshot dataset, ID, and cutoff"):
+            run_account_benchmark(
+                zip(snapshots, batches, strict=True), load_label_fixture(),
+                dataset_version="chronological-fixture-v1", boundaries=boundaries, review_budget=1,
+                lightgbm_version="lightgbm-fixture-v1", graphsage_version="graphsage-fixture-v1",
+            )

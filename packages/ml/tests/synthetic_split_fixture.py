@@ -19,8 +19,11 @@ def load_snapshot_fixture():
     return snapshots, batches, SplitBoundaries(**fixture["boundaries"])
 
 
+def load_label_fixture():
+    label_records = json.loads((FIXTURES / "chronological_labels.json").read_text(encoding="utf-8"))
+    return [AccountLabel(**record) for record in label_records]
+
+
 def load_chronological_fixture():
     _, batches, boundaries = load_snapshot_fixture()
-    label_records = json.loads((FIXTURES / "chronological_labels.json").read_text(encoding="utf-8"))
-    labels = [AccountLabel(**record) for record in label_records]
-    return batches, labels, boundaries
+    return batches, load_label_fixture(), boundaries

@@ -19,4 +19,16 @@ Data preparation owns the source-to-canonical mapping. Keep the raw extract, lab
 3. Run `summarize_split_coverage(split)` from `stratum_ml.evaluation.preflight`. Review unique accounts, per-cohort row and snapshot counts, each label status, and missing counts for each feature. `has_both_classes` is a coverage check. Check sample sizes and positive counts before drawing benchmark conclusions.
 4. Record the approved extract version, label mapping and split boundaries with the coverage report before fitting either model.
 
-The coverage check is exercised on the [synthetic chronological fixture](tests/test_preflight.py). Real NFPC validation begins when the approved inputs are available.
+## Account benchmark runner
+
+After reviewing preflight coverage, call `stratum_ml.evaluation.benchmark.run_account_benchmark` with matched `(TransactionSnapshot, AccountFeatureBatch)` pairs, the canonical account labels, the manifest's dataset version, split boundaries, review budget, and model versions. Supply the model configurations fixed for the run. The runner reports coverage for all three partitions, fits both models on confirmed training labels, and scores the same test account-snapshot observations for each model. Validation contributes to coverage. Test metrics use confirmed targets only and can be undefined when labels are insufficient. Record the manifest and label-mapping provenance with the aggregate report in the local run record.
+
+To check the runner with the existing synthetic chronological fixture, use an environment with the dependencies from `requirements-lightgbm.txt` and `requirements-graphsage.txt`. From the repository root:
+
+```powershell
+$env:PYTHONPATH = 'packages/ml/src'
+$env:OMP_NUM_THREADS = '1'
+python -B packages/ml/tests/run_benchmark_fixture.py
+```
+
+The fixture emits an aggregate JSON report to standard output. Its small training cohort uses fixture-specific model settings and a review budget of one. Real NFPC validation begins when the approved inputs are available.
