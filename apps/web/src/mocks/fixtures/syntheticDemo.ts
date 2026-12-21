@@ -93,19 +93,28 @@ export const candidateRings: CandidateRing[] = [
   { schema_version: V, ring_id: "C2", snapshot_id: "S3", account_ids: ["Y1", "Y2", "Y3"], score: 0.61 },
 ];
 
+/**
+ * SYNTHETIC scores, hand-picked for this fixture. No model produced them. Each
+ * account has several over time, so a replay shows them change. `ml/risk-score`
+ * allows no extra fields, so score_id and model_version carry the label.
+ */
 export const riskScores: RiskScore[] = (
   [
-    ["B", 0.91], ["C", 0.78], ["D", 0.8], ["E", 0.88], ["F", 0.83], ["M", 0.22],
-    ["Y1", 0.58], ["Y2", 0.64], ["Y3", 0.6],
+    ["10:15", { B: 0.55, C: 0.3, D: 0.32 }],
+    ["10:40", { B: 0.78, C: 0.62, D: 0.64, E: 0.58, M: 0.35, Y1: 0.41, Y2: 0.52, Y3: 0.44 }],
+    ["10:55", { B: 0.88, C: 0.76, D: 0.77, E: 0.84, F: 0.7, M: 0.26, Y1: 0.53, Y2: 0.6, Y3: 0.56 }],
+    ["11:00", { B: 0.91, C: 0.78, D: 0.8, E: 0.88, F: 0.83, M: 0.22, Y1: 0.58, Y2: 0.64, Y3: 0.6 }],
   ] as const
-).map(([account_id, score], i) => ({
-  schema_version: V,
-  score_id: `RS-${String(i + 1).padStart(3, "0")}`,
-  account_id,
-  score,
-  model_version: "fixture-model-0",
-  as_of: "2026-01-01T11:00:00Z",
-}));
+).flatMap(([time, scores]) =>
+  Object.entries(scores).map(([account_id, score]) => ({
+    schema_version: V,
+    score_id: `SYN-RS-${account_id}-${time.replace(":", "")}`,
+    account_id,
+    score,
+    model_version: "synthetic-fixture-0",
+    as_of: `2026-01-01T${time}:00Z`,
+  })),
+);
 
 export const cases: Case[] = [
   { schema_version: V, case_id: "CASE-001", ring_ids: ["C1"], evidence_ids: ["EV-001", "EV-002", "EV-003"], status: "open" },

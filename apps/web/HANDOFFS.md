@@ -146,3 +146,30 @@ Missing-data example (valid: the 10:01 bucket has not been processed, so it is l
   ]
 }
 ```
+
+## H-004: earlier risk scores for replay
+
+- **Owner:** Shrikar (backend APIs), with Harsh, whose models produce the scores
+- **Status:** open
+- **Schema:** `contracts/schemas/v1/ml/risk-score.schema.json` (no change needed)
+
+**Problem.** A replay must not show a score dated after its cursor. If the API returns only the newest score for each account, every account stays unscored for most of the replay. The contract has `as_of`, but nothing says whether earlier scores are kept or returned.
+
+**What we need.** Either every score up to a given time, or the latest score per account as of a given time.
+
+Valid example (two scores for one account; at 10:20 the workstation shows 0.55):
+
+```json
+[
+  { "schema_version": "1.0.0", "score_id": "SYN-RS-B-1015", "account_id": "B", "score": 0.55, "model_version": "synthetic-fixture-0", "as_of": "2026-01-01T10:15:00Z" },
+  { "schema_version": "1.0.0", "score_id": "SYN-RS-B-1040", "account_id": "B", "score": 0.78, "model_version": "synthetic-fixture-0", "as_of": "2026-01-01T10:40:00Z" }
+]
+```
+
+Missing-data example (valid: nothing was scored by then, so the list is empty rather than holding a score of 0):
+
+```json
+[]
+```
+
+**Until then.** The demo fixture carries hand-picked synthetic scores at 10:15, 10:40, 10:55 and 11:00.

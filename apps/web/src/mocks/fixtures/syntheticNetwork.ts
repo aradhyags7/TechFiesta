@@ -75,7 +75,7 @@ export function generateSyntheticNetwork(accounts: number): SyntheticNetwork {
         score_id: `SYN-RS-${i}`,
         account_id: id(i),
         score: Math.round(random() * 100) / 100,
-        model_version: "generated-fixture",
+        model_version: "synthetic-generated-0",
         as_of,
       })),
   };

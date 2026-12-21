@@ -22,7 +22,7 @@ export function useVisibleTransactions() {
 }
 
 /** The store's cursor, refreshed at most every REFRESH_MS while playing. */
-function useReplayCursor(): string | null {
+export function useReplayCursor(): string | null {
   const [cursor, setCursor] = useState(() => usePlayback.getState().asOf);
   const generation = useRef(usePlayback.getState().generation);
   useEffect(() => {

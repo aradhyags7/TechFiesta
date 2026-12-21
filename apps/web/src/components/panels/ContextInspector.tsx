@@ -16,6 +16,8 @@ import {
 import { formatMinor } from "@/utils/money";
 import { formatUtc } from "@/utils/time";
 import { resolveRefs } from "@/utils/references";
+import { useReplayCursor } from "@/hooks/useVisibleTransactions";
+import { scoresAsOf } from "@/visualization/graph/viewModel";
 import { Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { roleStyle } from "@/styles/tokens";
 import { Button } from "@/components/ui/button";
@@ -64,7 +66,8 @@ function Context({ ringId, snapshotId, runId }: { ringId: string | null; snapsho
 
 function AccountDetail({ id }: { id: string }) {
   const { ringId, snapshotId, runId } = useInvestigation();
-  const risk = useRiskScores([id]).data?.[0];
+  // The same rule as the graph: the latest score at the replay cursor, never a later one.
+  const risk = scoresAsOf(useRiskScores([id]).data, useReplayCursor())[0];
   const role = useAccountRoles(ringId, snapshotId).data?.find((r) => r.account_id === id);
   const bystander = useBystanders(runId).data?.find((b) => b.account_id === id);
   return (

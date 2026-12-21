@@ -5,7 +5,8 @@
 import { useMemo, useState } from "react";
 import { useAccountRoles, useCandidateRings, useFlowAllocations, useRiskScores, useTransactions } from "@/api/queries";
 import { useInvestigation } from "@/stores/investigation";
-import { buildGraphVM } from "@/visualization/graph/viewModel";
+import { useReplayCursor } from "@/hooks/useVisibleTransactions";
+import { buildGraphVM, scoresAsOf } from "@/visualization/graph/viewModel";
 import { PreviewGraph } from "@/visualization/graph/PreviewGraph";
 import { TransactionTable } from "@/components/tables/TransactionTable";
 import { Legend } from "@/components/panels/Legend";
@@ -28,7 +29,9 @@ export function NetworkExplorerView() {
     }
     return s;
   }, [accounts, tx]);
-  const risk = useRiskScores([...neighborhood]).data;
+  const scores = useRiskScores([...neighborhood]).data;
+  const asOf = useReplayCursor();
+  const risk = useMemo(() => scoresAsOf(scores, asOf), [scores, asOf]);
   const roles = useAccountRoles(ringId, snapshotId).data;
   const allocs = useFlowAllocations(runId).data;
   const graph = useMemo(
