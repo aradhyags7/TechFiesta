@@ -816,3 +816,30 @@ placeholders, then restores only the measured normalized coordinates.
 `run_genome_handoff` retains the Python profile and availability map for
 downstream comparison. Its v1 batch accepts one selected fingerprint per ring
 and snapshot because the record has no AFCE run field.
+
+## Map observed transfers between rings in Nexus
+
+```python
+from stratum_intelligence.nexus.network_links import build_observed_links
+
+observed = build_observed_links(
+    snapshot=snapshot, graph=graph, candidate_rings=rings, transactions=transactions,
+)
+for link in observed.links:
+    print(link.source_ring_id, link.target_ring_id, link.transaction_ids,
+          link.value_by_currency_minor)
+```
+
+Use v1 records for one snapshot and its graph. The graph transaction list
+defines which payments are observable, and its cutoff must be at or before
+the snapshot cutoff. A directed link requires a listed payment whose sender
+and recipient each belong to exactly one candidate ring and whose rings
+differ. Transfers within one ring, self-transfers and payments involving
+accounts outside all candidate rings contribute no links.
+
+When both endpoints are in candidate rings but a payment has multiple possible
+ring assignments, `ambiguous_transfers` keeps the original payment and the two
+membership lists. Those payments contribute no directed totals. Each direct
+link retains the original transactions in time and transaction ID order,
+including their currency, timestamp and dataset. Opposite directions have
+their own links, and each currency has a separate integer total.
