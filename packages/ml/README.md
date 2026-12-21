@@ -16,7 +16,19 @@ The [shared fixture](../../contracts/fixtures/minimal/transactions.json) supplie
 
 Activity windows cover `(as_of - window, as_of]` in the selected currency. The registry has 12 features covering 24-hour and 7-day inbound and outbound counts, 7-day integer minor-unit totals and distinct counterparties in both directions, 7-day outflow divided by inflow, median forwarding delay, minutes since last known activity, and account age. Forwarding delay measures time to the next strictly later outbound transfer in the same 7-day window. It measures timing only. The ratio is zero when there is inflow and zero outflow, and missing when inflow is zero. Missing delay, activity history, and account age are `None` in the internal rows. The shared `ml/features` contract requires numeric values, so the internal rows need an explicit missing-value encoding before export.
 
-From the repository root in PowerShell, run the snapshot and feature checks with the Python standard library.
+## L1 rule baseline
+
+`stratum_ml.baselines.rules.score_rule_baseline` takes an account feature batch and optional `RuleThresholds`. The output carries the dataset, snapshot, cutoff, currency, feature version, rule version, and thresholds. Each account includes a heuristic score, the triggered rule IDs, and the feature values for each evaluation.
+
+| Rule ID | Default trigger |
+|---|---|
+| `rapid_forwarding` | 7-day median forwarding-delay proxy at or below 60 minutes |
+| `high_pass_through` | 7-day outflow/inflow ratio from 0.80 through 1.00 |
+| `high_velocity` | At least 10 inbound and outbound transfers combined in 24 hours |
+
+The score is the number of triggered rules divided by three. An evaluation is `None` if a required feature is unavailable and contributes zero points. Thresholds are provisional and can be supplied per run. Scores are investigation leads for human review.
+
+From the repository root in PowerShell, run the snapshot, feature, and rule checks with the Python standard library.
 
 ```powershell
 $env:PYTHONPATH = 'packages/ml/src'
