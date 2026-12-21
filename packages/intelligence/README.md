@@ -328,3 +328,39 @@ for change in evolution.changes:
 `evolution.snapshots` includes the first window as a baseline. Changes start
 at the second window. Each series has one window per cutoff, with original
 snapshot IDs and timestamps available on the metrics.
+
+## Add Spectra and Aegis to Chronos evolution
+
+Pass the observed evolution and the `run_spectra` results available for each
+cutoff. Chronos matches one result per snapshot in the series and checks that
+the graph ID, cutoff and all observed transfers in the rolling window agree.
+The original candidate score, role proposals, evidence references and Aegis
+review records are available through each point's `aegis` result. Aegis uses the
+full snapshot graph, including earlier transactions that inform payment history.
+
+```python
+from stratum_intelligence.chronos.intelligence import enrich_evolution
+
+details = enrich_evolution(evolution, [earlier_spectra, later_spectra])
+change = details.changes[0]
+print(change.candidate_score_change, change.role_changes)
+comparison = change.compare_runs(earlier_run_id, later_run_id)
+for account in comparison.accounts:
+    print(account.current.exposure.account_id, account.current.exposure.currency,
+          account.exposure_change_minor, account.current.outlook)
+```
+
+Score and role changes require both adjacent results to have the same ring ID.
+Missing results leave observed metrics available and intelligence changes undefined.
+For exposure and participation changes, select the two comparable AFCE runs
+explicitly. Account comparisons use account IDs and currencies present in both
+runs. Individual snapshots also retain assessments that have no matching row.
+An incomplete run leaves numeric changes undefined. Rapid forwarding changes
+also require a verified amount at both cutoffs.
+
+Flow concentration is the largest account's share of attributed incoming
+transfer value to candidate ring members in one run and currency. The denominator
+counts transfer value and can include successive payments along a route.
+A zero attributed total leaves the share undefined. Compare shares in the
+same currency via `comparison.concentration_changes` and keep alternative runs
+as individual results.
