@@ -26,6 +26,14 @@ class HoldingLink:
 
 
 @dataclass(frozen=True)
+class HoldingSample:
+    account_id: str
+    currency: str
+    elapsed_seconds: Fraction
+    link: HoldingLink
+
+
+@dataclass(frozen=True)
 class HoldingTimes:
     link_count: int
     matched_minor: int
@@ -47,24 +55,31 @@ def _seconds(value: str) -> Fraction:
     return Fraction((second - EPOCH) // SECOND) + Fraction(f"0.{fraction}")
 
 
-def _holding_summary(samples: Sequence[tuple[Fraction, int]]) -> HoldingTimes:
-    matched = sum(amount for _, amount in samples)
-    weighted_mean = sum(seconds * amount for seconds, amount in samples) / matched
+def summarize_holding(samples: Sequence[HoldingSample]) -> HoldingTimes:
+    """Calculate statistics weighted by the matched amount of each link."""
+    matched = sum(sample.link.amount_minor for sample in samples)
+    if not matched:
+        raise ValueError("holding summary needs at least one positively weighted sample")
+    weighted_total = sum(sample.elapsed_seconds * sample.link.amount_minor for sample in samples)
     cumulative = 0
-    for seconds, amount in sorted(samples):
-        cumulative += amount
+    for sample in sorted(samples, key=lambda item: item.elapsed_seconds):
+        cumulative += sample.link.amount_minor
         if 2 * cumulative >= matched:
-            return HoldingTimes(len(samples), matched, float(weighted_mean), float(seconds))
+            return HoldingTimes(
+                len(samples), matched, float(weighted_total / matched), float(sample.elapsed_seconds)
+            )
     raise ValueError("holding summary needs at least one positively weighted sample")
 
 
-def _holding_features(
-    inputs: SpectraInputs, links: Iterable[HoldingLink], cutoff: Fraction
-) -> dict[str, dict[str, dict[str, HoldingTimes]]]:
-    by_account: dict[str, dict[str, dict[str, HoldingTimes]]] = {
-        account_id: {run.run_id: {} for run in inputs.hypotheses}
-        for account_id in inputs.ring_account_ids
-    }
+def collect_holding_samples(
+    inputs: SpectraInputs, *, holding_links: Iterable[HoldingLink] = ()
+) -> tuple[HoldingSample, ...]:
+    """Validate links and retain the matched samples for ring members at the cutoff."""
+    links = tuple(holding_links)
+    if not links:
+        return ()
+    cutoff = _seconds(inputs.as_of)
+    members = set(inputs.ring_account_ids)
     allocations = {
         (run.run_id, allocation.allocation_id): allocation
         for run in inputs.hypotheses
@@ -72,7 +87,7 @@ def _holding_features(
     }
     incoming_used: Counter[tuple[str, str]] = Counter()
     outgoing_used: Counter[tuple[str, str]] = Counter()
-    samples: dict[tuple[str, str, str], list[tuple[Fraction, int]]] = defaultdict(list)
+    samples = []
     for link in links:
         incoming_key = (link.run_id, link.incoming_allocation_id)
         outgoing_key = (link.run_id, link.outgoing_allocation_id)
@@ -110,13 +125,23 @@ def _holding_features(
         ):
             raise ValueError("holding links exceed an allocation's attributed amount")
 
-        if account_id in by_account:
-            samples[account_id, link.run_id, received.currency].append(
-                (sent_at - received_at, link.amount_minor)
-            )
+        if account_id in members:
+            samples.append(HoldingSample(account_id, received.currency, sent_at - received_at, link))
+    return tuple(samples)
 
+
+def _holding_features(
+    inputs: SpectraInputs, links: Iterable[HoldingLink]
+) -> dict[str, dict[str, dict[str, HoldingTimes]]]:
+    by_account: dict[str, dict[str, dict[str, HoldingTimes]]] = {
+        account_id: {run.run_id: {} for run in inputs.hypotheses}
+        for account_id in inputs.ring_account_ids
+    }
+    samples: dict[tuple[str, str, str], list[HoldingSample]] = defaultdict(list)
+    for sample in collect_holding_samples(inputs, holding_links=links):
+        samples[sample.account_id, sample.link.run_id, sample.currency].append(sample)
     for (account_id, run_id, currency), values in samples.items():
-        by_account[account_id][run_id][currency] = _holding_summary(values)
+        by_account[account_id][run_id][currency] = summarize_holding(values)
     return by_account
 
 
@@ -136,7 +161,7 @@ def compute_temporal_features(
             if account_id in activity:
                 activity[account_id].append(time)
 
-    holding = _holding_features(inputs, holding_links, cutoff)
+    holding = _holding_features(inputs, holding_links)
     features = {}
     for account_id, times in activity.items():
         times.sort()

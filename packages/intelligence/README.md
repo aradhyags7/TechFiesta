@@ -639,3 +639,35 @@ with no in-scope allocation has no row for that run. An in-scope allocation
 of zero can produce a zero-total row. Gross totals are expressed in integer
 minor units and describe transfer legs. Successive legs may carry the same
 funds. Keep alternative run totals and currencies separate.
+
+## Measure timing patterns in Genome
+
+```python
+from stratum_intelligence.genome.timing import compute_timing_descriptors
+
+timing = compute_timing_descriptors(spectra)
+for row in timing.observed:
+    print(row.currency, row.activity_span_seconds, row.burstiness)
+for run in timing.runs:
+    print(run.hypothesis.run_id, run.hypothesis.budget_exhausted, run.holding_by_currency)
+```
+
+Observed timing groups transfers by currency and counts each transfer touching
+a ring member once, excluding self-transfers. The activity span is the time
+between the first and last transfer in the snapshot. One event gives a zero
+span and no interarrival gaps. Burstiness is `(σ - μ) / (σ + μ)`, where μ is the
+mean gap and σ its population standard deviation. It requires at least two
+gaps and a positive denominator. Equal positive gaps give −1. Simultaneous
+events can produce measured zero gaps while leaving burstiness undefined.
+
+Holding time uses the verified incoming-to-outgoing allocation links supplied
+to Spectra. Genome reuses Spectra's capacity, account, currency and time-order
+checks. It summarizes the link samples across ring members separately for each
+AFCE run and currency. The mean and median are weighted by matched minor units.
+The rapid share is the fraction of that matched volume held for at most 300
+seconds. Matched volume describes link amounts across the observed legs.
+
+A run or currency without verified links has no holding row. A verified pair
+with identical timestamps records a zero-second hold. The original Spectra
+result, hypothesis and samples preserve the snapshot and allocation references
+for review, including whether the AFCE run stopped early.
