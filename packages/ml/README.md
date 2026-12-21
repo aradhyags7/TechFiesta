@@ -89,6 +89,18 @@ $env:OMP_NUM_THREADS = '1'
 python -B packages/ml/tests/run_afce_fixture.py 'C:/path/to/engine/crates/target/debug/stratum-cli.exe'
 ```
 
+### L9 Spectra and Aegis fixture check
+
+Use Mayur's `feature/network-analytics` checkout at `89f13b6a343a0312f08b04a24ea896215a4fcbf6`. Spectra receives the original Leiden candidate, graph, snapshot, observed transactions, and the v1 AFCE request, result, and allocations for one witness. The smoke check maps native `support.transitions` to holding links by resolving both transaction IDs to allocation IDs within that witness. Aegis consumes the resulting Spectra object, and the check resolves its evidence IDs to the same run. The synthetic fixture exercises verified forwarding. It contains no planted merchant bystander.
+
+```powershell
+$intelligenceCheckout = 'C:/path/to/mayur-checkout'
+python -m pip install -r (Join-Path $intelligenceCheckout 'packages/intelligence/requirements.txt')
+$env:PYTHONPATH = 'packages/ml/src;' + (Join-Path $intelligenceCheckout 'packages/intelligence/src')
+$env:OMP_NUM_THREADS = '1'
+python -B packages/ml/tests/run_afce_fixture.py 'C:/path/to/engine/crates/target/debug/stratum-cli.exe' --l9
+```
+
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 
 ```powershell
