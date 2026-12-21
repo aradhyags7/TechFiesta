@@ -120,6 +120,12 @@ The report matches each planted group to its best unused candidate with Jaccard 
 python -B packages/ml/tests/run_amlsim_validation.py 'C:/path/to/AMLSim/sample/outputs/tx.csv' 'C:/path/to/engine/crates/target/debug/stratum-cli.exe'
 ```
 
+### L10 hard-link handoff fixture
+
+Add `--l10-fixture <new-local-json-path>` to the AMLSim command to generate proposed Nexus test cases. The fixture uses the two detected planted rings and another detected ring as an unlinked control. Fictional identity observations are added after scoring and discovery. The proposed cases cover shared address, PIN, and customer identifiers, an unrelated control ring, equal tokens in different identifier namespaces, and a late identifier. The input observation layout is fixture-local. Expected links and operations are checked against the existing v1 output schemas. Consumers should compare linked ring membership and evidence references, with operation ID assignment handled by Nexus.
+
+At Mayur's `89f13b6`, Nexus has no operation-linking entry point. The Genome similarity handoff is outside the Phase 1 hard-link test. Shared-coordinator linking needs an explicit example with a supported shared coordinator and an agreed ring scope. Shrikar's production handoff must supply opaque identity keys, their availability, and resolvable evidence provenance.
+
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 
 ```powershell

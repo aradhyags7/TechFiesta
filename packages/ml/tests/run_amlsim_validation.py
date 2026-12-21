@@ -109,7 +109,7 @@ def review(binary, graph, model, ring, seed_ids):
     return {"seeds": seed_ids, "paths": lead["paths"], **evaluate_l9(check, job, v1, lead)}
 
 
-def run(sample, binary):
+def run(sample, binary, *, l10_fixture=None):
     rows = list(background(sample))
     transactions = rows + list(plant("train", "2017-02-21"))
     for prefix in ("g1", "g2"):
@@ -177,11 +177,20 @@ def run(sample, binary):
     }))
     TestCase().assertEqual(recovered, len(truth), "Some planted rings had no qualifying candidate")
     TestCase().assertEqual(detected_paths, len(truth), "Some automatic seeds produced no attributed path")
+    if l10_fixture is not None:
+        from l10_fixture import build_l10_fixture
+
+        fixture = build_l10_fixture(handoff)
+        with l10_fixture.open("x", encoding="utf-8") as output:
+            json.dump(fixture, output, indent=2, allow_nan=False)
+            output.write("\n")
+        print(f"Wrote proposed L10 fixture to {l10_fixture}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample_tx_csv", type=Path)
     parser.add_argument("native_cli", type=Path)
+    parser.add_argument("--l10-fixture", type=Path, help="Write proposed hard-link cases to a new JSON file")
     args = parser.parse_args()
-    run(args.sample_tx_csv.resolve(strict=True), args.native_cli.resolve(strict=True))
+    run(args.sample_tx_csv.resolve(strict=True), args.native_cli.resolve(strict=True), l10_fixture=args.l10_fixture)
