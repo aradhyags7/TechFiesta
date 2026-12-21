@@ -700,3 +700,43 @@ Members without a role in that slice count as unknown, and
 `evidence_account_count` identifies how many members have a Spectra evidence
 entry there. An empty ring has undefined role proportions. Original proposals,
 evidence and the incomplete-run flag remain available through the result.
+
+## Build a versioned Genome fingerprint
+
+```python
+from stratum_intelligence.genome.fingerprint import describe_fingerprint
+from stratum_intelligence.genome.normalization import ReferenceFingerprint, fit_normalizer
+
+reference = describe_fingerprint(historical_spectra, currency="INR", run_id=historical_run_id)
+target = describe_fingerprint(current_spectra, currency="INR", run_id=current_run_id)
+normalizer = fit_normalizer(
+    [ReferenceFingerprint(reference, historical_available_at)], fit_cutoff=target.as_of
+)
+fingerprint = normalizer.transform(target)
+```
+
+The `genome-1` layout has 55 ordered descriptors spanning structure, motifs,
+finance, timing, behaviour and roles. Structure and motif counts use the full
+observed ring. Financial, timing, counterparty and role descriptors use the
+explicit currency. An optional AFCE run supplies the attributed values, verified
+holding summaries and scoped role shares. Without a selected complete run, those
+fields stay missing. The raw fingerprint retains the selected run's completeness
+flag. With a complete run, an unknown role contributes to the unknown share.
+
+Normalization fits one currency at a time. Each reference snapshot must precede
+the cutoff and its evidence must have been available by that cutoff. Supply
+availability times that include the latest input used to build each reference.
+For evaluation, select a reference cohort independent of the evaluation cases.
+The fitted scale can be applied to snapshots at or after its cutoff.
+
+Each descriptor is divided by its largest absolute measured reference value.
+An all-zero reference column uses a scale of one. A column with no reference
+measurements stays unavailable. The same scale applies to each target, with
+values beyond the historical range still visible. The fingerprint records the
+descriptor layout and normalization profile in its version.
+
+The numerical vector has 110 entries. The first 55 are normalized descriptors,
+with a placeholder of zero where a value is unavailable. The next 55 are
+availability flags in the same order. A measured zero carries a flag of one.
+The raw descriptors retain the original numeric values and explicit missing
+values. Use the flags to identify measured coordinates when comparing cases.
