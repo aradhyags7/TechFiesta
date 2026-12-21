@@ -42,9 +42,16 @@ Each range includes its start when one is specified and excludes its end. Labels
 
 The synthetic [snapshot fixture](tests/fixtures/chronological_split.json) and [label sidecar](tests/fixtures/chronological_labels.json) exercise the contract without production data. The sidecar format is internal to ML. For project datasets we still need the agreed target definition, label availability timestamps, and split dates.
 
-From the repository root in PowerShell, run the ML checks with the Python standard library.
+## L2 LightGBM baseline
+
+`stratum_ml.baselines.lightgbm.train_lightgbm` takes a chronological split and a model version. It fits a binary booster using only confirmed training examples, in registry order. The numerical matrix converts `None` to `NaN` and retains numeric zeros. The starter settings use CPU boosting for up to 50 rounds, with `min_data_in_leaf=20` and `min_data_in_bin=3`. The tests lower the leaf and bin limits to one and use 12 rounds to exercise splits on the two training rows in the synthetic fixture.
+
+`score_lightgbm` takes the fitted model and a compatible feature batch from the training freeze or later. It returns a score for each account with the snapshot, cutoff, and model version. Scores are uncalibrated binary-model outputs. The fitted booster stays in memory for model attribution. The [LightGBM Python API](https://lightgbm.readthedocs.io/en/v4.6.0/Python-API.html) defines the training and scoring interface.
+
+From the repository root in PowerShell, install the [L2 dependencies](requirements-lightgbm.txt) in a local Python environment and run the ML checks there.
 
 ```powershell
+python -m pip install -r packages/ml/requirements-lightgbm.txt
 $env:PYTHONPATH = 'packages/ml/src'
 python -B -m unittest discover -s packages/ml/tests -v
 ```

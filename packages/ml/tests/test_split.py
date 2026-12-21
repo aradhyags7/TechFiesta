@@ -1,29 +1,13 @@
-import json
 import unittest
 from dataclasses import replace
-from pathlib import Path
 
-from stratum_ml.features import build_account_features
-from stratum_ml.graphs.snapshot import build_transaction_snapshot
-from stratum_ml.training.split import AccountLabel, SplitBoundaries, build_chronological_split
-
-
-FIXTURES = Path(__file__).with_name("fixtures")
+from stratum_ml.training.split import AccountLabel, build_chronological_split
+from synthetic_split_fixture import load_chronological_fixture
 
 
 class ChronologicalSplitTest(unittest.TestCase):
     def setUp(self):
-        fixture = json.loads((FIXTURES / "chronological_split.json").read_text(encoding="utf-8"))
-        labels = json.loads((FIXTURES / "chronological_labels.json").read_text(encoding="utf-8"))
-        self.labels = [AccountLabel(**record) for record in labels]
-        self.boundaries = SplitBoundaries(**fixture["boundaries"])
-        self.batches = [
-            build_account_features(
-                build_transaction_snapshot(fixture["transactions"], dataset_id=fixture["dataset_id"], **snapshot),
-                currency=fixture["currency"],
-            )
-            for snapshot in fixture["snapshots"]
-        ]
+        self.batches, self.labels, self.boundaries = load_chronological_fixture()
 
     def test_fixture_partitions_by_cutoff_and_selects_only_confirmed_targets(self):
         split = build_chronological_split(self.batches, self.labels, boundaries=self.boundaries)
