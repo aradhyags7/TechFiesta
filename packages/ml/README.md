@@ -28,7 +28,21 @@ Activity windows cover `(as_of - window, as_of]` in the selected currency. The r
 
 The score is the number of triggered rules divided by three. An evaluation is `None` if a required feature is unavailable and contributes zero points. Thresholds are provisional and can be supplied per run. Scores are investigation leads for human review.
 
-From the repository root in PowerShell, run the snapshot, feature, and rule checks with the Python standard library.
+## Chronological split for supervised models
+
+`stratum_ml.training.split.build_chronological_split` takes feature batches from one dataset, currency, and feature registry, a separate collection of `AccountLabel` records, and three UTC boundaries. The returned split retains the boundaries and each row's original snapshot and feature cutoff.
+
+| Partition | Cutoff range | Use labels available before |
+|---|---|---|
+| Train | Before `validation_start` | `validation_start` |
+| Validation | From `validation_start` up to `test_start` | `test_start` |
+| Test | From `test_start` up to `evaluation_end` | `evaluation_end` |
+
+Each range includes its start when one is specified and excludes its end. Labels join by dataset, snapshot, and account ID. The latest label before the partition freezes applies, including a revision to unknown or disputed. `supervised_examples` includes only confirmed positives (`1`) and confirmed negatives (`0`). The full partition also retains unknown, disputed, and unavailable examples with `target=None`. Feature rows carry their original values and order. Accounts can recur across snapshots and partitions, so this split measures performance on later observations.
+
+The synthetic [snapshot fixture](tests/fixtures/chronological_split.json) and [label sidecar](tests/fixtures/chronological_labels.json) exercise the contract without production data. The sidecar format is internal to ML. For project datasets we still need the agreed target definition, label availability timestamps, and split dates.
+
+From the repository root in PowerShell, run the ML checks with the Python standard library.
 
 ```powershell
 $env:PYTHONPATH = 'packages/ml/src'

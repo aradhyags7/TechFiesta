@@ -1,0 +1,56 @@
+{
+  "dataset_id": "synthetic-l2",
+  "currency": "INR",
+  "boundaries": {
+    "validation_start": "2026-01-03T00:00:00Z",
+    "test_start": "2026-01-05T00:00:00Z",
+    "evaluation_end": "2026-01-07T00:00:00Z"
+  },
+  "snapshots": [
+    {"snapshot_id": "l2-train", "as_of": "2026-01-02T00:00:00Z"},
+    {"snapshot_id": "l2-validation", "as_of": "2026-01-03T00:00:00Z"},
+    {"snapshot_id": "l2-test", "as_of": "2026-01-05T00:00:00Z"}
+  ],
+  "transactions": [
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "L2-TX-01",
+      "dataset_id": "synthetic-l2",
+      "source_account_id": "A",
+      "destination_account_id": "B",
+      "amount_minor": 1000,
+      "currency": "INR",
+      "timestamp": "2026-01-01T12:00:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "L2-TX-02",
+      "dataset_id": "synthetic-l2",
+      "source_account_id": "B",
+      "destination_account_id": "C",
+      "amount_minor": 900,
+      "currency": "INR",
+      "timestamp": "2026-01-01T12:05:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "L2-TX-03",
+      "dataset_id": "synthetic-l2",
+      "source_account_id": "C",
+      "destination_account_id": "A",
+      "amount_minor": 250,
+      "currency": "INR",
+      "timestamp": "2026-01-02T18:00:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "L2-TX-04",
+      "dataset_id": "synthetic-l2",
+      "source_account_id": "A",
+      "destination_account_id": "C",
+      "amount_minor": 750,
+      "currency": "INR",
+      "timestamp": "2026-01-04T09:00:00Z"
+    }
+  ]
+}
