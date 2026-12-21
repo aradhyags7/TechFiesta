@@ -32,13 +32,15 @@ Requires Node 22+ and pnpm 10+.
 | Renderer-neutral graph view model | `src/visualization/graph/viewModel.ts` | Working |
 | SVG preview graph (also the no-WebGL fallback) | `src/visualization/graph/PreviewGraph.tsx` | Working |
 | Risk / role / flow legend + encoding modes | `src/components/panels/Legend.tsx` | Working |
-| Context inspector (account / transaction / case, observed vs attributed, missing refs) | `src/components/panels/ContextInspector.tsx` | Working |
+| Context inspector (account / transaction / evidence / case, observed vs attributed, missing refs) | `src/components/panels/ContextInspector.tsx` | Working |
 | Virtualized transaction table | `src/components/tables/TransactionTable.tsx` | Working |
-| Command Center (live graph + stream + case queue) | `src/features/command-center/View.tsx` | Starter (SVG; upgrade to cosmos.gl/PixiJS) |
-| Network Explorer (ring + 1-hop, table toggle) | `src/features/network-explorer/View.tsx` | Starter (SVG; upgrade to G6) |
+| Command Center (live graph + stream + case queue) | `src/features/command-center/View.tsx` | Working (cosmos.gl, PixiJS; SVG fallback) |
+| Live Intelligence (activity charts) | `src/features/live-intelligence/View.tsx` | Working (ECharts) |
+| Network Explorer (case graph, filters, neighbourhoods, path focus, evidence) | `src/features/network-explorer/View.tsx` | Working (AntV G6; SVG fallback) |
+| Investigations (case queue, evidence, reviewer decision) | `src/features/investigations/View.tsx` | Working; decision values awaiting Shrikar (H-005) |
 | Every other view | `src/features/*/View.tsx` | Placeholder listing purpose, renderer, contracts and gaps |
 | Design tokens | `src/styles/globals.css`, `src/styles/tokens.ts` | Working |
-| Tests | `tests/unit/*.test.ts`, `tests/visual/smoke.spec.ts` | 10 unit tests pass; smoke test passes |
+| Tests | `tests/unit/`, `tests/visual/` | Run `pnpm test` and `pnpm test:e2e` |
 
 ## Rules baked into the code
 
@@ -51,4 +53,4 @@ Requires Node 22+ and pnpm 10+.
 
 ## Not done yet (next milestones)
 
-AntV G6 case graph, cosmos.gl overview, PixiJS movement layer, ELK + d3-sankey AFCE view, ECharts metrics, Chronos timeline, Prism, Lab, Genome, Nexus, telemetry, Web Worker layout, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.
+ELK + d3-sankey AFCE view, Chronos timeline, Prism, Lab, Genome, Nexus, telemetry, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.

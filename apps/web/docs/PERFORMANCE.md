@@ -44,6 +44,16 @@ A long task is one that blocks the main thread for more than 50 ms.
 
 Replay starts from a point where every account already has a transfer, so the whole graph is on screen throughout.
 
+## Case graph in the Network Explorer
+
+A quick stress check, not a benchmark: **one run**, on the development build, in headless Chromium at 1920x1080. The transfers were generated and injected for the check, and are not in the app.
+
+| Accounts drawn | Transfers drawn | Time until drawn | Main thread blocked by selecting an account | By switching the layout |
+|---|---|---|---|---|
+| 308 | 908 | 2.3 s | about 0.3 s | 0.2–0.3 s |
+
+A case of this size is usable but not smooth: each selection, filter or layout change redraws the whole graph. Not tested: larger cases, and a replay on a case this large.
+
 ## Run it again
 
 ```bash

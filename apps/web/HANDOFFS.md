@@ -173,3 +173,75 @@ Missing-data example (valid: nothing was scored by then, so the list is empty ra
 ```
 
 **Until then.** The demo fixture carries hand-picked synthetic scores at 10:15, 10:40, 10:55 and 11:00.
+
+## H-005: feedback decisions and the reviewer's identity
+
+- **Owner:** Shrikar (backend APIs). Harsh's `packages/ml/integration-handoff.md` also asks for this to be settled.
+- **Status:** open
+- **Schema:** `contracts/schemas/v1/investigation/feedback.schema.json`
+
+**Problem.** `decision` accepts any text, so the workstation cannot know which decisions the backend supports or what each one does to the case status. `reviewer_id` is required, but nothing says where it comes from, so a reviewer can type any ID.
+
+**What we need.**
+
+1. The list of allowed decisions, what each means, and which case status follows.
+2. Where `reviewer_id` comes from. Taking it from the signed-in session on the server would be safest.
+3. Confirmation that a decision never blocks, freezes or changes an account.
+
+Valid example (`clear` is one of the two values in the ML handoff notes):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "case_id": "CASE-002",
+  "decision": "clear",
+  "reviewed_at": "2026-01-01T11:20:00Z",
+  "reviewer_id": "reviewer-demo"
+}
+```
+
+Missing-data example (invalid: without `reviewer_id` the decision cannot be audited, so the API must reject it):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "case_id": "CASE-002",
+  "decision": "clear",
+  "reviewed_at": "2026-01-01T11:20:00Z"
+}
+```
+
+**Until then.** The form offers only `approve` and `clear`, labelled as reviewer decisions with no account action. The reviewer types an ID, which stays in memory and never goes into the URL. In the demo the acknowledgement is marked synthetic, because nothing is saved.
+
+## H-006: case list and case history
+
+- **Owner:** Shrikar (backend APIs)
+- **Status:** open
+- **Contract:** `contracts/api/README.md`
+
+**Problem.** The planned routes return one case by ID. The case queue needs a list, and reviewers need to see earlier decisions on a case. Only the audit event for a decision just submitted can be shown today.
+
+**What we need.**
+
+1. A paged list of `investigation/case`, with a stated order.
+2. The `investigation/audit-event` records of a case, oldest first.
+
+Valid example of a page (`items` and `next_cursor` are suggested names):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "items": [
+    { "schema_version": "1.0.0", "case_id": "CASE-001", "ring_ids": ["SYN-C1"], "evidence_ids": ["EV-001"], "status": "open" }
+  ],
+  "next_cursor": "opaque-value"
+}
+```
+
+Missing-data example (valid: the last page has no `next_cursor`, and an empty queue has no items):
+
+```json
+{ "schema_version": "1.0.0", "items": [] }
+```
+
+**Until then.** The queue shows the cases in the fixture and states how many are loaded. There is no history view.
