@@ -34,3 +34,5 @@ python -B packages/ml/tools/amlsim_labels.py `
 `account-labels.jsonl` contains the internal `AccountLabel` fields. `label-provenance.jsonl` records the basis of each label separately. Join these files by `(dataset_id, snapshot_id, account_id)`. Positive provenance identifies the first qualifying transaction and alert. `split-plan.json` records the snapshot IDs, windows, boundaries, coverage and hashes. Keep these artifacts outside Git and pass only `account-labels.jsonl` to the label input of the splitter.
 
 The command verifies the extract hashes and checks the rejected source records for excluded alert events that could invalidate negative outcomes. It then joins the sidecar through the existing chronological splitter with roster-only placeholder rows. It checks the expected target for every row and exercises both exactly-at-freeze and after-freeze revisions for each snapshot. This checks the label and split plumbing before feature generation and model fitting.
+
+Use the [point-in-time input exporter](amlsim-benchmark-inputs.md) to build the feature batches and directed edges for these cutoffs.
