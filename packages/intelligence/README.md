@@ -875,3 +875,31 @@ three types of support with their own provenance.
 
 These links describe shared references for investigator review. Transfer
 directions and totals remain available on the observed network.
+
+## Build historical similarity leads in Nexus
+
+```python
+from stratum_intelligence.nexus.similarity_leads import build_similarity_leads
+
+leads = build_similarity_leads(
+    handoff.query, handoff.candidates, available_at=handoff.available_at,
+    minimum_shared=20, limit=5,
+)
+for lead in leads:
+    print(lead.target_ring_id, lead.score, lead.shared_fraction)
+```
+
+Nexus accepts normalized fingerprints and decoded Genome v1 records. It uses
+Genome's exact cosine search on shared measured descriptors. Candidates must
+be from another ring, have an earlier snapshot, share the fitted profile and
+currency, and have evidence available by the query snapshot cutoff. Supply
+the availability map keyed by `(ring_id, snapshot_id, run_id)`. The result
+retains the source fingerprint's own availability time, which can follow its
+snapshot cutoff in a retrospective comparison.
+
+Each lead keeps both fingerprint references, the cosine score, the names of
+the shared descriptors, and the coverage of the full layout. Separate AFCE
+runs stay separate leads. Use `minimum_shared` and the optional
+`minimum_score` to narrow results for the review in scope. Nexus reports
+these leads with kind `similarity`, alongside independent observed and shared
+evidence in the Python interface.
