@@ -931,3 +931,42 @@ The graph defaults to review at the selected snapshot cutoff. Set
 available after its snapshot. Historical candidate evidence still needs to
 meet the query's snapshot cutoff. The original observed network retains
 payments with ambiguous ring assignments for review.
+
+## Group rings into candidate operations in Nexus
+
+```python
+from stratum_intelligence.nexus.operations import find_candidate_operations
+
+for candidate in find_candidate_operations(graph):
+    print(candidate.operation_id, candidate.ring_ids)
+    print(candidate.transaction_ids, candidate.evidence_ids)
+```
+
+Nexus groups current rings into connected components of at least two rings.
+A recorded transfer between resolved rings or shared evidence can connect
+two members. Transfers connect components in either direction while retaining
+their original direction in `supporting_edges`. Each candidate adds historical
+leads from its members to `similarity_context`. Isolated rings and historical
+references stay outside candidate membership.
+
+The operation ID is stable for the same snapshot and set of members.
+`transaction_ids` contains the IDs of underlying payments. `evidence_ids`
+contains existing evidence references from verified identifier associations
+and shared transaction citations. A transfer or shared membership can support
+a group without a separate evidence record. Use the candidates as review leads.
+
+A single supported connection can join two dense groups. The planted test
+uses two triangles of current rings, with and without a single transfer
+between them. Pairwise precision measures the fraction of proposed same-group
+pairs that were planted together. Pairwise recall measures the fraction of
+planted same-group pairs recovered.
+
+| Synthetic graph | Connected components precision / recall | Offline Leiden precision / recall |
+| --- | --- | --- |
+| Two disconnected triangles | 1.00 / 1.00 | 1.00 / 1.00 |
+| Two triangles joined by one transfer | 0.40 / 1.00 | 1.00 / 1.00 |
+
+The comparison used an unweighted, undirected graph and the modularity
+objective with two iterations and random seed 17.
+Nexus uses connected components in the package. The comparison ran offline
+with [python-igraph 0.11.9](https://python.igraph.org/en/0.11.9/api/igraph.Graph.html#community_leiden).
