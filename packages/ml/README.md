@@ -42,6 +42,8 @@ Each range includes its start when one is specified and excludes its end. Labels
 
 The synthetic [snapshot fixture](tests/fixtures/chronological_split.json) and [label sidecar](tests/fixtures/chronological_labels.json) exercise the contract without production data. The sidecar format is internal to ML. For project datasets we still need the agreed target definition, label availability timestamps, and split dates.
 
+See the [NFPC onboarding notes](nfpc-onboarding.md) for the data handoff and the preflight coverage report.
+
 ## L2 LightGBM baseline
 
 `stratum_ml.baselines.lightgbm.train_lightgbm` takes a chronological split and a model version. It fits a binary booster using only confirmed training examples, in registry order. The numerical matrix converts `None` to `NaN` and retains numeric zeros. The starter settings use CPU boosting for up to 50 rounds, with `min_data_in_leaf=20` and `min_data_in_bin=3`. The tests lower the leaf and bin limits to one and use 12 rounds to exercise splits on the two training rows in the synthetic fixture.
