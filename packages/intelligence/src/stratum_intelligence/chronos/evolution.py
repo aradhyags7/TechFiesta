@@ -3,9 +3,9 @@
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from graphlib import TopologicalSorter
 from itertools import pairwise
 
+from ..graph_structure import directed_layer_count
 from ..spectra.inputs import _timestamp_key
 from .snapshots import HistoricalSnapshot
 
@@ -60,53 +60,6 @@ class NetworkEvolution:
     changes: tuple[SnapshotChange, ...]
 
 
-def _layers(accounts: tuple[str, ...], edges: set[tuple[str, str]]) -> int:
-    successors: dict[str, set[str]] = {account: set() for account in accounts}
-    predecessors: dict[str, set[str]] = {account: set() for account in accounts}
-    for source, target in edges:
-        successors[source].add(target)
-        predecessors[target].add(source)
-
-    # Kosaraju's algorithm groups accounts that can reach each other.
-    visited = set()
-    finished = []
-    for account in accounts:
-        if account in visited:
-            continue
-        visited.add(account)
-        stack = [(account, iter(successors[account]))]
-        while stack:
-            current, neighbors = stack[-1]
-            neighbor = next(neighbors, None)
-            if neighbor is None:
-                finished.append(current)
-                stack.pop()
-            elif neighbor not in visited:
-                visited.add(neighbor)
-                stack.append((neighbor, iter(successors[neighbor])))
-
-    component: dict[str, str] = {}
-    for account in reversed(finished):
-        if account in component:
-            continue
-        component[account] = account
-        pending = [account]
-        while pending:
-            for neighbor in predecessors[pending.pop()]:
-                if neighbor not in component:
-                    component[neighbor] = account
-                    pending.append(neighbor)
-
-    upstream: dict[str, set[str]] = {group: set() for group in component.values()}
-    for source, target in edges:
-        if component[source] != component[target]:
-            upstream[component[target]].add(component[source])
-    depths: dict[str, int] = {}
-    for group in TopologicalSorter(upstream).static_order():
-        depths[group] = 1 + max((depths[parent] for parent in upstream[group]), default=0)
-    return max(depths.values(), default=0)
-
-
 def snapshot_metrics(snapshot: HistoricalSnapshot) -> SnapshotMetrics:
     """Summarize observed activity in one prepared transaction window."""
     accounts = set()
@@ -128,7 +81,7 @@ def snapshot_metrics(snapshot: HistoricalSnapshot) -> SnapshotMetrics:
         value_by_currency_minor=dict(sorted(totals.items())),
         directed_edge_count=len(edges),
         density=len(edges) / possible_edges if possible_edges else 0.0,
-        layer_count=_layers(account_ids, edges),
+        layer_count=directed_layer_count(account_ids, edges),
     )
 
 

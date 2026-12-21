@@ -544,3 +544,35 @@ metric, dimension, confirming snapshot and recorded detection time. A replay
 without detection logs can retain estimates in Python when availability is
 known. The v1 response contains recorded detections, and identical timestamp
 records appear once even if several signals support them.
+
+## Measure a ring's observed structure in Genome
+
+```python
+from stratum_intelligence.genome.descriptors import compute_structural_descriptors
+from stratum_intelligence.spectra.pipeline import run_spectra
+
+spectra = run_spectra(payload)
+structure = compute_structural_descriptors(spectra.inputs)
+print(structure.density, structure.in_degree_histogram, structure.layer_count)
+```
+
+Genome uses the validated transactions and candidate membership at the selected
+snapshot. Each distinct direction between two different members contributes one
+edge across all currencies and payments. Isolated members count toward the
+number of accounts. Transfers involving accounts outside the ring, self-transfers
+and AFCE allocations contribute no edges.
+
+- Density is the edge count divided by the number of possible directed edges.
+  It is undefined for fewer than two members.
+- The in-degree and out-degree histograms count members at each degree, starting
+  at zero and ending at the largest observed degree. An empty ring has empty
+  histograms. Sources and sinks have activity only in the outgoing or incoming
+  direction, respectively. Branching counts members with at least two incoming
+  or at least two outgoing edges.
+- Genome uses the same depth calculation as Chronos. Each group of mutually
+  reachable accounts counts as a single layer, and depth is the longest directed
+  chain of those groups. Empty rings have zero layers.
+
+The descriptor values depend on network structure. Account labels and input
+order can change while the values stay the same. The Spectra result retains
+the original ring, snapshot and transaction context for review.
