@@ -56,10 +56,17 @@ The synthetic [snapshot fixture](tests/fixtures/chronological_split.json) and [l
 
 `forward_edge_index` stores source indices in its first row and destination indices in its second row. Each column aligns with an original transaction in `transfers`. The graph includes observed transfers in the batch currency through the cutoff and keeps parallel transactions and isolated accounts. `reverse_edge_index` swaps the two index rows for a separate message-passing relation. Use `transfers` for observed direction, IDs, timestamps, and amounts. Account indices belong to their snapshot. Join across snapshots by dataset and account ID.
 
-From the repository root in PowerShell, install the [L2 dependencies](requirements-lightgbm.txt) in a local Python environment and run the ML checks there.
+## L3 supervised GraphSAGE
+
+`stratum_ml.training.graphsage.train_graphsage` accepts historical training graphs, a chronological split, and a model version. It joins confirmed training targets to nodes by snapshot and account ID. Unlabelled accounts remain in the graph as neighbors. Two GraphSAGE layers use distinct incoming and outgoing mean aggregations plus a single root projection per layer. Each node input concatenates the 12 `log1p`-transformed numeric features and 12 missingness indicators, with no statistics estimated from held-out graphs. The classifier uses binary cross-entropy with logits on confirmed training nodes. The [PyG SAGEConv API](https://pytorch-geometric.readthedocs.io/en/2.7.0/generated/torch_geometric.nn.conv.SAGEConv.html) supplies the neighbor aggregations.
+
+`score_graphsage` accepts the fitted CPU model and a compatible graph from the training freeze or later. It returns each account's sigmoid score and embedding, with the dataset, snapshot, cutoff, feature version, and model version. The synthetic fixture uses four embedding dimensions for the smoke test. This full-graph run checks the model path on the fixture. NFPC-scale training and comparison remain separate work.
+
+From the repository root in PowerShell, install the [L2 dependencies](requirements-lightgbm.txt) and [L3 dependencies](requirements-graphsage.txt) in a local Python environment and run the ML checks there.
 
 ```powershell
-python -m pip install -r packages/ml/requirements-lightgbm.txt
+python -m pip install -r packages/ml/requirements-lightgbm.txt -r packages/ml/requirements-graphsage.txt
 $env:PYTHONPATH = 'packages/ml/src'
+$env:OMP_NUM_THREADS = '1'
 python -B -m unittest discover -s packages/ml/tests -v
 ```

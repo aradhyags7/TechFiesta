@@ -1,0 +1,227 @@
+"""Train and score GraphSAGE on chronologically separated account graphs."""
+
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from math import isfinite
+
+import torch
+from torch import Tensor
+from torch.nn.functional import binary_cross_entropy_with_logits
+
+from stratum_ml.features import FEATURE_NAMES, FEATURE_VERSION
+from stratum_ml.graphs.account_graph import AccountGraph
+from stratum_ml.graphs.snapshot import utc_timestamp_key
+from stratum_ml.models.graphsage import DirectedGraphSAGE
+from stratum_ml.training.split import ChronologicalSplit
+
+
+@dataclass(frozen=True, slots=True)
+class GraphSAGEConfig:
+    hidden_channels: int = 16
+    embedding_dim: int = 8
+    epochs: int = 40
+    learning_rate: float = 0.01
+    seed: int = 42
+
+    def __post_init__(self) -> None:
+        for name in ("hidden_channels", "embedding_dim", "epochs"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if not isfinite(self.learning_rate) or self.learning_rate <= 0:
+            raise ValueError("learning_rate must be finite and positive")
+        if type(self.seed) is not int or not 0 <= self.seed < 2**64:
+            raise ValueError("seed must be an unsigned 64-bit integer")
+
+
+@dataclass(frozen=True, slots=True)
+class GraphSAGEModel:
+    network: DirectedGraphSAGE
+    model_version: str
+    dataset_id: str
+    currency: str
+    feature_version: str
+    training_label_cutoff: str
+    training_positives: int
+    training_negatives: int
+    training_loss: tuple[float, ...]
+    config: GraphSAGEConfig
+
+
+@dataclass(frozen=True, slots=True)
+class GraphSAGEAccountScore:
+    account_id: str
+    score: float
+    embedding: tuple[float, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class GraphSAGEScoreBatch:
+    dataset_id: str
+    snapshot_id: str
+    as_of: str
+    currency: str
+    feature_version: str
+    model_version: str
+    rows: tuple[GraphSAGEAccountScore, ...]
+
+
+GraphTensors = tuple[Tensor, Tensor, Tensor]
+
+
+@dataclass(frozen=True, slots=True)
+class _LabeledGraph:
+    inputs: GraphTensors
+    node_indices: Tensor
+    targets: Tensor
+
+    def loss(self, model: DirectedGraphSAGE) -> Tensor:
+        logits, _ = model(*self.inputs)
+        return binary_cross_entropy_with_logits(logits[self.node_indices], self.targets, reduction="sum")
+
+
+def _graph_tensors(graph: AccountGraph) -> GraphTensors:
+    values = torch.tensor(graph.node_values, dtype=torch.float32)
+    if not torch.isfinite(values).all() or (values < 0).any():
+        raise ValueError("GraphSAGE v1 requires finite nonnegative feature values")
+    missing = torch.tensor(graph.missing_mask, dtype=torch.float32)
+    return (
+        torch.cat((values.log1p(), missing), dim=1),
+        torch.tensor(graph.forward_edge_index, dtype=torch.long),
+        torch.tensor(graph.reverse_edge_index, dtype=torch.long),
+    )
+
+
+def _validate_graph(graph: AccountGraph, dataset_id: str, currency: str, feature_version: str) -> None:
+    if graph.dataset_id != dataset_id or graph.currency != currency:
+        raise ValueError("Graph must match the dataset and currency")
+    if graph.feature_version != feature_version or graph.feature_version != FEATURE_VERSION:
+        raise ValueError(f"Unsupported feature registry version: {graph.feature_version!r}")
+
+
+def train_graphsage(
+    graphs: Iterable[AccountGraph],
+    split: ChronologicalSplit,
+    *,
+    model_version: str,
+    config: GraphSAGEConfig = GraphSAGEConfig(),
+) -> GraphSAGEModel:
+    """Fit using confirmed training targets and their complete historical graphs."""
+    if split.feature_version != FEATURE_VERSION:
+        raise ValueError(f"Unsupported feature registry version: {split.feature_version!r}")
+    if not model_version.strip():
+        raise ValueError("A model version is required")
+
+    supervised = split.train.supervised_examples
+    targets = [example.target for example in supervised]
+    if set(targets) != {0, 1}:
+        raise ValueError("GraphSAGE training requires confirmed positive and negative examples")
+
+    freeze = utc_timestamp_key(split.boundaries.validation_start)
+    training_graphs = {}
+    for graph in graphs:
+        _validate_graph(graph, split.dataset_id, split.currency, split.feature_version)
+        if utc_timestamp_key(graph.as_of) >= freeze:
+            raise ValueError(f"Graph {graph.snapshot_id!r} is at or after the training freeze")
+        if graph.snapshot_id in training_graphs:
+            raise ValueError(f"Duplicate training graph: {graph.snapshot_id!r}")
+        training_graphs[graph.snapshot_id] = graph
+
+    examples_by_snapshot = defaultdict(list)
+    for example in supervised:
+        examples_by_snapshot[example.snapshot_id].append(example)
+
+    labeled_graphs = []
+    for snapshot_id, examples in examples_by_snapshot.items():
+        graph = training_graphs.get(snapshot_id)
+        if graph is None:
+            raise ValueError(f"Missing training graph for snapshot {snapshot_id!r}")
+        cutoff = utc_timestamp_key(graph.as_of)
+        indices = {row.account_id: index for index, row in enumerate(graph.account_rows)}
+        node_indices = []
+        for example in examples:
+            account_id = example.features.account_id
+            index = indices.get(account_id)
+            if (
+                index is None
+                or graph.account_rows[index] != example.features
+                or utc_timestamp_key(example.as_of) != cutoff
+            ):
+                raise ValueError(f"Graph features do not match training row {account_id!r} in snapshot {snapshot_id!r}")
+            node_indices.append(index)
+
+        labeled_graphs.append(_LabeledGraph(
+            inputs=_graph_tensors(graph),
+            node_indices=torch.tensor(node_indices, dtype=torch.long),
+            targets=torch.tensor([example.target for example in examples], dtype=torch.float32),
+        ))
+
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(config.seed)
+        network = DirectedGraphSAGE(2 * len(FEATURE_NAMES), config.hidden_channels, config.embedding_dim)
+
+    optimizer = torch.optim.Adam(network.parameters(), lr=config.learning_rate)
+    training_loss = []
+    network.train()
+    for _ in range(config.epochs):
+        optimizer.zero_grad()
+        epoch_loss = 0.0
+        for labeled_graph in labeled_graphs:
+            loss = labeled_graph.loss(network) / len(targets)
+            if not torch.isfinite(loss):
+                raise ValueError("GraphSAGE training produced a non-finite loss")
+            epoch_loss += loss.item()
+            loss.backward()
+        optimizer.step()
+        training_loss.append(epoch_loss)
+
+    network.eval()
+    with torch.no_grad():
+        final_loss = sum(labeled_graph.loss(network).item() for labeled_graph in labeled_graphs) / len(targets)
+    if not isfinite(final_loss):
+        raise ValueError("GraphSAGE training produced a non-finite final loss")
+    training_loss.append(final_loss)
+
+    return GraphSAGEModel(
+        network=network,
+        model_version=model_version,
+        dataset_id=split.dataset_id,
+        currency=split.currency,
+        feature_version=split.feature_version,
+        training_label_cutoff=split.boundaries.validation_start,
+        training_positives=targets.count(1),
+        training_negatives=targets.count(0),
+        training_loss=tuple(training_loss),
+        config=config,
+    )
+
+
+def score_graphsage(model: GraphSAGEModel, graph: AccountGraph) -> GraphSAGEScoreBatch:
+    """Return one score and embedding per account at or after the model freeze."""
+    _validate_graph(graph, model.dataset_id, model.currency, model.feature_version)
+    if utc_timestamp_key(graph.as_of) < utc_timestamp_key(model.training_label_cutoff):
+        raise ValueError("Scoring cutoff precedes the training freeze")
+
+    rows = ()
+    if graph.account_rows:
+        with torch.inference_mode():
+            logits, embeddings = model.network(*_graph_tensors(graph))
+            if not torch.isfinite(logits).all() or not torch.isfinite(embeddings).all():
+                raise ValueError("GraphSAGE produced non-finite predictions")
+            scores = logits.sigmoid().tolist()
+            vectors = embeddings.tolist()
+        rows = tuple(
+            GraphSAGEAccountScore(account_id, score, tuple(vector))
+            for account_id, score, vector in zip(graph.account_ids, scores, vectors, strict=True)
+        )
+
+    return GraphSAGEScoreBatch(
+        dataset_id=graph.dataset_id,
+        snapshot_id=graph.snapshot_id,
+        as_of=graph.as_of,
+        currency=graph.currency,
+        feature_version=graph.feature_version,
+        model_version=model.model_version,
+        rows=rows,
+    )

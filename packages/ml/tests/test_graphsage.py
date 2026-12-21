@@ -1,0 +1,96 @@
+import math
+import unittest
+from dataclasses import replace
+
+from stratum_ml.graphs.account_graph import build_account_graph
+from stratum_ml.training.graphsage import GraphSAGEConfig, score_graphsage, train_graphsage
+from stratum_ml.training.split import SplitPartition, build_chronological_split
+from synthetic_split_fixture import load_chronological_fixture, load_snapshot_fixture
+
+
+SMOKE_CONFIG = GraphSAGEConfig(embedding_dim=4)
+
+
+class GraphSAGETrainingTest(unittest.TestCase):
+    def setUp(self):
+        snapshots, batches, _ = load_snapshot_fixture()
+        _, labels, boundaries = load_chronological_fixture()
+        self.split = build_chronological_split(batches, labels, boundaries=boundaries)
+        self.graphs = [build_account_graph(snapshot, batch) for snapshot, batch in zip(snapshots, batches, strict=True)]
+
+    def train(self, split=None, graphs=None):
+        return train_graphsage(
+            self.graphs[:1] if graphs is None else graphs,
+            self.split if split is None else split,
+            model_version="graphsage-fixture-v1",
+            config=SMOKE_CONFIG,
+        )
+
+    def test_supervised_training_and_held_out_scores_and_embeddings(self):
+        model = self.train()
+        self.assertEqual((model.training_positives, model.training_negatives), (1, 1))
+        self.assertEqual(model.training_label_cutoff, self.split.boundaries.validation_start)
+        self.assertEqual(len(model.training_loss), SMOKE_CONFIG.epochs + 1)
+        self.assertTrue(all(math.isfinite(loss) for loss in model.training_loss))
+        self.assertLess(model.training_loss[-1], model.training_loss[0])
+
+        for graph in self.graphs[1:]:
+            with self.subTest(snapshot=graph.snapshot_id):
+                scored = score_graphsage(model, graph)
+                self.assertEqual(scored.model_version, "graphsage-fixture-v1")
+                self.assertEqual(
+                    (scored.dataset_id, scored.snapshot_id, scored.as_of),
+                    (graph.dataset_id, graph.snapshot_id, graph.as_of),
+                )
+                self.assertEqual((scored.currency, scored.feature_version), (graph.currency, graph.feature_version))
+                self.assertEqual([row.account_id for row in scored.rows], ["A", "B", "C"])
+                for row in scored.rows:
+                    self.assertTrue(0.0 <= row.score <= 1.0)
+                    self.assertEqual(len(row.embedding), SMOKE_CONFIG.embedding_dim)
+                    self.assertTrue(all(math.isfinite(value) for value in row.embedding))
+                self.assertGreater(len({row.embedding for row in scored.rows}), 1)
+
+    def test_ineligible_and_held_out_labels_do_not_change_fit(self):
+        with_labels = self.train()
+        training_targets_only = replace(
+            self.split,
+            train=SplitPartition(self.split.train.supervised_examples),
+            validation=SplitPartition(()),
+            test=SplitPartition(()),
+        )
+        confirmed_only = self.train(split=training_targets_only)
+        self.assertEqual(with_labels.training_loss, confirmed_only.training_loss)
+        self.assertEqual(score_graphsage(with_labels, self.graphs[2]), score_graphsage(confirmed_only, self.graphs[2]))
+
+    def test_training_requires_both_classes_and_the_matching_historical_graph(self):
+        positive_only = SplitPartition(tuple(example for example in self.split.train.examples if example.target != 0))
+        with self.assertRaisesRegex(ValueError, "confirmed positive and negative"):
+            self.train(split=replace(self.split, train=positive_only))
+        with self.assertRaisesRegex(ValueError, "Missing training graph"):
+            self.train(graphs=[])
+        with self.assertRaisesRegex(ValueError, "at or after the training freeze"):
+            self.train(graphs=self.graphs[:2])
+
+    def test_training_rejects_feature_rows_that_do_not_match_the_split(self):
+        graph = self.graphs[0]
+        modified = replace(graph.account_rows[0], values=(99,) + graph.account_rows[0].values[1:])
+        modified_graph = replace(graph, account_rows=(modified,) + graph.account_rows[1:])
+        with self.assertRaisesRegex(ValueError, "Graph features do not match training row 'A'"):
+            self.train(graphs=[modified_graph])
+
+    def test_scoring_uses_the_two_directed_relations(self):
+        model = self.train()
+        graph = self.graphs[1]
+        original = score_graphsage(model, graph)
+        # Swap the relations while keeping node features fixed to check direction sensitivity.
+        swapped = score_graphsage(model, replace(graph, forward_edge_index=graph.reverse_edge_index))
+        self.assertNotEqual(original.rows[0].embedding, swapped.rows[0].embedding)
+
+    def test_scoring_rejects_earlier_or_incompatible_graphs(self):
+        model = self.train()
+        with self.assertRaisesRegex(ValueError, "precedes the training freeze"):
+            score_graphsage(model, self.graphs[0])
+        with self.assertRaisesRegex(ValueError, "match the dataset and currency"):
+            score_graphsage(model, replace(self.graphs[1], currency="USD"))
+        with self.assertRaisesRegex(ValueError, "Unsupported feature registry"):
+            score_graphsage(model, replace(self.graphs[1], feature_version="unknown"))
