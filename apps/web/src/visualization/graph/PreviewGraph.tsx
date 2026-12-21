@@ -19,7 +19,7 @@ interface Props {
   width?: number;
   height?: number;
   /** Edge IDs to emphasize (e.g. newly replayed events). */
-  pulseEdgeIds?: Set<string>;
+  pulseEdgeIds?: ReadonlySet<string>;
   label?: string;
 }
 

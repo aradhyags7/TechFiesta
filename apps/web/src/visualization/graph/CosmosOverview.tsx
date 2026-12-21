@@ -10,8 +10,9 @@ import { Maximize } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/feedback/Provenance";
 import { useInvestigation, type EncodingMode } from "@/stores/investigation";
-import { color, riskColor, roleStyle } from "@/styles/tokens";
+import { color } from "@/styles/tokens";
 import type { Positions } from "@/visualization/layouts/useStableLayout";
+import { nodeColor, nodeLabel } from "./nodeStyle";
 import type { OverviewView } from "./overviewView";
 import { edgeWidthScale, type GraphNodeVM, type GraphVM } from "./viewModel";
 
@@ -240,17 +241,6 @@ function useDrawn(graph: GraphVM, positions: Positions): Drawn {
       widths: Float32Array.from(edges, (e) => scale * width(e)),
     };
   }, [graph, positions]);
-}
-
-function nodeColor(n: GraphNodeVM, mode: EncodingMode): string {
-  return mode === "role" ? (n.role ? roleStyle[n.role].color : color.unknown) : riskColor(n.riskScore);
-}
-
-/** Text next to the mark, so color is never the only channel. */
-function nodeLabel(n: GraphNodeVM, mode: EncodingMode): string {
-  if (mode === "risk" && n.riskScore != null) return `${n.id} · ${n.riskScore.toFixed(2)}`;
-  if (mode === "role") return `${n.role ? roleStyle[n.role].glyph : "?"} ${n.id}`;
-  return n.id;
 }
 
 function rgbaArray(hexes: string[], alphas?: number[]): Float32Array {

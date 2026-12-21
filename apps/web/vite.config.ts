@@ -17,7 +17,7 @@ export default defineConfig({
   worker: { format: "es" },
   // Found late because their views load on demand. Without this, the dev server reloads the page on first use.
   optimizeDeps: {
-    include: ["@cosmos.gl/graph", "pixi.js", "echarts/core", "echarts/charts", "echarts/components", "echarts/renderers"],
+    include: ["@antv/g6", "@cosmos.gl/graph", "pixi.js", "echarts/core", "echarts/charts", "echarts/components", "echarts/renderers"],
   },
   test: {
     environment: "jsdom",

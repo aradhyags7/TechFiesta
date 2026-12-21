@@ -44,6 +44,27 @@ export function edgeWidthScale(edges: GraphEdgeVM[]): (e: GraphEdgeVM) => number
   return (e) => 1 + 5 * Math.sqrt(e.observedMinor / (max.get(e.currency) ?? 1));
 }
 
+/**
+ * How far to bend each transfer so that several between the same two accounts
+ * stay apart. Measured to the sender's side, so opposite directions bend apart
+ * too. A single transfer stays straight (0).
+ */
+export function parallelCurves(edges: GraphEdgeVM[], gap = 36): Map<string, number> {
+  const groups = new Map<string, GraphEdgeVM[]>();
+  for (const e of edges) {
+    const key = JSON.stringify([e.source, e.target].sort());
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  const curves = new Map<string, number>();
+  for (const group of groups.values()) {
+    group.forEach((e, i) => {
+      const offset = (i - (group.length - 1) / 2) * gap;
+      curves.set(e.id, offset === 0 ? 0 : e.source <= e.target ? offset : -offset);
+    });
+  }
+  return curves;
+}
+
 /** Latest score per account that already existed at `asOf`. null means no cursor: use the latest. */
 export function scoresAsOf(scores: RiskScore[] | undefined, asOf: string | null): RiskScore[] {
   const latest = new Map<string, RiskScore>();

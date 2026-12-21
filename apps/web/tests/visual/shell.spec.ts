@@ -48,10 +48,16 @@ test.describe("below 1280px", () => {
 
   test("the inspector drawer leaves the graph and replay usable", async ({ page }) => {
     await page.goto("/explorer?case_id=CASE-001");
-    await page.getByRole("button", { name: "Account C", exact: true }).click();
+    await expect(page.getByTestId("case-graph")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+    /** The marks are drawn on a canvas, so click where the account is. */
+    const clickAccount = async (id: string) => {
+      const box = (await page.getByRole("button", { name: `Account ${id}`, exact: true }).boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await clickAccount("C");
     await expect(inspector(page).getByRole("heading", { name: "Account C" })).toBeVisible();
-    // Clicked through the DOM order, with the drawer still open.
-    await page.getByRole("button", { name: "Account B", exact: true }).click();
+    // With the drawer still open.
+    await clickAccount("B");
     await expect(inspector(page).getByRole("heading", { name: "Account B" })).toBeVisible();
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
@@ -111,5 +117,5 @@ test("the Network Explorer shows the ring as recorded at the open snapshot", asy
   await expect(account("E")).toBeVisible();
   await expect(account("Y3")).toHaveCount(0); // F is not in the ring yet
   await page.getByRole("button", { name: /^S1 / }).click();
-  await expect(page.getByText("Ring SYN-C1 has no record at snapshot S1")).toBeVisible();
+  await expect(page.getByText("Ring SYN-C1 has no record up to 10:15:00 UTC")).toBeVisible();
 });
