@@ -34,6 +34,27 @@ export interface GraphVM {
   edges: GraphEdgeVM[];
 }
 
+/**
+ * Edge width (1-6 px) from the observed amount. Bounded, and scaled within each
+ * currency, because amounts in different currencies cannot be compared.
+ */
+export function edgeWidthScale(edges: GraphEdgeVM[]): (e: GraphEdgeVM) => number {
+  const max = new Map<string, number>();
+  for (const e of edges) max.set(e.currency, Math.max(max.get(e.currency) ?? 1, e.observedMinor));
+  return (e) => 1 + 5 * Math.sqrt(e.observedMinor / (max.get(e.currency) ?? 1));
+}
+
+/** Latest score per account that already existed at `asOf`. null means no cursor: use the latest. */
+export function scoresAsOf(scores: RiskScore[] | undefined, asOf: string | null): RiskScore[] {
+  const latest = new Map<string, RiskScore>();
+  for (const s of scores ?? []) {
+    if (asOf && s.as_of > asOf) continue;
+    const kept = latest.get(s.account_id);
+    if (!kept || s.as_of > kept.as_of) latest.set(s.account_id, s);
+  }
+  return [...latest.values()];
+}
+
 export function buildGraphVM(input: {
   transactions: Transaction[];
   riskScores?: RiskScore[];

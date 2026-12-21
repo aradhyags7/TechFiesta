@@ -7,7 +7,7 @@ import { formatMinor } from "@/utils/money";
 import { formatUtc } from "@/utils/time";
 import { cn } from "@/utils/cn";
 
-const COLS = "grid grid-cols-[88px_84px_1fr_1fr_120px_64px] gap-2";
+const COLS = "grid grid-cols-[88px_120px_1fr_1fr_120px_64px] gap-2";
 
 export function TransactionTable({ rows, highlightIds }: { rows: Transaction[]; highlightIds?: Set<string> }) {
   const parentRef = useRef<HTMLDivElement>(null);
@@ -46,7 +46,7 @@ export function TransactionTable({ rows, highlightIds }: { rows: Transaction[]; 
                 style={{ height: vi.size, transform: `translateY(${vi.start}px)` }}
               >
                 <span>{formatUtc(t.timestamp)}</span>
-                <span>{t.transaction_id}</span>
+                <span className="truncate" title={t.transaction_id}>{t.transaction_id}</span>
                 <span>{t.source_account_id}</span>
                 <span>{t.destination_account_id}</span>
                 <span className="text-right">{formatMinor(t.amount_minor, t.currency)}</span>

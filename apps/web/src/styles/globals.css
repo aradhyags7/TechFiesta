@@ -41,7 +41,8 @@
   }
 }
 
-.bg-grid {
+/* Not named bg-grid: Tailwind generates that class from --color-grid and it would win. */
+.canvas-grid {
   background-image:
     linear-gradient(var(--color-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);

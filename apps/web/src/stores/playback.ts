@@ -9,6 +9,15 @@ import type { EventEnvelope, Transaction } from "@/api/generated/contracts";
 
 export type PlaybackStatus = "idle" | "playing" | "paused" | "buffering" | "reconnecting" | "ended" | "error";
 
+/** Seconds of arrival history kept for the event-rate chart. */
+export const ARRIVAL_WINDOW_S = 60;
+
+export interface ArrivalBucket {
+  /** Wall-clock second (Unix time) in which this browser applied the events. */
+  second: number;
+  count: number;
+}
+
 export interface PlaybackState {
   status: PlaybackStatus;
   generation: number;
@@ -20,6 +29,8 @@ export interface PlaybackState {
   /** Bounded display buffer of applied transaction events, newest last. */
   events: EventEnvelope<Transaction>[];
   bufferLimit: number;
+  /** Applied events per wall-clock second. Display-only, and separate from the bounded buffer. */
+  arrivals: ArrivalBucket[];
 
   play: () => void;
   pause: () => void;
@@ -40,29 +51,36 @@ export const usePlayback = create<PlaybackState>()((set, get) => ({
   seen: new Set(),
   events: [],
   bufferLimit: 500,
+  arrivals: [],
 
   play: () => set({ status: "playing" }),
   pause: () => set({ status: "paused" }),
   setSpeed: (speed) => set({ speed }),
   seek: (asOf) => {
     const generation = get().generation + 1;
-    set({ generation, asOf, seen: new Set(), events: [], status: "paused" });
+    set({ generation, asOf, seen: new Set(), events: [], arrivals: [], status: "paused" });
     return generation;
   },
   reset: () => {
     const generation = get().generation + 1;
-    set({ generation, asOf: null, seen: new Set(), events: [], status: "idle" });
+    set({ generation, asOf: null, seen: new Set(), events: [], arrivals: [], status: "idle" });
     return generation;
   },
   apply: (generation, event) => {
     const s = get();
     if (generation !== s.generation) return false; // stale stream generation
     if (s.seen.has(event.event_id)) return false; // duplicate
-    const seen = new Set(s.seen).add(event.event_id);
+    s.seen.add(event.event_id); // in place: copying it per event is quadratic over a long replay
     // Dropping from the DISPLAY buffer never discards the canonical record (that is in the query cache / backend).
     const events = [...s.events, event].slice(-s.bufferLimit);
     const asOf = s.asOf && s.asOf > event.occurred_at ? s.asOf : event.occurred_at;
-    set({ seen, events, asOf });
+    const second = Math.floor(Date.now() / 1000);
+    const last = s.arrivals.at(-1);
+    const arrivals =
+      last?.second === second
+        ? [...s.arrivals.slice(0, -1), { second, count: last.count + 1 }]
+        : [...s.arrivals.filter((a) => a.second > second - ARRIVAL_WINDOW_S), { second, count: 1 }];
+    set({ events, asOf, arrivals });
     return true;
   },
   setStatus: (status) => set({ status }),

@@ -3,14 +3,15 @@
  * Route changes keep the investigation store intact (persistent context).
  * Below 1280px the nav and inspector become drawers.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useLayoutEffect, useRef, useState } from "react";
 import { Outlet, useNavigate } from "react-router";
-import { Menu, PanelRight, Wifi } from "lucide-react";
+import { Menu, PanelRight, Wifi, WifiOff } from "lucide-react";
 import { caseSearch } from "@/app/deepLink";
 import type { ShortcutId } from "@/app/shortcuts";
 import { useCaseDeepLink } from "@/app/useCaseDeepLink";
 import { useInvestigation } from "@/stores/investigation";
 import { usePlayback } from "@/stores/playback";
+import { streamLabel, useStreamState } from "@/hooks/useStreamState";
 import { useScenario } from "@/api/queries";
 import { getSource } from "@/api/client";
 import { NARROW, useMediaQuery } from "@/hooks/useMediaQuery";
@@ -33,6 +34,7 @@ export function WorkstationLayout() {
   const link = useCaseDeepLink();
   const [navOpen, setNavOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const stream = useStreamState();
   const inspectorToggle = useRef<HTMLButtonElement>(null);
 
   // Drawers start closed. Widening the window puts the inspector back as it was.
@@ -96,7 +98,7 @@ export function WorkstationLayout() {
           <span>snapshot: <span className="text-fg">{snapshotId ?? "latest"}</span></span>
           <span>run: <span className="text-fg">{runId ?? (caseId ? "Unavailable" : "—")}</span></span>
           <span className="flex items-center gap-1" title="Connection status">
-            <Wifi className="size-3.5" /> {source.mode === "fixture" ? "offline (fixture)" : "connected"}
+            {stream === "disconnected" ? <WifiOff className="size-3.5 text-review" /> : <Wifi className="size-3.5" />} {streamLabel[stream]}
           </span>
           <div className="flex items-center">
             <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />
@@ -125,8 +127,10 @@ export function WorkstationLayout() {
       <div className="flex min-h-0 flex-1">
         {!isNarrow && <NavPanel caseId={link.linkCaseId} className="w-56 border-r border-border" />}
 
-        <main className="bg-grid min-w-0 flex-1 overflow-hidden">
-          {link.status === "opening" && !caseId ? <LoadingState label="Loading case…" /> : <Outlet />}
+        <main className="canvas-grid min-w-0 flex-1 overflow-hidden">
+          {link.status === "opening" && !caseId ? <LoadingState label="Loading case…" /> : (
+            <Suspense fallback={<LoadingState label="Loading view…" />}><Outlet /></Suspense>
+          )}
         </main>
 
         {!isNarrow && inspectorOpen && <ContextInspector onClose={closeInspector} className="w-80 border-l border-border" />}

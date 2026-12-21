@@ -1,0 +1,113 @@
+/** Overview renderer, money movement, live charts and stream states in a real browser. */
+import { expect, test, type Page } from "@playwright/test";
+
+const overview = (page: Page) => page.getByTestId("cosmos-overview");
+const inspector = (page: Page) => page.getByRole("complementary", { name: "Context inspector" });
+
+async function openCommandCenter(page: Page) {
+  await page.goto("/");
+  await expect(overview(page)).toHaveAttribute("data-ready", "true");
+}
+
+/** Screen position of each labelled account, rounded to whole pixels. */
+const labelPositions = (page: Page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll<HTMLElement>("[data-account]")].map((el) => {
+        const { x, y } = el.getBoundingClientRect();
+        return [el.dataset.account!, [Math.round(x), Math.round(y)]];
+      }),
+    ),
+  );
+
+test("clicking an account in the WebGL graph selects it", async ({ page }) => {
+  await openCommandCenter(page);
+  const at = (await labelPositions(page))["B"]!;
+  await page.mouse.move(at[0]!, at[1]!);
+  await page.mouse.click(at[0]!, at[1]!);
+  await expect(inspector(page).getByRole("heading", { name: "Account B" })).toBeVisible();
+});
+
+test("accounts stay put during a replay and every event is animated", async ({ page }) => {
+  await openCommandCenter(page);
+  const before = await labelPositions(page);
+  expect(Object.keys(before)).toHaveLength(16);
+
+  await page.getByLabel("Speed").selectOption("8");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByTestId("money-flow")).toHaveAttribute("data-last-event-id", /^evt-TX-/);
+  await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("money-flow")).toHaveAttribute("data-last-event-id", "evt-TX-0017");
+  await expect(page.getByTestId("money-flow")).toHaveAttribute("data-live-particles", "0");
+  await expect(page.getByText("16 accounts · 17 tx (loaded)")).toBeVisible();
+  expect(await labelPositions(page)).toEqual(before);
+});
+
+test("the account list selects with the keyboard", async ({ page }) => {
+  await openCommandCenter(page);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page.getByRole("table", { name: "Accounts" }).getByRole("row", { name: /^C / }).focus();
+  await page.keyboard.press("Enter");
+  await expect(inspector(page).getByRole("heading", { name: "Account C" })).toBeVisible();
+});
+
+test("falls back to the SVG graph without WebGL2", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type === "webgl2" ? null : (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+    } as typeof original;
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("svg-fallback")).toBeVisible();
+  await expect(page.getByText("Simplified view: WebGL2 unavailable")).toBeVisible();
+  await page.getByRole("button", { name: "Account B", exact: true }).click();
+  await expect(inspector(page).getByRole("heading", { name: "Account B" })).toBeVisible();
+});
+
+test("falls back to the SVG graph when the GPU context is lost", async ({ page }) => {
+  await openCommandCenter(page);
+  await overview(page).locator("canvas").evaluate((c: HTMLCanvasElement) =>
+    c.getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext(),
+  );
+  await expect(page.getByTestId("svg-fallback")).toBeVisible();
+});
+
+test("reduced motion turns the particles off", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCommandCenter(page);
+  await expect(page.getByTestId("money-flow")).toHaveCount(0);
+});
+
+test("live charts fill in during a replay without being rebuilt", async ({ page }) => {
+  await page.goto("/live");
+  await expect(page.getByText("No events received yet")).toBeVisible();
+  await expect(page.getByText("display-only (loaded events)")).toHaveCount(2);
+
+  await page.getByLabel("Speed").selectOption("4");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const minutes = page.getByRole("img", { name: /^Transactions per minute/ });
+  const rate = page.getByRole("img", { name: /^Event rate/ });
+  await expect(minutes.locator("canvas")).toBeVisible();
+  await expect(rate.locator("canvas")).toBeVisible();
+  await minutes.locator("canvas").evaluate((c) => c.setAttribute("data-first", ""));
+  const earlier = await minutes.getAttribute("aria-label");
+  await expect(minutes).not.toHaveAttribute("aria-label", earlier!);
+  await expect(minutes.locator("canvas[data-first]")).toBeVisible();
+
+  await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
+  await page.getByText("Show as table").first().click();
+  await expect(page.getByRole("table", { name: /^Transactions per minute/ }).getByRole("row")).toHaveCount(18);
+});
+
+test("a lost stream is reported in the header and the view", async ({ page }) => {
+  await openCommandCenter(page);
+  // The fixture stream cannot fail, so set the state a real driver would report.
+  await page.evaluate(async () => {
+    const path = "/src/stores/playback.ts";
+    const { usePlayback } = await import(/* @vite-ignore */ path);
+    usePlayback.getState().setStatus("error");
+  });
+  await expect(page.getByText("Event stream disconnected.")).toBeVisible();
+  await expect(page.locator("header").getByText("disconnected")).toBeVisible();
+});

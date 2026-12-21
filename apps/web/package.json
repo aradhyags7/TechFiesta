@@ -11,7 +11,8 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "perf": "node tests/perf/measure.mjs"
   },
   "dependencies": {
     "@antv/g6": "^5.1.1",
