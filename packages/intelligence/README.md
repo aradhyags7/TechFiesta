@@ -1002,3 +1002,52 @@ of account IDs. Each result preserves the issuer namespace and both sides'
 verified associations from shared evidence. Common endpoints can include
 shared services. Review the evidence and account context before drawing a
 conclusion about the rings.
+
+## Compare HNSW with exact Nexus retrieval
+
+From the repository root in PowerShell, run the optional benchmark in a
+Python environment with the benchmark dependencies installed.
+
+```powershell
+$env:PYTHONPATH = "packages/intelligence/src"
+python -m pip install -r packages/intelligence/requirements.txt "faiss-cpu==1.13.2" "numpy==2.4.6"
+python -B packages/intelligence/benchmarks/nexus_hnsw.py
+```
+
+The benchmark compares exhaustive Nexus retrieval against Faiss flat and
+HNSW shortlists. Each scenario uses 4,096 synthetic historical fingerprints
+and 32 queries with the ordered Genome layout, seeded with 77. One scenario
+has complete vectors. The other masks each descriptor with 35% probability.
+
+Both Faiss indexes use inner product on unit-normalized vectors with missing
+descriptors filled with zeros. Flat search measures the effect of that fixed
+representation. HNSW searches the same representation approximately. Both
+shortlists pass through Nexus for exact shared-descriptor cosine scores, the
+16-descriptor minimum, and historical eligibility checks. The fixture builds
+the index from a single compatible archive available at the query cutoff. A
+separate check puts future, late, unavailable, same-ring, incompatible, and
+low-coverage candidates through the reranker. See the [Faiss index and metric
+documentation](https://github.com/facebookresearch/faiss/wiki/MetricType-and-distances).
+
+The benchmark reports recall@10 as the fraction of the exact top ten leads
+recovered, plus the minimum across queries and the number of short results.
+Each shortlist latency includes query projection, retrieval, and exact
+reranking. Timings use one Faiss thread and report index build time separately.
+
+This Windows run used Python 3.11.9 and had 55 descriptors per fingerprint.
+
+| Descriptors | Shortlist | HNSW `efSearch` | Flat mean recall@10 | HNSW mean recall@10 | Flat median (ms) | HNSW median (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Complete | 10 | 24 | 100.00% | 99.06% | 1.73 | 1.87 |
+| Complete | 40 | 64 | 100.00% | 100.00% | 6.10 | 6.60 |
+| Complete | 160 | 192 | 100.00% | 100.00% | 22.27 | 23.12 |
+| 35% masking probability | 10 | 24 | 35.63% | 35.94% | 1.28 | 1.34 |
+| 35% masking probability | 40 | 64 | 68.13% | 68.13% | 4.57 | 4.64 |
+| 35% masking probability | 160 | 192 | 97.81% | 97.81% | 17.44 | 17.88 |
+
+The exact Nexus search took a median of 553.19 ms for complete fingerprints
+and 431.66 ms for masked fingerprints. HNSW index construction took 248–334 ms
+after projection. Both indexes recovered seven of the ten exact leads for the
+weakest masked query at shortlist size 160. The similar recalls for both
+indexes suggest that the fixed representation explains most of the loss on
+this fixture. Nexus uses exact search for live retrieval.
