@@ -601,3 +601,41 @@ snapshot, independent of transaction order or AFCE attribution.
 
 An empty ring has zero occurrences. Motifs describe observed connections.
 The original snapshot and its transaction records supply the evidence for review.
+
+## Measure financial patterns in Genome
+
+```python
+from stratum_intelligence.genome.financial import compute_financial_descriptors
+
+financial = compute_financial_descriptors(spectra.inputs)
+for row in financial.observed:
+    print(row.currency, row.boundary.net_retained_minor, row.incoming.largest_account_share)
+for run in financial.runs:
+    print(run.hypothesis.run_id, run.hypothesis.budget_exhausted, run.by_currency)
+```
+
+Genome computes one observed summary per currency and separate attributed
+summaries for each AFCE run and currency. Each summary includes transfers
+touching a ring member, excluding self-transfers. Transfers between members
+count once in gross transfer value and contribute to both member credits and
+debits. The original Spectra inputs and each run's allocations and evidence
+IDs remain available on the result.
+
+- Boundary inflow and outflow count transfers entering and leaving the ring.
+  Net retention is inflow minus outflow. The retention ratio divides that
+  difference by inflow and is undefined without inflow. Negative retention
+  can occur when observed outflow exceeds inflow.
+- Boundary balance divides the smaller of inflow and outflow by the larger.
+  Both being zero leaves the ratio undefined. It describes the snapshot's
+  transfer totals. Verifying conservation of funds would also require
+  information such as opening balances and coverage of the full route.
+- Concentration groups credits and debits separately by ring account. Each
+  side reports the largest account's share and the sum of the squared shares
+  (Herfindahl index). With zero total on a side, both ratios are undefined.
+
+Run summaries describe the allocations supplied for that run, with
+`budget_exhausted` available for interpreting incomplete results. A currency
+with no in-scope allocation has no row for that run. An in-scope allocation
+of zero can produce a zero-total row. Gross totals are expressed in integer
+minor units and describe transfer legs. Successive legs may carry the same
+funds. Keep alternative run totals and currencies separate.
