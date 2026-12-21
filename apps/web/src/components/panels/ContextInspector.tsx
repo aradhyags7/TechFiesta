@@ -19,14 +19,16 @@ import { resolveRefs } from "@/utils/references";
 import { Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { roleStyle } from "@/styles/tokens";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/utils/cn";
 
-export function ContextInspector() {
-  const { selection, ringId, snapshotId, runId, setInspectorOpen } = useInvestigation();
+/** `title` lets the drawer supply its own (Radix) heading element. */
+export function ContextInspector({ onClose, className, title }: { onClose: () => void; className?: string; title?: React.ReactNode }) {
+  const { selection, ringId, snapshotId, runId } = useInvestigation();
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-surface" aria-label="Context inspector">
+    <aside className={cn("flex h-full shrink-0 flex-col bg-surface", className)} aria-label="Context inspector">
       <header className="flex items-center justify-between border-b border-border px-3 py-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-fg-muted">Inspector</h2>
-        <Button variant="ghost" size="icon" aria-label="Close inspector" onClick={() => setInspectorOpen(false)}>
+        {title ?? <h2 className="text-xs font-semibold uppercase tracking-wider text-fg-muted">Inspector</h2>}
+        <Button variant="ghost" size="icon" aria-label="Close inspector" onClick={onClose}>
           <X />
         </Button>
       </header>

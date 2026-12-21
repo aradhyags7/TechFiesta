@@ -40,7 +40,7 @@ export function PlaybackBar() {
         </select>
       </label>
 
-      <div className="flex items-center gap-1" role="group" aria-label="Seek to snapshot">
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto" role="group" aria-label="Seek to snapshot">
         <SkipBack className="size-3.5 text-fg-muted" />
         {sorted.map((s) => (
           <Button key={s.snapshot_id} size="sm" variant="ghost" onClick={() => { seek(s.as_of); setSnapshot(s.snapshot_id); }}>
@@ -49,7 +49,7 @@ export function PlaybackBar() {
         ))}
       </div>
 
-      <div className="ml-auto flex items-center gap-4 font-mono text-fg-muted">
+      <div className="ml-auto flex shrink-0 items-center gap-4 font-mono text-fg-muted">
         <span>status: <span className="text-fg">{status}</span></span>
         <span>gen: {generation}</span>
         <span>events: {events.length}</span>

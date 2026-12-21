@@ -5,6 +5,7 @@ export const qk = {
   transactions: (asOf?: string) => ["transactions", { asOf }] as const,
   cases: () => ["cases"] as const,
   case: (caseId: string) => ["case", caseId] as const,
+  caseContext: (caseId: string) => ["caseContext", caseId] as const,
   rings: (snapshotId?: string) => ["rings", { snapshotId }] as const,
   riskScores: (accountIds: string[]) => ["riskScores", [...accountIds].sort()] as const,
   roles: (ringId: string, snapshotId: string) => ["roles", ringId, snapshotId] as const,

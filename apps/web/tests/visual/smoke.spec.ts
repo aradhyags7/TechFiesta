@@ -13,6 +13,6 @@ test("shell loads in synthetic mode and opens a case", async ({ page }) => {
   await expect(page.getByRole("table", { name: "Transactions" })).toBeVisible();
 
   await page.getByRole("button", { name: "Open in Network Explorer" }).first().click();
-  await expect(page).toHaveURL(/\/explorer$/);
+  await expect(page).toHaveURL(/\/explorer\?case_id=CASE-001$/);
   await expect(page.getByText(/Ring C1/)).toBeVisible();
 });

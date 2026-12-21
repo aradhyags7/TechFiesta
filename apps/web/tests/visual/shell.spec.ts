@@ -1,0 +1,101 @@
+/** Shell behaviour that needs a real browser: layout widths, drawers, reloads and focus. */
+import { expect, test, type Page } from "@playwright/test";
+
+const inspector = (page: Page) => page.getByRole("complementary", { name: "Context inspector" });
+const nav = (page: Page) => page.getByRole("navigation", { name: "Workstation views" });
+
+/** Nothing in the top or bottom bar may spill out of the window. */
+async function expectNoOverflow(page: Page) {
+  const spill = await page.evaluate(() =>
+    ["header", "footer"].filter((tag) => {
+      const el = document.querySelector(tag)!;
+      return el.scrollWidth > el.clientWidth;
+    }),
+  );
+  expect(spill).toEqual([]);
+}
+
+for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
+  test(`docks the nav and inspector at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/explorer?case_id=CASE-001");
+    await expect(page.getByText(/Ring C1/)).toBeVisible();
+    await expect(nav(page)).toBeVisible();
+    await expect(inspector(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open navigation" })).toHaveCount(0);
+    await expectNoOverflow(page);
+  });
+}
+
+test.describe("below 1280px", () => {
+  test.use({ viewport: { width: 1100, height: 800 } });
+
+  test("starts with closed drawers, even from a deep link", async ({ page }) => {
+    await page.goto("/explorer?case_id=CASE-001");
+    await expect(page.getByText(/Ring C1/)).toBeVisible();
+    await expect(nav(page)).toBeHidden();
+    await expect(inspector(page)).toBeHidden();
+    await expectNoOverflow(page);
+  });
+
+  test("the nav drawer changes view and closes", async ({ page }) => {
+    await page.goto("/explorer?case_id=CASE-001");
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await nav(page).getByRole("link", { name: "Chronos" }).click();
+    await expect(page).toHaveURL(/\/chronos\?case_id=CASE-001$/);
+    await expect(nav(page)).toBeHidden();
+  });
+
+  test("the inspector drawer leaves the graph and replay usable", async ({ page }) => {
+    await page.goto("/explorer?case_id=CASE-001");
+    await page.getByRole("button", { name: "Account C", exact: true }).click();
+    await expect(inspector(page).getByRole("heading", { name: "Account C" })).toBeVisible();
+    // Clicked through the DOM order, with the drawer still open.
+    await page.getByRole("button", { name: "Account B", exact: true }).click();
+    await expect(inspector(page).getByRole("heading", { name: "Account B" })).toBeVisible();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+
+    await inspector(page).getByRole("button", { name: "Close inspector" }).click();
+    await expect(inspector(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Toggle inspector" })).toBeFocused();
+  });
+
+  test("widening the window docks both panels again", async ({ page }) => {
+    await page.goto("/");
+    await expect(inspector(page)).toBeHidden();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(nav(page)).toBeVisible();
+    await expect(inspector(page)).toBeVisible();
+  });
+});
+
+test("opening a case from the queue survives a reload", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open in Network Explorer" }).nth(1).click();
+  await expect(page).toHaveURL(/\/explorer\?case_id=CASE-002$/);
+  await expect(page.getByText(/Ring C2/)).toBeVisible();
+  await expect(inspector(page).getByRole("heading", { name: "CASE-002" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Ring C2/)).toBeVisible();
+});
+
+test("shortcuts work and stay out of the way of focused controls", async ({ page }) => {
+  await page.goto("/?case_id=CASE-001");
+  await expect(nav(page)).toBeVisible(); // keys only count once the app has mounted
+  await page.keyboard.press("g");
+  await page.keyboard.press("e");
+  await expect(page).toHaveURL(/\/explorer\?case_id=CASE-001$/);
+
+  await page.keyboard.press("?");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(help).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+
+  // Space on a focused graph node selects it and must not start the replay.
+  await page.getByRole("button", { name: "Account E", exact: true }).focus();
+  await page.keyboard.press("Space");
+  await expect(inspector(page).getByRole("heading", { name: "Account E" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+});

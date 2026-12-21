@@ -5,6 +5,7 @@
  */
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
+import { caseSearch, type OpenCaseState } from "@/app/deepLink";
 import { useCandidateRings, useCases, useRiskScores, useTransactions } from "@/api/queries";
 import { usePlayback } from "@/stores/playback";
 import { useInvestigation } from "@/stores/investigation";
@@ -65,8 +66,8 @@ export function CommandCenterView() {
 function CaseQueue() {
   const cases = useCases();
   const rings = useCandidateRings().data ?? [];
-  const openCase = useInvestigation((s) => s.openCase);
-  const setSnapshot = useInvestigation((s) => s.setSnapshot);
+  const openCaseId = useInvestigation((s) => s.caseId);
+  const select = useInvestigation((s) => s.select);
   const navigate = useNavigate();
 
   return (
@@ -88,10 +89,10 @@ function CaseQueue() {
               <Button
                 size="sm"
                 onClick={() => {
-                  // Fixture shortcut: run R-001 belongs to CASE-001. Live mode must get the run ID from the API.
-                  openCase({ caseId: c.case_id, ringId: c.ring_ids[0] ?? null, runId: "R-001" });
-                  if (ring) setSnapshot(ring.snapshot_id);
-                  navigate("/explorer");
+                  // The deep link opens the case (useCaseDeepLink). If it is already open, just select it.
+                  if (openCaseId === c.case_id) select({ kind: "case", id: c.case_id });
+                  const state: OpenCaseState = { openInspector: true };
+                  navigate({ pathname: "/explorer", search: caseSearch(c.case_id) }, { state });
                 }}
               >
                 Open in Network Explorer

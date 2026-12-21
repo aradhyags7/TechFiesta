@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, type RouteObject } from "react-router";
 import { WorkstationLayout } from "@/layouts/WorkstationLayout";
 import { CommandCenterView } from "@/features/command-center/View";
 import { LiveIntelligenceView } from "@/features/live-intelligence/View";
@@ -17,7 +17,7 @@ import { BenchmarksView } from "@/features/benchmarks/View";
 import { TelemetryView } from "@/features/telemetry/View";
 import { ReportMount } from "@/app/ReportMount";
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   {
     path: "/",
     element: <WorkstationLayout />,
@@ -40,4 +40,6 @@ export const router = createBrowserRouter([
       { path: "reports", element: <ReportMount /> },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter(routes);

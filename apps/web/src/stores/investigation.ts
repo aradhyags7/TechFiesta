@@ -36,7 +36,18 @@ export interface InvestigationState {
   filters: Filters;
   inspectorOpen: boolean;
 
-  openCase: (c: { caseId: string; ringId: string | null; runId?: string | null }) => void;
+  /**
+   * Replaces the whole case context. Anything not supplied becomes null, so a
+   * new case never inherits the previous case's run or snapshot.
+   */
+  openCase: (c: {
+    caseId: string;
+    ringId: string | null;
+    runId?: string | null;
+    snapshotId?: string | null;
+    /** false leaves the inspector as it is (used when restoring a deep link). */
+    openInspector?: boolean;
+  }) => void;
   setSnapshot: (snapshotId: string | null) => void;
   setRun: (runId: string | null) => void;
   setScenario: (scenarioId: string | null) => void;
@@ -64,12 +75,20 @@ const initial = {
 
 export const useInvestigation = create<InvestigationState>()((set) => ({
   ...initial,
-  openCase: ({ caseId, ringId, runId = null }) =>
-    set({ caseId, ringId, runId, selection: { kind: "case", id: caseId }, inspectorOpen: true }),
+  openCase: ({ caseId, ringId, runId = null, snapshotId = null, openInspector = true }) =>
+    set((s) => ({
+      caseId,
+      ringId,
+      runId,
+      snapshotId,
+      selection: { kind: "case", id: caseId },
+      inspectorOpen: openInspector ? true : s.inspectorOpen,
+    })),
   setSnapshot: (snapshotId) => set({ snapshotId }),
   setRun: (runId) => set({ runId }),
   setScenario: (scenarioId) => set({ scenarioId }),
-  select: (selection) => set({ selection, inspectorOpen: selection.kind !== "none" ? true : undefined }),
+  // Clearing the selection leaves the inspector as it is.
+  select: (selection) => set((s) => ({ selection, inspectorOpen: selection.kind !== "none" ? true : s.inspectorOpen })),
   hover: (hovered) => set({ hovered }),
   setMode: (mode) => set({ mode }),
   setFilters: (f) => set((s) => ({ filters: { ...s.filters, ...f } })),

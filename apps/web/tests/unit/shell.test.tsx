@@ -1,0 +1,140 @@
+/** Renders the real shell and routes, so these cover actual route changes. */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getSource, setSource } from "@/api/client";
+import { mockSource } from "@/api/mockSource";
+import { Providers } from "@/app/providers";
+import { routes } from "@/app/router";
+import { useInvestigation } from "@/stores/investigation";
+import { usePlayback } from "@/stores/playback";
+
+// jsdom has no ResizeObserver; the virtual table and tooltips expect one.
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+// jsdom reports a 1024px window. These tests cover the docked layout; Playwright covers the drawers.
+vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+
+const store = () => useInvestigation.getState();
+
+function open(url: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [url] });
+  render(<Providers><RouterProvider router={router} /></Providers>);
+  const at = () => router.state.location.pathname + router.state.location.search;
+  return { router, at };
+}
+
+beforeEach(() => {
+  store().reset();
+  usePlayback.getState().reset();
+});
+afterEach(() => {
+  cleanup();
+  setSource(mockSource);
+});
+
+describe("case deep links", () => {
+  it("restores the case, ring, snapshot and run from the URL", async () => {
+    const { at } = open("/explorer?case_id=CASE-001");
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+    expect(store()).toMatchObject({ ringId: "C1", snapshotId: "S3", runId: "R-001" });
+    expect(at()).toBe("/explorer?case_id=CASE-001");
+  });
+
+  it("reports an unknown case and opens nothing", async () => {
+    const { at } = open("/explorer?case_id=CASE-404");
+    expect((await screen.findByRole("alert")).textContent).toContain("Case not found: CASE-404");
+    expect(store().caseId).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(at()).toBe("/explorer");
+  });
+
+  it("leaves the run empty when the evidence names more than one", async () => {
+    setSource({
+      ...getSource(),
+      listEvidence: async (ids) =>
+        (await mockSource.listEvidence(ids)).map((e, i) => ({ ...e, run_id: `R-00${i + 1}` })),
+    });
+    open("/explorer?case_id=CASE-001");
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+    expect(store().runId).toBeNull();
+  });
+
+  it("follows back and forward between cases", async () => {
+    const { router } = open("/explorer?case_id=CASE-001");
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+    await act(() => router.navigate("/explorer?case_id=CASE-002"));
+    await waitFor(() => expect(store().caseId).toBe("CASE-002"));
+    expect(store().ringId).toBe("C2");
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+  });
+
+  it("drops the parameter when the investigation is reset", async () => {
+    const { at } = open("/explorer?case_id=CASE-001");
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+    act(() => store().reset());
+    await waitFor(() => expect(at()).toBe("/explorer"));
+    expect(store().caseId).toBeNull();
+  });
+});
+
+describe("shared state across routes", () => {
+  it("keeps the case and selection when the view changes", async () => {
+    const { at } = open("/explorer?case_id=CASE-001");
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+    act(() => store().select({ kind: "account", id: "B" }));
+
+    fireEvent.click(screen.getByRole("link", { name: "AFCE Reconstruction" }));
+    await waitFor(() => expect(at()).toBe("/afce?case_id=CASE-001"));
+    expect(store()).toMatchObject({ caseId: "CASE-001", runId: "R-001", selection: { kind: "account", id: "B" } });
+  });
+
+  it("puts the case back in the URL when a link leaves it out", async () => {
+    const { router, at } = open("/explorer?case_id=CASE-001");
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+    await act(() => router.navigate("/chronos"));
+    await waitFor(() => expect(at()).toBe("/chronos?case_id=CASE-001"));
+  });
+});
+
+describe("shortcuts in the shell", () => {
+  const press = (key: string) => fireEvent.keyDown(document.body, { key });
+
+  it("navigates, toggles the inspector and plays or pauses", async () => {
+    const { at } = open("/");
+    press("g");
+    press("e");
+    await waitFor(() => expect(at()).toBe("/explorer"));
+    press("i");
+    expect(store().inspectorOpen).toBe(false);
+    press(" ");
+    expect(usePlayback.getState().status).toBe("playing");
+    press(" ");
+    expect(usePlayback.getState().status).toBe("paused");
+  });
+
+  it("keeps a case that is still loading when the view changes", async () => {
+    const { at } = open("/?case_id=CASE-001");
+    press("g");
+    press("e");
+    await waitFor(() => expect(at()).toBe("/explorer?case_id=CASE-001"));
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+    expect(at()).toBe("/explorer?case_id=CASE-001");
+  });
+
+  it("does not restart a replay that has ended", () => {
+    open("/");
+    act(() => usePlayback.getState().setStatus("ended"));
+    press(" ");
+    expect(usePlayback.getState().status).toBe("ended");
+  });
+
+  it("opens the help dialog, which then blocks the other shortcuts", async () => {
+    open("/");
+    press("?");
+    expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+    press("i");
+    expect(store().inspectorOpen).toBe(true);
+  });
+});
