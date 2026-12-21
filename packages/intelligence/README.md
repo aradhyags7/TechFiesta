@@ -393,3 +393,29 @@ supporting evidence. `step.continuations` lists the pairs that inherit an
 identity. Other communities start with their own references, including
 communities seen after a gap in supplied candidates. Scores and identities refer
 to the supplied history and can be replayed in cutoff order.
+
+Use `step.events` to inspect inferred membership changes at the step's cutoff.
+Each event names the earlier and later communities, the affected accounts and
+the supporting overlap records. An overlap can reference observed transfers.
+
+| Event | Interpretation |
+| --- | --- |
+| Continuation | A community inherits an identity from its best reciprocal match. |
+| Expansion | A continuing community has a net increase in membership. The event lists the accounts that joined. |
+| Split | At least two children each derive most of their members from one parent, and together account for most of the parent. |
+| Merge | At least two parents each contribute most of their members to one child, and together account for most of the child. |
+| Migration | An account leaves one continuing community and joins another continuing community. |
+| Disappearance | An earlier community shares no members with any community in the next supplied candidate list. |
+
+Splits, merges and migrations count members assigned to exactly one candidate
+in each window. The provisional split and merge rule uses a strict majority.
+A child continuing a different parent contributes no split branch, and a parent
+continuing a different child contributes no merge branch. Branches can be
+reported even below the Jaccard threshold for identity inheritance. Identity
+still carries through only a unique reciprocal continuation. With no such
+continuation, branches keep all evidenced parent and child references and a
+current community starts its own identity.
+
+Disappearance describes the supplied candidate lists. An empty list represents
+a cutoff with no supplied candidates. Keep a missing detection result distinct
+from an evaluated empty list when interpreting the events.

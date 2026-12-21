@@ -169,3 +169,112 @@ def test_rejects_mixed_datasets_with_reused_identifiers():
     rings = [_ring(earlier, "old", "AB"), _ring(later, "new", "AB")]
     with pytest.raises(ValueError, match="one dataset"):
         track_lineage([earlier, later], rings)
+
+
+def test_balanced_split_keeps_both_children_and_their_evidence():
+    earlier, later = _snapshots([
+        _transaction("ab", "A", "B"), _transaction("cd", "C", "D"),
+    ])
+    rings = [
+        _ring(earlier, "parent", "ABCD"), _ring(later, "left", "AB"),
+        _ring(later, "right", "CD"),
+    ]
+    _, step = track_lineage([earlier, later], rings)
+
+    assert step.continuations == ()
+    event, = step.events
+    assert event.kind == "split"
+    assert event.previous == (CommunityRef(earlier.snapshot_id, "parent"),)
+    assert event.current == tuple(child.ref for child in step.communities)
+    assert event.account_ids == ("A", "B", "C", "D")
+    assert [link.shared_transaction_ids for link in event.overlaps] == [("ab",), ("cd",)]
+    assert all(child.identity == child.ref for child in step.communities)
+
+
+@pytest.mark.parametrize("kind", ["split", "merge"])
+def test_uneven_branches_preserve_dominant_identity_and_below_threshold_edges(kind):
+    earlier, later = _snapshots()
+    whole = [("whole", "ABCDEF")]
+    parts = [("large", "ABCD"), ("small", "EF")]
+    old, new = (whole, parts) if kind == "split" else (parts, whole)
+    rings = [_ring(earlier, name, accounts) for name, accounts in old]
+    rings.extend(_ring(later, name, accounts) for name, accounts in new)
+    initial, step = track_lineage([earlier, later], rings)
+
+    branch, = [event for event in step.events if event.kind == kind]
+    assert branch.previous == tuple(community.ref for community in initial.communities)
+    assert branch.current == tuple(community.ref for community in step.communities)
+    assert [link.jaccard for link in branch.overlaps] == [Fraction(2, 3), Fraction(1, 3)]
+    continuation, = step.continuations
+    assert continuation.jaccard == Fraction(2, 3)
+    assert step.communities[0].identity == initial.communities[0].identity
+    assert "disappearance" not in {event.kind for event in step.events}
+
+
+def test_continuation_expansion_migration_and_disappearance_can_coexist():
+    earlier, later = _snapshots()
+    rings = [
+        _ring(earlier, "left", "ABC"), _ring(earlier, "right", "XYZ"),
+        _ring(earlier, "gone", "PQ"), _ring(later, "source", "AB"),
+        _ring(later, "destination", "CXYZ"),
+    ]
+    _, step = track_lineage([earlier, later], rings)
+
+    kinds = [event.kind for event in step.events]
+    assert kinds.count("continuation") == 2
+    assert set(kinds) == {"continuation", "expansion", "migration", "disappearance"}
+    expansion, = [event for event in step.events if event.kind == "expansion"]
+    assert expansion.account_ids == ("C",)
+    migration, = [event for event in step.events if event.kind == "migration"]
+    assert migration.previous == (CommunityRef(earlier.snapshot_id, "left"),)
+    assert migration.current == (CommunityRef(later.snapshot_id, "destination"),)
+    assert migration.account_ids == ("C",)
+    gone, = [event for event in step.events if event.kind == "disappearance"]
+    assert gone.previous == (CommunityRef(earlier.snapshot_id, "gone"),)
+    assert gone.current == gone.overlaps == ()
+    assert gone.account_ids == ("P", "Q")
+
+
+def test_nonexclusive_memberships_leave_split_and_migration_unresolved():
+    earlier, later = _snapshots()
+    split_candidates = [
+        _ring(earlier, "parent", "ABCD"), _ring(later, "left", "ABC"),
+        _ring(later, "right", "BCD"),
+    ]
+    _, step = track_lineage([earlier, later], split_candidates)
+    assert len(step.overlaps) == 2
+    assert step.events == ()
+
+    migration_candidates = [
+        _ring(earlier, "from", "ABC"), _ring(earlier, "to", "XYZ"),
+        _ring(later, "from-new", "AB"), _ring(later, "to-new", "CXYZ"),
+        _ring(later, "ambiguous", "C"),
+    ]
+    _, step = track_lineage([earlier, later], migration_candidates)
+    assert {event.kind for event in step.events} == {"continuation", "expansion"}
+
+
+def test_small_fragments_do_not_establish_a_split_or_disappearance():
+    earlier, later = _snapshots()
+    rings = [
+        _ring(earlier, "network", "ABCDEF"), _ring(later, "a", "A"),
+        _ring(later, "b", "B"),
+    ]
+    _, step = track_lineage([earlier, later], rings)
+    assert len(step.overlaps) == 2
+    assert step.events == ()
+
+
+def test_split_and_merge_events_replay_in_order_without_revising_earlier_identity():
+    earlier, middle, later = _snapshots(days=3)
+    rings = [
+        _ring(earlier, "initial", "ABCD"),
+        _ring(middle, "left", "AB"), _ring(middle, "right", "CD"),
+        _ring(later, "combined", "ABCD"),
+    ]
+    first_two_steps = track_lineage([earlier, middle], rings[:3])
+    full = track_lineage([later, earlier, middle], reversed(rings))
+    assert full[:2] == first_two_steps
+    assert full[-1].events[0].kind == "merge"
+    assert full[-1].events[0].previous == tuple(community.ref for community in full[1].communities)
+    assert full[-1].communities[0].identity == CommunityRef(later.snapshot_id, "combined")

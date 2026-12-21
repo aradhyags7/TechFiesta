@@ -1,10 +1,11 @@
 """Track candidate network continuity through adjacent historical snapshots."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from fractions import Fraction
 from math import isfinite
+from typing import Literal
 
 from ..spectra.inputs import ObservedTransfer, Record, _timestamp_key
 from ..spectra.pipeline import _validator
@@ -39,11 +40,23 @@ class CommunityOverlap:
 
 
 @dataclass(frozen=True)
+class LineageEvent:
+    """A membership change inferred from adjacent candidate lists."""
+
+    kind: Literal["continuation", "expansion", "disappearance", "split", "merge", "migration"]
+    previous: tuple[CommunityRef, ...]
+    current: tuple[CommunityRef, ...]
+    account_ids: tuple[str, ...]
+    overlaps: tuple[CommunityOverlap, ...]
+
+
+@dataclass(frozen=True)
 class LineageStep:
     snapshot: HistoricalSnapshot
     communities: tuple[TrackedCommunity, ...]
     overlaps: tuple[CommunityOverlap, ...]
     continuations: tuple[CommunityOverlap, ...]
+    events: tuple[LineageEvent, ...] = ()
 
 
 def _internal_evidence(
@@ -115,13 +128,99 @@ def _continuations(
     return tuple(overlap for overlap in overlaps if overlap in mutual)
 
 
+def _membership_counts(communities: Iterable[TrackedCommunity]) -> Counter[str]:
+    return Counter(account for community in communities for account in community.account_ids)
+
+
+def _branch_events(
+    kind: Literal["split", "merge"],
+    groups: dict[CommunityRef, list[CommunityOverlap]],
+    anchors: dict[CommunityRef, TrackedCommunity],
+    exclusive: dict[CommunityOverlap, tuple[str, ...]],
+) -> Iterable[LineageEvent]:
+    for anchor, links in groups.items():
+        if len(links) < 2:
+            continue
+        accounts = {account for link in links for account in exclusive[link]}
+        if len(accounts) * 2 > len(anchors[anchor].account_ids):
+            yield LineageEvent(
+                kind=kind,
+                previous=tuple(dict.fromkeys(link.previous for link in links)),
+                current=tuple(dict.fromkeys(link.current for link in links)),
+                account_ids=tuple(sorted(accounts)),
+                overlaps=tuple(links),
+            )
+
+
+def _events(
+    previous: LineageStep,
+    communities: tuple[TrackedCommunity, ...],
+    overlaps: tuple[CommunityOverlap, ...],
+    continuations: tuple[CommunityOverlap, ...],
+) -> tuple[LineageEvent, ...]:
+    before = {community.ref: community for community in previous.communities}
+    after = {community.ref: community for community in communities}
+    successors = {link.previous: link.current for link in continuations}
+    predecessors = {link.current: link.previous for link in continuations}
+    previous_memberships = _membership_counts(before.values())
+    current_memberships = _membership_counts(after.values())
+    events: list[LineageEvent] = []
+    for link in continuations:
+        source, target = before[link.previous].account_ids, after[link.current].account_ids
+        events.append(LineageEvent(
+            "continuation", (link.previous,), (link.current,), link.shared_accounts, (link,)
+        ))
+        if len(target) > len(source):
+            events.append(LineageEvent(
+                "expansion", (link.previous,), (link.current,), tuple(sorted(target - source)),
+                (link,),
+            ))
+
+    split_groups: dict[CommunityRef, list[CommunityOverlap]] = defaultdict(list)
+    merge_groups: dict[CommunityRef, list[CommunityOverlap]] = defaultdict(list)
+    exclusive: dict[CommunityOverlap, tuple[str, ...]] = {}
+    for link in overlaps:
+        accounts = tuple(
+            account for account in link.shared_accounts
+            if previous_memberships[account] == current_memberships[account] == 1
+        )
+        if not accounts:
+            continue
+        exclusive[link] = accounts
+        source, target = link.previous, link.current
+        successor, predecessor = successors.get(source), predecessors.get(target)
+
+        # A branch accounts for most of its own membership and has no competing
+        # continuation. Combined branch evidence must also cover most of the anchor.
+        target_majority = len(accounts) * 2 > len(after[target].account_ids)
+        source_majority = len(accounts) * 2 > len(before[source].account_ids)
+        if target_majority and (predecessor is None or predecessor == source):
+            split_groups[source].append(link)
+        if source_majority and (successor is None or successor == target):
+            merge_groups[target].append(link)
+
+        # A move between continuing identities is distinct from a branch.
+        if successor is not None and successor != target and predecessor is not None:
+            events.append(LineageEvent("migration", (source,), (target,), accounts, (link,)))
+
+    events.extend(_branch_events("split", split_groups, before, exclusive))
+    events.extend(_branch_events("merge", merge_groups, after, exclusive))
+    represented = {link.previous for link in overlaps}
+    for ref, community in before.items():
+        if community.account_ids and ref not in represented:
+            events.append(LineageEvent(
+                "disappearance", (ref,), (), tuple(sorted(community.account_ids)), ()
+            ))
+    return tuple(events)
+
+
 def track_lineage(
     snapshots: Iterable[HistoricalSnapshot],
     candidate_rings: Iterable[Record],
     *,
     minimum_jaccard: float = 0.5,
 ) -> tuple[LineageStep, ...]:
-    """Carry stable identities through mutually preferred adjacent matches."""
+    """Carry stable identities and report events between adjacent windows."""
     if isinstance(minimum_jaccard, bool) or not 0 < minimum_jaccard <= 1:
         raise ValueError("minimum_jaccard must be greater than zero and at most one")
     threshold = Fraction(str(minimum_jaccard))
@@ -170,6 +269,8 @@ def track_lineage(
                 account_ids=account_ids,
                 candidate_score=rings[ring_id]["score"],
             ))
-        steps.append(LineageStep(snapshot, tuple(communities), overlaps, continuations))
+        tracked = tuple(communities)
+        events = _events(steps[-1], tracked, overlaps, continuations) if steps else ()
+        steps.append(LineageStep(snapshot, tracked, overlaps, continuations, events))
         previous_evidence = evidence
     return tuple(steps)
