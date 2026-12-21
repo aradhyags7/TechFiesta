@@ -903,3 +903,31 @@ runs stay separate leads. Use `minimum_shared` and the optional
 `minimum_score` to narrow results for the review in scope. Nexus reports
 these leads with kind `similarity`, alongside independent observed and shared
 evidence in the Python interface.
+
+## Assemble the Nexus graph
+
+```python
+from stratum_intelligence.nexus.operation_graph import RingRef, build_operation_graph
+
+graph = build_operation_graph(observed, shared_links=links, similarity_leads=leads)
+ref = RingRef(observed.snapshot_id, ring_id)
+print(graph.neighbors(ref, kind="observed_transfer", direction="outgoing"))
+```
+
+Nodes are keyed by snapshot ID and ring ID. The graph keeps all current
+candidate rings and their original membership and scores, including isolated
+rings. Similarity targets from earlier snapshots are reference nodes. Their
+membership and score are unavailable in this graph.
+
+Observed edges follow the payment direction. Shared evidence edges are
+undirected and belong to the selected snapshot and graph. Similarity edges
+point from the query to the earlier case. Every edge retains its original
+evidence, and multiple evidence types can connect the same two rings. Distinct
+AFCE runs or fingerprint profiles keep their own similarity edges. Neighbor
+lookups select one evidence type at a time.
+
+The graph defaults to review at the selected snapshot cutoff. Set
+`review_at` to a later time to include a query fingerprint that became
+available after its snapshot. Historical candidate evidence still needs to
+meet the query's snapshot cutoff. The original observed network retains
+payments with ambiguous ring assignments for review.

@@ -53,6 +53,9 @@ class SharedTransaction:
 
 @dataclass(frozen=True)
 class SharedNetworkLink:
+    snapshot_id: str
+    graph_id: str
+    as_of: str
     source_ring_id: str
     target_ring_id: str
     shared_account_ids: tuple[str, ...]
@@ -202,8 +205,11 @@ def build_shared_links(
     transactions = _shared_transactions(network, requests, evidence)
     return tuple(
         SharedNetworkLink(
-            left, right, tuple(memberships.get((left, right), ())),
-            tuple(identifiers.get((left, right), ())), tuple(transactions.get((left, right), ())),
+            snapshot_id=network.snapshot_id, graph_id=network.graph_id, as_of=network.as_of,
+            source_ring_id=left, target_ring_id=right,
+            shared_account_ids=tuple(memberships.get((left, right), ())),
+            identifiers=tuple(identifiers.get((left, right), ())),
+            transactions=tuple(transactions.get((left, right), ())),
         )
         for left, right in sorted(memberships.keys() | identifiers.keys() | transactions.keys())
     )
