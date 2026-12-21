@@ -4,11 +4,13 @@
  *
  * investigation/case has no run_id (see apps/web/HANDOFFS.md), so the run is read
  * from the case's evidence. If the evidence names no run, or more than one, the
- * run stays null and the UI shows it as unavailable. The same goes for snapshots.
+ * run stays null and the UI shows it as unavailable. The snapshot is the latest one
+ * that has a record of the ring.
  */
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { qk } from "../queryKeys";
-import { candidateRingsQuery, caseQuery, evidenceQuery } from "./index";
+import { LATEST, ringAsOf } from "@/utils/rings";
+import { candidateRingsQuery, caseQuery, evidenceQuery, snapshotsQuery } from "./index";
 
 export interface CaseContext {
   caseId: string;
@@ -27,15 +29,16 @@ export function onlyValue(values: string[]): string | null {
 export async function resolveCaseContext(client: QueryClient, caseId: string): Promise<CaseContext | null> {
   const c = await client.fetchQuery(caseQuery(caseId));
   if (!c) return null;
-  const [rings, evidence] = await Promise.all([
+  const [rings, snapshots, evidence] = await Promise.all([
     client.fetchQuery(candidateRingsQuery()),
+    client.fetchQuery(snapshotsQuery()),
     c.evidence_ids.length > 0 ? client.fetchQuery(evidenceQuery(c.evidence_ids)) : [],
   ]);
   const ringId = c.ring_ids[0] ?? null;
   return {
     caseId: c.case_id,
     ringId,
-    snapshotId: onlyValue(rings.filter((r) => r.ring_id === ringId).map((r) => r.snapshot_id)),
+    snapshotId: (ringId && ringAsOf([ringId], rings, snapshots, LATEST)?.snapshot_id) || null,
     runId: onlyValue(evidence.map((e) => e.run_id)),
   };
 }

@@ -3,9 +3,10 @@
  * agreed renderer is AntV G6 (visualization/graph/G6CaseGraph.tsx — to build).
  */
 import { useMemo, useState } from "react";
-import { useAccountRoles, useCandidateRings, useFlowAllocations, useRiskScores, useTransactions } from "@/api/queries";
+import { useAccountRoles, useCandidateRings, useFlowAllocations, useRiskScores, useSnapshots, useTransactions } from "@/api/queries";
 import { useInvestigation } from "@/stores/investigation";
 import { useReplayCursor } from "@/hooks/useVisibleTransactions";
+import { LATEST, ringAsOf } from "@/utils/rings";
 import { buildGraphVM, scoresAsOf } from "@/visualization/graph/viewModel";
 import { PreviewGraph } from "@/visualization/graph/PreviewGraph";
 import { TransactionTable } from "@/components/tables/TransactionTable";
@@ -17,7 +18,12 @@ import { EmptyState, ProvenanceBadge } from "@/components/feedback/Provenance";
 export function NetworkExplorerView() {
   const { ringId, snapshotId, runId, mode } = useInvestigation();
   const [asTable, setAsTable] = useState(false);
-  const ring = useCandidateRings().data?.find((r) => r.ring_id === ringId);
+  const rings = useCandidateRings();
+  const snapshots = useSnapshots().data ?? [];
+  // The record of the open snapshot. A ring's members can differ between snapshots.
+  const ring = snapshotId
+    ? rings.data?.find((r) => r.ring_id === ringId && r.snapshot_id === snapshotId)
+    : ringAsOf(ringId ? [ringId] : [], rings.data ?? [], snapshots, LATEST);
   const tx = useTransactions().data ?? [];
   const accounts = useMemo(() => new Set(ring?.account_ids ?? []), [ring]);
   // Include one-hop counterparties so the bystander (M) and source (A) are visible.
@@ -40,6 +46,10 @@ export function NetworkExplorerView() {
   );
 
   if (!ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center queue." />;
+
+  if (rings.data && snapshotId && !ring) {
+    return <EmptyState title={`Ring ${ringId} has no record at snapshot ${snapshotId}`} hint="Pick a later snapshot in the bottom bar." />;
+  }
 
   return (
     <div className="flex h-full flex-col gap-3 p-3">

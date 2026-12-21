@@ -36,7 +36,7 @@ describe("case deep links", () => {
   it("restores the case, ring, snapshot and run from the URL", async () => {
     const { at } = open("/explorer?case_id=CASE-001");
     await waitFor(() => expect(store().caseId).toBe("CASE-001"));
-    expect(store()).toMatchObject({ ringId: "C1", snapshotId: "S3", runId: "R-001" });
+    expect(store()).toMatchObject({ ringId: "SYN-C1", snapshotId: "S3", runId: "R-001" });
     expect(at()).toBe("/explorer?case_id=CASE-001");
   });
 
@@ -65,7 +65,7 @@ describe("case deep links", () => {
     await waitFor(() => expect(store().caseId).toBe("CASE-001"));
     await act(() => router.navigate("/explorer?case_id=CASE-002"));
     await waitFor(() => expect(store().caseId).toBe("CASE-002"));
-    expect(store().ringId).toBe("C2");
+    expect(store().ringId).toBe("SYN-C2");
     await act(() => router.navigate(-1));
     await waitFor(() => expect(store().caseId).toBe("CASE-001"));
   });

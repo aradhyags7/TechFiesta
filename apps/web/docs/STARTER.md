@@ -28,7 +28,7 @@ Requires Node 22+ and pnpm 10+.
 | TanStack Query hooks + mutations | `src/api/queries`, `src/api/mutations` | Working |
 | One investigation state (Zustand) | `src/stores/investigation.ts` | Working |
 | Replay with stale-generation guard and dedupe | `src/stores/playback.ts`, `src/visualization/simulation/fixtureReplay.ts` | Working (fixture driver) |
-| Synthetic fixture (A→B→C/D→E→F, bystander M, ring C2, dangling EV-005) | `src/mocks/fixtures/syntheticDemo.ts` | Working |
+| Synthetic fixture (A→B→C/D→E→F, bystander M, ring SYN-C2, dangling EV-005) | `src/mocks/fixtures/syntheticDemo.ts` | Working |
 | Renderer-neutral graph view model | `src/visualization/graph/viewModel.ts` | Working |
 | SVG preview graph (also the no-WebGL fallback) | `src/visualization/graph/PreviewGraph.tsx` | Working |
 | Risk / role / flow legend + encoding modes | `src/components/panels/Legend.tsx` | Working |

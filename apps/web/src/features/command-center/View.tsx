@@ -12,7 +12,8 @@ import { usePlayback } from "@/stores/playback";
 import { useInvestigation } from "@/stores/investigation";
 import { NetworkOverview } from "@/visualization/graph/NetworkOverview";
 import { useStableLayout } from "@/visualization/layouts/useStableLayout";
-import { buildGraphVM, ringScoreAsOf, scoresAsOf } from "@/visualization/graph/viewModel";
+import { buildGraphVM, scoresAsOf } from "@/visualization/graph/viewModel";
+import { ringAsOf } from "@/utils/rings";
 import { AccountTable } from "@/components/tables/AccountTable";
 import { TransactionTable } from "@/components/tables/TransactionTable";
 import { Legend } from "@/components/panels/Legend";
@@ -104,7 +105,7 @@ function CaseQueue() {
       {cases.data?.length === 0 && <EmptyState title="No cases in the queue" />}
       <ul className="divide-y divide-border">
         {(cases.data ?? []).map((c) => {
-          const score = ringScoreAsOf(c.ring_ids, rings, snapshots, { status, asOf });
+          const score = ringAsOf(c.ring_ids, rings, snapshots, { status, asOf })?.score;
           return (
             <li key={c.case_id} className="space-y-1 p-3 text-sm">
               <div className="flex items-center justify-between">

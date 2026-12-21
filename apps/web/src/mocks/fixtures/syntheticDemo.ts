@@ -88,9 +88,16 @@ export const snapshots: Snapshot[] = [
   { schema_version: V, snapshot_id: "S3", graph_id: "G-demo", as_of: "2026-01-01T11:00:00Z" },
 ];
 
+/**
+ * SYNTHETIC rings and scores, hand-picked for this fixture. `ml/candidate-ring`
+ * allows no extra fields, so the SYN- prefix in ring_id carries the label. A ring
+ * keeps its ID across snapshots; F joins SYN-C1 only after its first transfer.
+ */
 export const candidateRings: CandidateRing[] = [
-  { schema_version: V, ring_id: "C1", snapshot_id: "S3", account_ids: ["B", "C", "D", "E", "F"], score: 0.87 },
-  { schema_version: V, ring_id: "C2", snapshot_id: "S3", account_ids: ["Y1", "Y2", "Y3"], score: 0.61 },
+  { schema_version: V, ring_id: "SYN-C1", snapshot_id: "S2", account_ids: ["B", "C", "D", "E"], score: 0.64 },
+  { schema_version: V, ring_id: "SYN-C2", snapshot_id: "S2", account_ids: ["Y1", "Y2", "Y3"], score: 0.46 },
+  { schema_version: V, ring_id: "SYN-C1", snapshot_id: "S3", account_ids: ["B", "C", "D", "E", "F"], score: 0.87 },
+  { schema_version: V, ring_id: "SYN-C2", snapshot_id: "S3", account_ids: ["Y1", "Y2", "Y3"], score: 0.61 },
 ];
 
 /**
@@ -117,8 +124,8 @@ export const riskScores: RiskScore[] = (
 );
 
 export const cases: Case[] = [
-  { schema_version: V, case_id: "CASE-001", ring_ids: ["C1"], evidence_ids: ["EV-001", "EV-002", "EV-003"], status: "open" },
-  { schema_version: V, case_id: "CASE-002", ring_ids: ["C2"], evidence_ids: ["EV-004"], status: "triage" },
+  { schema_version: V, case_id: "CASE-001", ring_ids: ["SYN-C1"], evidence_ids: ["EV-001", "EV-002", "EV-003"], status: "open" },
+  { schema_version: V, case_id: "CASE-002", ring_ids: ["SYN-C2"], evidence_ids: ["EV-004"], status: "triage" },
 ];
 
 export const accountRoles: AccountRole[] = (
@@ -130,7 +137,7 @@ export const accountRoles: AccountRole[] = (
 ).map(([account_id, role, confidence]) => ({
   schema_version: V,
   account_id,
-  ring_id: "C1",
+  ring_id: "SYN-C1",
   snapshot_id: "S3",
   role,
   confidence,
@@ -200,28 +207,28 @@ export const explanations: Explanation[] = [
 ];
 
 export const timelines: Timeline[] = [
-  { schema_version: V, ring_id: "C1", snapshot_ids: ["S1", "S2", "S3"] },
-  { schema_version: V, ring_id: "C2", snapshot_ids: ["S2", "S3"] },
+  { schema_version: V, ring_id: "SYN-C1", snapshot_ids: ["S1", "S2", "S3"] },
+  { schema_version: V, ring_id: "SYN-C2", snapshot_ids: ["S2", "S3"] },
 ];
 
 export const emergences: Emergence[] = [
-  { schema_version: V, ring_id: "C1", estimated_at: "2026-01-01T10:00:00Z", detected_at: "2026-01-01T10:40:00Z" },
+  { schema_version: V, ring_id: "SYN-C1", estimated_at: "2026-01-01T10:00:00Z", detected_at: "2026-01-01T10:40:00Z" },
 ];
 
 export const fingerprints: Fingerprint[] = [
-  { schema_version: V, ring_id: "C1", snapshot_id: "S3", descriptor_version: "fixture-desc-0", vector: [0.8, 0.2, 0.65, 0.4, 0.9] },
-  { schema_version: V, ring_id: "C2", snapshot_id: "S3", descriptor_version: "fixture-desc-0", vector: [0.7, 0.3, 0.55, 0.35, 0.6] },
+  { schema_version: V, ring_id: "SYN-C1", snapshot_id: "S3", descriptor_version: "fixture-desc-0", vector: [0.8, 0.2, 0.65, 0.4, 0.9] },
+  { schema_version: V, ring_id: "SYN-C2", snapshot_id: "S3", descriptor_version: "fixture-desc-0", vector: [0.7, 0.3, 0.55, 0.35, 0.6] },
 ];
 
 export const networkLinks: NetworkLink[] = [
-  { schema_version: V, source_ring_id: "C2", target_ring_id: "C1", kind: "observed_transfer", evidence_ids: ["EV-004"] },
-  { schema_version: V, source_ring_id: "C1", target_ring_id: "C2", kind: "similarity", evidence_ids: [] },
+  { schema_version: V, source_ring_id: "SYN-C2", target_ring_id: "SYN-C1", kind: "observed_transfer", evidence_ids: ["EV-004"] },
+  { schema_version: V, source_ring_id: "SYN-C1", target_ring_id: "SYN-C2", kind: "similarity", evidence_ids: [] },
 ];
 
 /** Withheld truth. Never read this from detection views. */
 export const groundTruth: GroundTruth = {
   schema_version: V,
   scenario_id: "SCN-layered-01",
-  ring_ids: ["C1", "C2"],
+  ring_ids: ["SYN-C1", "SYN-C2"],
   transaction_ids: ["TX-0003", "TX-0005", "TX-0006", "TX-0011", "TX-0012", "TX-0015", "TX-0007", "TX-0010", "TX-0016"],
 };

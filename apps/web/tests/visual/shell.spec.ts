@@ -19,7 +19,7 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
   test(`docks the nav and inspector at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/explorer?case_id=CASE-001");
-    await expect(page.getByText(/Ring C1/)).toBeVisible();
+    await expect(page.getByText(/Ring SYN-C1/)).toBeVisible();
     await expect(nav(page)).toBeVisible();
     await expect(inspector(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Open navigation" })).toHaveCount(0);
@@ -32,7 +32,7 @@ test.describe("below 1280px", () => {
 
   test("starts with closed drawers, even from a deep link", async ({ page }) => {
     await page.goto("/explorer?case_id=CASE-001");
-    await expect(page.getByText(/Ring C1/)).toBeVisible();
+    await expect(page.getByText(/Ring SYN-C1/)).toBeVisible();
     await expect(nav(page)).toBeHidden();
     await expect(inspector(page)).toBeHidden();
     await expectNoOverflow(page);
@@ -74,10 +74,10 @@ test("opening a case from the queue survives a reload", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open in Network Explorer" }).nth(1).click();
   await expect(page).toHaveURL(/\/explorer\?case_id=CASE-002$/);
-  await expect(page.getByText(/Ring C2/)).toBeVisible();
+  await expect(page.getByText(/Ring SYN-C2/)).toBeVisible();
   await expect(inspector(page).getByRole("heading", { name: "CASE-002" })).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/Ring C2/)).toBeVisible();
+  await expect(page.getByText(/Ring SYN-C2/)).toBeVisible();
 });
 
 test("shortcuts work and stay out of the way of focused controls", async ({ page }) => {
@@ -98,4 +98,18 @@ test("shortcuts work and stay out of the way of focused controls", async ({ page
   await page.keyboard.press("Space");
   await expect(inspector(page).getByRole("heading", { name: "Account E" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+});
+
+test("the Network Explorer shows the ring as recorded at the open snapshot", async ({ page }) => {
+  await page.goto("/explorer?case_id=CASE-001");
+  const account = (id: string) => page.getByRole("button", { name: `Account ${id}`, exact: true });
+  await expect(page.getByText("Ring SYN-C1 · snapshot S3")).toBeVisible();
+  await expect(account("F")).toBeVisible();
+  await expect(account("Y3")).toBeVisible(); // one hop from F
+  await page.getByRole("button", { name: /^S2 / }).click();
+  await expect(page.getByText("Ring SYN-C1 · snapshot S2")).toBeVisible();
+  await expect(account("E")).toBeVisible();
+  await expect(account("Y3")).toHaveCount(0); // F is not in the ring yet
+  await page.getByRole("button", { name: /^S1 / }).click();
+  await expect(page.getByText("Ring SYN-C1 has no record at snapshot S1")).toBeVisible();
 });
