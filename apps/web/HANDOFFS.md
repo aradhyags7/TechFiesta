@@ -53,3 +53,96 @@ Invalid example (an empty string is not a run ID):
 ```
 
 **Until then.** `src/api/queries/caseContext.ts` reads `run_id` from the case's evidence. If the evidence names no run, or more than one, the run shows as "Unavailable".
+
+## H-002: event stream format and connection status
+
+- **Owner:** Shrikar (replay transport)
+- **Status:** open
+- **Contract:** `contracts/events/README.md`
+
+**Problem.** The README lists the channels and envelope fields, but there is no JSON Schema, no chosen transport (WebSocket or SSE) and no way to learn that a stream is lost. The workstation has a "disconnected" state ready, but only a real stream can trigger it.
+
+**What we need.**
+
+1. A JSON Schema for the event envelope.
+2. The transport, and how the client starts, seeks and resumes a stream.
+3. A stream generation number on each message. The README says a seek starts a new generation, but no field carries it, so late events from before a seek cannot be recognised.
+4. A heartbeat, with the interval after which the client should treat the stream as lost.
+
+`generation` below is a suggested field name.
+
+Valid example:
+
+```json
+{
+  "event_id": "evt-TX-0003",
+  "schema_version": "1.0.0",
+  "subject": "transactions.ingested",
+  "occurred_at": "2026-01-01T10:00:00Z",
+  "run_id": "R-001",
+  "generation": 4,
+  "payload": {
+    "schema_version": "1.0.0",
+    "transaction_id": "TX-0003",
+    "source_account_id": "A",
+    "destination_account_id": "B",
+    "amount_minor": 50000000,
+    "currency": "INR",
+    "timestamp": "2026-01-01T10:00:00Z",
+    "dataset_id": "synthetic-demo-01"
+  }
+}
+```
+
+Missing-data example (invalid: without `event_id` we cannot remove duplicates, so the client must reject it):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "subject": "transactions.ingested",
+  "occurred_at": "2026-01-01T10:00:00Z",
+  "run_id": "R-001",
+  "generation": 4,
+  "payload": {}
+}
+```
+
+**Until then.** The fixture replay in `src/visualization/simulation/fixtureReplay.ts` stands in for the stream.
+
+## H-003: activity totals from the backend
+
+- **Owner:** Shrikar (backend APIs)
+- **Status:** open
+
+**Problem.** Live Intelligence counts transactions in the browser, so it only covers events that have been loaded. The charts are labelled "display-only (loaded events)" for that reason.
+
+**What we need.** Transaction counts per time bucket for a dataset, up to a given time. All field names below are suggestions.
+
+Valid example:
+
+```json
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "synthetic-demo-01",
+  "as_of": "2026-01-01T11:00:00Z",
+  "bucket_seconds": 60,
+  "buckets": [
+    { "start": "2026-01-01T10:00:00Z", "transaction_count": 1 },
+    { "start": "2026-01-01T10:01:00Z", "transaction_count": 0 }
+  ]
+}
+```
+
+Missing-data example (valid: the 10:01 bucket has not been processed, so it is left out rather than sent as 0):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "synthetic-demo-01",
+  "as_of": "2026-01-01T11:00:00Z",
+  "bucket_seconds": 60,
+  "buckets": [
+    { "start": "2026-01-01T10:00:00Z", "transaction_count": 1 }
+  ]
+}
+```
