@@ -12,6 +12,27 @@ from .timing import compute_timing_descriptors
 
 
 DESCRIPTOR_VERSION = "genome-1"
+DESCRIPTOR_NAMES = (
+    "account_count", "directed_edge_count", "density", "max_in_degree", "max_out_degree",
+    "source_share", "sink_share", "isolated_share", "branching_in_share", "branching_out_share",
+    "layer_count", "fan_in_count", "fan_out_count", "two_hop_chain_count", "three_hop_chain_count",
+    "two_cycle_count", "three_cycle_count", "four_cycle_count", "split_rejoin_count",
+    "observed_gross_transfer_minor", "observed_internal_transfer_share",
+    "observed_boundary_retention_ratio", "observed_boundary_balance_ratio",
+    "observed_incoming_concentration", "observed_outgoing_concentration",
+    "attributed_gross_transfer_minor", "attributed_internal_transfer_share",
+    "attributed_boundary_retention_ratio", "attributed_boundary_balance_ratio",
+    "attributed_incoming_concentration", "attributed_outgoing_concentration",
+    "activity_span_seconds", "mean_interarrival_seconds", "median_interarrival_seconds",
+    "interarrival_stddev_seconds", "burstiness", "mean_holding_seconds", "median_holding_seconds",
+    "rapid_holding_share", "observed_repeated_pair_share", "observed_repeated_transaction_share",
+    "observed_reciprocal_pair_share", "observed_external_counterparty_count",
+    "attributed_repeated_pair_share", "attributed_repeated_transaction_share",
+    "attributed_reciprocal_pair_share", "attributed_external_counterparty_count",
+    "role_collector_share", "role_distributor_share", "role_pass_through_share",
+    "role_consolidator_share", "role_exit_share", "role_coordinator_share", "role_bystander_share",
+    "role_unknown_share",
+)
 ROLE_ORDER = (
     "collector", "distributor", "pass_through", "consolidator", "exit", "coordinator",
     "bystander", "unknown",
@@ -121,6 +142,6 @@ def describe_fingerprint(
         as_of=inputs.as_of,
         currency=currency,
         run_id=run_id,
-        descriptors=tuple(values.items()),
+        descriptors=tuple((name, values[name]) for name in DESCRIPTOR_NAMES),
         budget_exhausted=selected.budget_exhausted if selected is not None else None,
     )

@@ -4,10 +4,11 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from math import fsum, isfinite, sqrt
 
-from .normalization import NormalizedFingerprint, _utc_key
+from .normalization import FingerprintVector, NormalizedFingerprint, _utc_key
 
 
 CandidateKey = tuple[str, str, str | None]
+Comparable = NormalizedFingerprint | FingerprintVector
 
 
 @dataclass(frozen=True)
@@ -23,13 +24,23 @@ class CosineComparison:
 
 @dataclass(frozen=True)
 class SimilarityMatch:
-    candidate: NormalizedFingerprint
+    candidate: Comparable
     score: float
     shared_dimensions: int
 
+    @property
+    def candidate_key(self) -> CandidateKey:
+        return _candidate_key(_vector(self.candidate))
 
-def _validated_layout(fingerprint: NormalizedFingerprint) -> tuple[str, ...]:
-    names = tuple(name for name, _ in fingerprint.raw.descriptors)
+
+def _vector(fingerprint: Comparable) -> FingerprintVector:
+    if isinstance(fingerprint, NormalizedFingerprint):
+        return fingerprint.comparison_vector
+    return fingerprint
+
+
+def _validated_layout(fingerprint: FingerprintVector) -> tuple[str, ...]:
+    names = fingerprint.descriptor_names
     if not names or len(names) != len(fingerprint.values) or len(set(names)) != len(names):
         raise ValueError("normalized fingerprint has an invalid descriptor layout")
     if any(
@@ -40,11 +51,11 @@ def _validated_layout(fingerprint: NormalizedFingerprint) -> tuple[str, ...]:
     return names
 
 
-def _same_profile(left: NormalizedFingerprint, right: NormalizedFingerprint) -> bool:
+def _same_profile(left: FingerprintVector, right: FingerprintVector) -> bool:
     return (
         left.descriptor_version == right.descriptor_version
-        and left.raw.descriptor_version == right.raw.descriptor_version
-        and left.raw.currency == right.raw.currency
+        and left.layout_version == right.layout_version
+        and left.currency == right.currency
     )
 
 
@@ -68,23 +79,28 @@ def _compare_values(
     return CosineComparison(max(-1.0, min(1.0, score)), len(shared), len(left))
 
 
-def cosine_similarity(left: NormalizedFingerprint, right: NormalizedFingerprint) -> CosineComparison:
+def cosine_similarity(left: Comparable, right: Comparable) -> CosineComparison:
     """Use only descriptor positions measured on both sides of a compatible pair."""
-    if not _same_profile(left, right):
+    left_vector, right_vector = _vector(left), _vector(right)
+    if not _same_profile(left_vector, right_vector):
         raise ValueError("fingerprints must share the normalization profile and currency")
-    if _validated_layout(left) != _validated_layout(right):
+    if _validated_layout(left_vector) != _validated_layout(right_vector):
         raise ValueError("fingerprints must share the same ordered descriptors")
-    return _compare_values(left.values, right.values)
+    return _compare_values(left_vector.values, right_vector.values)
 
 
-def _candidate_key(fingerprint: NormalizedFingerprint) -> CandidateKey:
-    raw = fingerprint.raw
-    return raw.ring_id, raw.snapshot_id, raw.run_id
+def _candidate_key(fingerprint: FingerprintVector) -> CandidateKey:
+    return fingerprint.ring_id, fingerprint.snapshot_id, fingerprint.run_id
+
+
+def _match_order(match: SimilarityMatch) -> tuple[float, int, str, str, str]:
+    ring_id, snapshot_id, run_id = match.candidate_key
+    return -match.score, -match.shared_dimensions, ring_id, snapshot_id, run_id or ""
 
 
 def rank_similar(
-    query: NormalizedFingerprint,
-    candidates: Iterable[NormalizedFingerprint],
+    query: Comparable,
+    candidates: Iterable[Comparable],
     *,
     limit: int | None = None,
     minimum_shared: int = 1,
@@ -95,16 +111,18 @@ def rank_similar(
         raise ValueError("limit must be a nonnegative integer")
     if type(minimum_shared) is not int or minimum_shared < 1:
         raise ValueError("minimum_shared must be a positive integer")
-    names = _validated_layout(query)
-    query_cutoff = _utc_key(query.raw.as_of)
-    same_snapshot = _candidate_key(query)[:2]
+    query_vector = _vector(query)
+    names = _validated_layout(query_vector)
+    query_cutoff = _utc_key(query_vector.as_of)
+    same_snapshot = _candidate_key(query_vector)[:2]
     seen = set()
     matches = []
     for candidate in candidates:
-        if not _same_profile(query, candidate):
+        candidate_vector = _vector(candidate)
+        if not _same_profile(query_vector, candidate_vector):
             continue
-        key = _candidate_key(candidate)
-        candidate_cutoff = _utc_key(candidate.raw.as_of)
+        key = _candidate_key(candidate_vector)
+        candidate_cutoff = _utc_key(candidate_vector.as_of)
         if key[:2] == same_snapshot or candidate_cutoff >= query_cutoff:
             continue
         if available_at is not None:
@@ -119,14 +137,11 @@ def rank_similar(
         if key in seen:
             raise ValueError(f"duplicate fingerprint candidate: {key}")
         seen.add(key)
-        if _validated_layout(candidate) != names:
+        if _validated_layout(candidate_vector) != names:
             raise ValueError("fingerprints must share the same ordered descriptors")
-        comparison = _compare_values(query.values, candidate.values)
+        comparison = _compare_values(query_vector.values, candidate_vector.values)
         if comparison.score is not None and comparison.shared_dimensions >= minimum_shared:
             matches.append(SimilarityMatch(candidate, comparison.score, comparison.shared_dimensions))
 
-    matches.sort(key=lambda match: (
-        -match.score, -match.shared_dimensions, match.candidate.raw.ring_id,
-        match.candidate.raw.snapshot_id, match.candidate.raw.run_id or "",
-    ))
+    matches.sort(key=_match_order)
     return tuple(matches[:limit])

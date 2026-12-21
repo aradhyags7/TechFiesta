@@ -773,3 +773,46 @@ scores. Set `minimum_shared` to require more measured coordinates.
 Results sort by descending score, then descending shared count, then ring,
 snapshot and run IDs. Alternative runs remain individual matches. Similarity
 provides ranked leads for review.
+
+## Export Genome fingerprints for Nexus
+
+From the repository root with the intelligence prerequisites installed, replay
+the [synthetic handoff input](tests/fixtures/genome-handoff-inputs.json).
+
+```powershell
+$env:PYTHONPATH = "packages/intelligence/src"
+python -m stratum_intelligence.genome.pipeline packages/intelligence/tests/fixtures/genome-handoff-inputs.json
+```
+
+The command reproduces the [handoff output](tests/fixtures/genome-handoff-output.json).
+It fits a scale on two earlier calibration cases, exports and reloads four
+fingerprints, then ranks the eligible historical cases. The renamed chain
+matches the query on every shared descriptor. The fan-out case scores lower.
+A later-arriving chain remains in the exported records and is ineligible at
+the query cutoff. The enclosing response and ranked matches are local replay
+output. Each entry under `fingerprints` follows the shared
+[v1 fingerprint schema](../../contracts/schemas/v1/intelligence/fingerprint.schema.json).
+
+Python consumers can export a normalized fingerprint and reconstruct its
+comparison values with the fitted profile and trusted snapshot context.
+
+```python
+from stratum_intelligence.genome.pipeline import fingerprint_record, load_fingerprint
+from stratum_intelligence.genome.similarity import cosine_similarity
+
+record = fingerprint_record(fingerprint, profile=normalizer)
+decoded = load_fingerprint(
+    record, profile=normalizer, as_of=snapshot_cutoff, run_id=selected_run_id,
+)
+comparison = cosine_similarity(decoded, another_fingerprint)
+```
+
+The v1 record carries the ring ID, snapshot ID, descriptor version and vector.
+Keep the matching normalization profile, snapshot cutoff, selected run and
+evidence availability with the record in the consuming service. The profile
+supplies the currency, descriptor order and fitted scales. The decoder checks
+the exact Genome layout, finite values, availability flags and missing-value
+placeholders, then restores only the measured normalized coordinates.
+`run_genome_handoff` retains the Python profile and availability map for
+downstream comparison. Its v1 batch accepts one selected fingerprint per ring
+and snapshot because the record has no AFCE run field.

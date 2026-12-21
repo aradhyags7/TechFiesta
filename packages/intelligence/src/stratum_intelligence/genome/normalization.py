@@ -19,9 +19,17 @@ class ReferenceFingerprint:
 
 
 @dataclass(frozen=True)
-class NormalizedFingerprint:
-    raw: RawFingerprint
+class FingerprintVector:
+    """Comparable values with the context needed to interpret their layout."""
+
+    ring_id: str
+    snapshot_id: str
+    as_of: str
+    currency: str
+    run_id: str | None
+    layout_version: str
     descriptor_version: str
+    descriptor_names: tuple[str, ...]
     values: tuple[float | None, ...]
 
     @property
@@ -30,6 +38,26 @@ class NormalizedFingerprint:
         values = tuple(value if value is not None else 0.0 for value in self.values)
         flags = tuple(float(value is not None) for value in self.values)
         return values + flags
+
+
+@dataclass(frozen=True)
+class NormalizedFingerprint:
+    raw: RawFingerprint
+    descriptor_version: str
+    values: tuple[float | None, ...]
+
+    @property
+    def comparison_vector(self) -> FingerprintVector:
+        raw = self.raw
+        return FingerprintVector(
+            raw.ring_id, raw.snapshot_id, raw.as_of, raw.currency, raw.run_id,
+            raw.descriptor_version, self.descriptor_version,
+            tuple(name for name, _ in raw.descriptors), self.values,
+        )
+
+    @property
+    def vector(self) -> tuple[float, ...]:
+        return self.comparison_vector.vector
 
 
 @dataclass(frozen=True)
