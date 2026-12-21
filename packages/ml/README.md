@@ -114,7 +114,7 @@ python -B packages/ml/tests/run_afce_fixture.py 'C:/path/to/engine/crates/target
 
 Use IBM's [AMLSim sample at `7338a4b`](https://github.com/IBM-Labs/AMLSim/tree/7338a4bcb1af9bcfea2201ad7daccfe2a4d569ca/sample/outputs) and the same native CLI and intelligence checkout as above. The runner reads `sample/outputs/tx.csv` as historical background, preserving source row identifiers with an `ibm-` prefix. The fixture maps simulation steps to UTC days from 2017-01-01 and represents amounts as USD cents. It adds one training-only scenario and two held-out chains with merchant payment history. The [held-out truth](tests/fixtures/amlsim_planted_truth.json) is read after GraphSAGE scores the snapshot and Leiden produces candidates.
 
-The report matches each planted group to its best unused candidate with Jaccard overlap of at least 0.5, then follows the candidate's automatic seed through AFCE. A separate positive control supplies the known review neighborhood and planted seed to validate Spectra roles and Aegis bystanders with native allocations. It reports those control findings separately from detected-path coverage.
+The report matches each planted group to its best unused candidate with Jaccard overlap of at least 0.5, then follows the candidate's automatic seed through AFCE. It checks the expected path and integer amount, pass-through and exit roles, and merchant bystander assessment on the detected candidates. A separate positive control supplies the known review neighborhood and planted seed and checks the same outcomes. It reports control findings separately from detection results.
 
 ```powershell
 python -B packages/ml/tests/run_amlsim_validation.py 'C:/path/to/AMLSim/sample/outputs/tx.csv' 'C:/path/to/engine/crates/target/debug/stratum-cli.exe'
@@ -124,7 +124,7 @@ python -B packages/ml/tests/run_amlsim_validation.py 'C:/path/to/AMLSim/sample/o
 
 Add `--l10-fixture <new-local-json-path>` to the AMLSim command to generate proposed Nexus test cases. The fixture uses the two detected planted rings and another detected ring as an unlinked control. Fictional identity observations are added after scoring and discovery. The proposed cases cover shared address, PIN, and customer identifiers, an unrelated control ring, equal tokens in different identifier namespaces, and a late identifier. The input observation layout is fixture-local. Expected links and operations are checked against the existing v1 output schemas. Consumers should compare linked ring membership and evidence references, with operation ID assignment handled by Nexus.
 
-At Mayur's `89f13b6`, Nexus has no operation-linking entry point. The Genome similarity handoff is outside the Phase 1 hard-link test. Shared-coordinator linking needs an explicit example with a supported shared coordinator and an agreed ring scope. Shrikar's production handoff must supply opaque identity keys, their availability, and resolvable evidence provenance.
+The combined case below tests the verified `contact` association supported by Nexus at `21ca42c`. The address, PIN, and customer examples remain proposed handoff cases pending agreement on how to represent those identity types in Nexus. Shared-coordinator linking needs a supported input and an agreed ring scope. Shrikar's production handoff must supply opaque identity keys, their availability, and resolvable evidence provenance.
 
 ### L11 weekly replay fixture
 
@@ -151,6 +151,21 @@ The native fixture check validates an explanation on each held-out snapshot and 
 $env:PYTHONPATH = 'packages/ml/src;' + (Join-Path $intelligenceCheckout 'packages/intelligence/src')
 python -B packages/ml/tests/run_combined_case_alert.py 'C:/path/to/engine/crates/target/debug/stratum-cli.exe'
 ```
+
+### Phase 1 synthetic validation
+
+Run the AMLSim detection and native AFCE review, four known-topology L9 controls (collector, distributor, consolidator, and coordinator), and the weekly replay and combined alert from one command. The role controls require AFCE to attribute the topology's observed transfers before Spectra classifies the target. The combined case checks that verified contact evidence forms an operation, that verification after the cutoff cannot form that operation, and that the timeline in the alert handoff matches the separately checked Chronos and PELT replay. AMLSim detection and the weekly alert replay use separate fixtures.
+
+Use the AMLSim sample, native binary, and intelligence checkout pinned above (`7338a4b`, `fdfd14e`, and `21ca42c`, respectively). Use Python 3.11 with `requirements-graphsage.txt`, `requirements-leiden.txt`, the intelligence requirements, `jsonschema>=4.20,<5`, and `ruptures==1.1.10`. The combined check was verified with `torch==2.9.1` and `torch-geometric==2.7.0`.
+
+```powershell
+$env:PYTHONPATH = 'packages/ml/src;' + (Join-Path $intelligenceCheckout 'packages/intelligence/src')
+$env:OMP_NUM_THREADS = '1'
+$report = Join-Path $env:TEMP ('techfiesta-phase1-validation-' + [guid]::NewGuid() + '.json')
+python -B packages/ml/tests/run_phase1_synthetic_validation.py 'C:/path/to/AMLSim/sample/outputs/tx.csv' 'C:/path/to/engine/crates/target/debug/stratum-cli.exe' --report $report
+```
+
+The optional report is written after all checks pass. It includes hashes of the AMLSim sample and native executable, library versions, role results, and the combined case records. Keep it outside Git.
 
 From the repository root in PowerShell, install the [LightGBM](requirements-lightgbm.txt), [GraphSAGE](requirements-graphsage.txt), and [Leiden](requirements-leiden.txt) dependencies in a local Python environment and run the ML checks there.
 

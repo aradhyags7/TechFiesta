@@ -14,8 +14,6 @@ from jsonschema import Draft202012Validator
 
 from stratum_ml.explainability.alert import render_alert
 from stratum_ml.graphs.account_graph import build_account_graph
-from stratum_ml.inference.handoff import prepare_worker_handoff
-from stratum_ml.training.graphsage import GraphSAGEConfig, train_graphsage
 from stratum_ml.training.split import build_chronological_split
 from synthetic_split_fixture import FIXTURES, load_chronological_fixture, load_snapshot_fixture
 
@@ -91,6 +89,9 @@ def check_l9(check, job, v1, lead):
 
 
 def run_checks(binary: Path, *, with_l9: bool = False, report_path: Path | None = None) -> None:
+    from stratum_ml.inference.handoff import prepare_worker_handoff
+    from stratum_ml.training.graphsage import GraphSAGEConfig, train_graphsage
+
     snapshots, features, _ = load_snapshot_fixture()
     _, labels, boundaries = load_chronological_fixture()
     split = build_chronological_split(features, labels, boundaries=boundaries)

@@ -1,6 +1,6 @@
 {
   "rings": [
-    {"id": "plant-1", "members": ["g1-A", "g1-B", "g1-C"], "roles": {"g1-B": "pass_through", "g1-C": "exit"}, "bystanders": ["g1-M"], "review_seed": "g1-seed"},
-    {"id": "plant-2", "members": ["g2-A", "g2-B", "g2-C"], "roles": {"g2-B": "pass_through", "g2-C": "exit"}, "bystanders": ["g2-M"], "review_seed": "g2-seed"}
+    {"id": "plant-1", "members": ["g1-A", "g1-B", "g1-C"], "roles": {"g1-B": "pass_through", "g1-C": "exit"}, "bystanders": ["g1-M"], "review_seed": "g1-seed", "review_path": [["g1-seed", "g1-forward"], 900]},
+    {"id": "plant-2", "members": ["g2-A", "g2-B", "g2-C"], "roles": {"g2-B": "pass_through", "g2-C": "exit"}, "bystanders": ["g2-M"], "review_seed": "g2-seed", "review_path": [["g2-seed", "g2-forward"], 900]}
   ]
 }

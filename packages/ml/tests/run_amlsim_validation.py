@@ -85,31 +85,59 @@ def review(binary, graph, model, ring, seed_ids):
                         "model_cutoff": model.training_label_cutoff, "candidate_as_of": graph.as_of},
         },
         "request": request,
-        "config": {"candidate": ring.as_v1_record(), "observed_at": utc(datetime.now(timezone.utc)),
+        "config": {"candidate": ring.as_v1_record(), "observed_at": graph.as_of,
                    "depth": 3, "gap_seconds": GAP_SECONDS, "horizon_seconds": 1200, "max_paths": 50,
                    "overlap_bps": 5000},
     }
-    validate("ml/candidate-ring", job["config"]["candidate"])
+    return review_afce_job(binary, job)
+
+
+def review_afce_job(binary, job):
+    check = TestCase()
+    request = job["request"]
+    candidate = job["config"]["candidate"]
+    validate("ml/candidate-ring", candidate)
     validate("engine/afce-request", request)
     response = invoke(binary, job)
-    check = TestCase()
     check.assertEqual(response.returncode, 0, response.stderr)
     output = json.loads(response.stdout)
     manifest = output["manifest"]
-    check.assertTrue(manifest["certified"])
+    check.assertTrue(manifest["certified"], (request["run_id"], manifest.get("stop"), manifest.get("partitions")))
     v1 = output["v1"]
     validate("engine/afce-result", v1["result"])
     for row in v1["allocations"]:
         validate("engine/flow-allocation", row)
     for row in v1["evidence"]:
         validate("investigation/evidence", row)
+    result = v1["result"]
+    check.assertEqual(result["snapshot_id"], request["snapshot_id"])
+    check.assertEqual(result["run_id"], request["run_id"])
+    check.assertCountEqual(result["allocation_ids"], [row["allocation_id"] for row in v1["allocations"]])
+    check.assertCountEqual(result["evidence_ids"], [row["evidence_id"] for row in v1["evidence"]])
+    seeds = request["seed_transaction_ids"]
     if not manifest["leads"]:
-        return {"status": "no_attributed_path", "seeds": seed_ids}
-    lead, = manifest["leads"]
-    return {"seeds": seed_ids, "paths": lead["paths"], **evaluate_l9(check, job, v1, lead)}
+        return {"status": "no_attributed_path", "seeds": seeds}
+    published, = v1["evidence"]
+    lead, = [lead for lead in manifest["leads"] if lead["evidence"] == published]
+    transaction_ids = {row["transaction_id"] for row in job["batch"]}
+    check.assertTrue(set(published["transaction_ids"]) <= transaction_ids)
+    check.assertCountEqual(published["transaction_ids"], [row["transaction_id"] for row in v1["allocations"]])
+    return {"seeds": seeds, "paths": lead["paths"], "evidence_id": published["evidence_id"],
+            "attributed_transactions": published["transaction_ids"], **evaluate_l9(check, job, v1, lead)}
+
+
+def check_planted_review(check, outcome, planted):
+    check.assertEqual(outcome.get("paths"), [planted["review_path"]])
+    for account, role in planted["roles"].items():
+        check.assertEqual(outcome["roles"][account], role)
+    for account in planted["bystanders"]:
+        check.assertEqual(outcome["roles"][account], "bystander")
+        check.assertEqual(outcome["outlooks"][account], "possible_bystander")
+        check.assertEqual(outcome["exposure_minor"][account], 0)
 
 
 def run(sample, binary, *, l10_fixture=None):
+    check = TestCase()
     rows = list(background(sample))
     transactions = rows + list(plant("train", "2017-02-21"))
     for prefix in ("g1", "g2"):
@@ -138,6 +166,7 @@ def run(sample, binary, *, l10_fixture=None):
     recovered = 0
     detected_paths = 0
     control_roles = control_bystanders = 0
+    rings = []
     for planted in truth:
         members = set(planted["members"])
         def overlap(candidate):
@@ -154,29 +183,26 @@ def run(sample, binary, *, l10_fixture=None):
                 recovered_ids.add(best.ring.ring_id)
                 recovered += 1
                 report["detected_l9"] = review(binary, test, model, best.ring, best.hints.seed_transaction_ids)
-                detected_paths += bool(report["detected_l9"].get("paths"))
+                check_planted_review(check, report["detected_l9"], planted)
+                detected_paths += 1
 
         known_members = tuple(sorted(members.union(planted["bystanders"])))
         # The control supplies a known review neighborhood and a known observed seed.
         control = CandidateRing("control-" + planted["id"], test.snapshot_id, known_members, 0.0)
         outcome = review(binary, test, model, control, (planted["review_seed"],))
         report["known_membership_l9"] = outcome
-        for account, role in planted["roles"].items():
-            TestCase().assertEqual(outcome["roles"][account], role)
-            control_roles += 1
-        for account in planted["bystanders"]:
-            TestCase().assertEqual(outcome["roles"][account], "bystander")
-            TestCase().assertEqual(outcome["outlooks"][account], "possible_bystander")
-            TestCase().assertEqual(outcome["exposure_minor"][account], 0)
-            control_bystanders += 1
+        check_planted_review(check, outcome, planted)
+        control_roles += len(planted["roles"])
+        control_bystanders += len(planted["bystanders"])
         print(json.dumps(report))
-    print(json.dumps({
+        rings.append(report)
+    summary = {
         "ring_recovery": recovered, "planted_rings": len(truth), "jaccard_threshold": 0.5,
         "matched_candidates_with_attributed_paths": detected_paths,
         "verified_control_roles": control_roles, "verified_control_bystanders": control_bystanders,
-    }))
-    TestCase().assertEqual(recovered, len(truth), "Some planted rings had no qualifying candidate")
-    TestCase().assertEqual(detected_paths, len(truth), "Some automatic seeds produced no attributed path")
+    }
+    print(json.dumps(summary))
+    check.assertEqual(recovered, len(truth), "Some planted rings had no qualifying candidate")
     if l10_fixture is not None:
         from l10_fixture import build_l10_fixture
 
@@ -185,6 +211,7 @@ def run(sample, binary, *, l10_fixture=None):
             json.dump(fixture, output, indent=2, allow_nan=False)
             output.write("\n")
         print(f"Wrote proposed L10 fixture to {l10_fixture}")
+    return {"summary": summary, "rings": rings}
 
 
 if __name__ == "__main__":

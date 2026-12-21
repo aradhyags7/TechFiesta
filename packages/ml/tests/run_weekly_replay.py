@@ -121,6 +121,7 @@ def run(report):
             json.dump({"mode": "synthetic_weekly_replay", "cases": results}, handle, indent=2)
             handle.write("\n")
         print(f"Wrote weekly replay report to {report}")
+    return results
 
 
 if __name__ == "__main__":

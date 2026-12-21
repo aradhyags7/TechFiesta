@@ -2,12 +2,11 @@
 
 import argparse
 import json
-import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import TestCase
 
-from jsonschema import Draft202012Validator
+from run_afce_fixture import invoke, validate
 from run_weekly_replay import build_timeline, utc, weekly_inputs
 from stratum_intelligence.nexus.pipeline import replay_fixture
 from stratum_ml.explainability.alert import EmergenceAlertContext, OperationAlertContext, render_alert
@@ -30,17 +29,27 @@ def run(binary, report):
          "observed_at": snapshot["as_of"], "verified_at": snapshot["as_of"]}
         for account in ("A", "D")
     ]
-    nexus = replay_fixture({
+    payload = {
         "snapshot": snapshot, "graph": graph, "candidate_rings": [candidate, peer],
         "transactions": transactions, "identifier_associations": associations,
-    })
+    }
+    nexus = replay_fixture(payload)
     operation, = nexus.operation_records()
     links = nexus.network_link_records()
     check.assertCountEqual(operation["ring_ids"], [candidate["ring_id"], peer["ring_id"]])
     check.assertEqual(len(links), 1)
     link, = links
     check.assertEqual(link["kind"], "shared_identifier")
+    check.assertCountEqual(operation["evidence_ids"], [row["evidence_id"] for row in associations])
+    check.assertCountEqual(link["evidence_ids"], operation["evidence_ids"])
+    later = utc(datetime.fromisoformat(snapshot["as_of"]) + timedelta(hours=1))
+    late = replay_fixture(dict(payload, identifier_associations=[
+        associations[0], dict(associations[1], verified_at=later),
+    ]))
+    check.assertFalse(late.network_link_records())
+    check.assertFalse(late.operation_records())
     emergence, = chronos.emergence_records()
+    timeline = chronos.timeline_record()
     lineage = {
         tracked.ref.snapshot_id: tracked.ref.ring_id
         for step in chronos.lineage for tracked in step.communities if tracked.identity == chronos.identity
@@ -51,11 +60,11 @@ def run(binary, report):
     job = {
         "batch": transactions, "manifest": {"dataset_id": transactions[0]["dataset_id"], "graph": graph,
                                              "snapshot": snapshot},
-        "request": request, "config": {"candidate": candidate, "observed_at": utc(datetime.now(timezone.utc)),
+        "request": request, "config": {"candidate": candidate, "observed_at": snapshot["as_of"],
                                        "depth": 2, "gap_seconds": 60, "horizon_seconds": 120,
                                        "max_paths": 10, "overlap_bps": 5000},
     }
-    process = subprocess.run([str(binary), "afce"], input=json.dumps(job), capture_output=True, encoding="utf-8", timeout=30)
+    process = invoke(binary, job)
     check.assertEqual(process.returncode, 0, process.stderr)
     response = json.loads(process.stdout)
     check.assertTrue(response["manifest"]["certified"])
@@ -65,18 +74,21 @@ def run(binary, report):
             snapshot["snapshot_id"], operation, links,
             {row["evidence_id"]: row["verified_at"] for row in associations},
         ),
-        emergence_context=EmergenceAlertContext(chronos.timeline_record(), emergence, lineage),
+        emergence_context=EmergenceAlertContext(timeline, emergence, lineage),
     )
-    schemas = Path(__file__).resolve().parents[3] / "contracts/schemas/v1"
-    schema = json.loads((schemas / "investigation/explanation.schema.json").read_text(encoding="utf-8"))
-    Draft202012Validator(schema).validate(alert)
+    for name, record in (
+        ("intelligence/operation", operation), ("intelligence/network-link", link),
+        ("intelligence/timeline", timeline), ("intelligence/emergence", emergence),
+        ("investigation/explanation", alert),
+    ):
+        validate(name, record)
     check.assertCountEqual(alert["evidence_ids"], [*response["v1"]["result"]["evidence_ids"], *operation["evidence_ids"]])
     for expected in ("1,000 USD minor units at source", "early-04-planted-0 → early-04-planted-1",
                      "2-ring operation", "2026-02-09T00:00:00Z", "2026-02-16T01:00:00Z"):
         check.assertIn(expected, alert["text"])
     result = {"mode": "synthetic_combined_case", "candidate": candidate, "snapshot": snapshot,
               "operation": operation, "operation_links": links, "identifier_associations": associations,
-              "timeline": chronos.timeline_record(), "emergence": emergence, "lineage_ring_ids": lineage,
+              "timeline": timeline, "emergence": emergence, "lineage_ring_ids": lineage,
               "afce_request": request, "afce_response": response, "explanation": alert}
     print(json.dumps(alert, ensure_ascii=True))
     if report is not None:
@@ -84,6 +96,7 @@ def run(binary, report):
             json.dump(result, handle, indent=2, allow_nan=False)
             handle.write("\n")
         print(f"Wrote combined case report to {report}")
+    return result
 
 
 if __name__ == "__main__":
