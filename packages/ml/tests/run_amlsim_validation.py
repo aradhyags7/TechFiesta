@@ -22,6 +22,7 @@ from stratum_ml.training.split import AccountLabel, SplitBoundaries, build_chron
 
 DATASET = "amlsim-planted-v1"
 TRUTH = Path(__file__).with_name("fixtures") / "amlsim_planted_truth.json"
+GAP_SECONDS = 600
 
 
 def utc(value):
@@ -85,7 +86,8 @@ def review(binary, graph, model, ring, seed_ids):
         },
         "request": request,
         "config": {"candidate": ring.as_v1_record(), "observed_at": utc(datetime.now(timezone.utc)),
-                   "depth": 3, "gap_seconds": 600, "horizon_seconds": 1200, "max_paths": 50, "overlap_bps": 5000},
+                   "depth": 3, "gap_seconds": GAP_SECONDS, "horizon_seconds": 1200, "max_paths": 50,
+                   "overlap_bps": 5000},
     }
     validate("ml/candidate-ring", job["config"]["candidate"])
     validate("engine/afce-request", request)
@@ -127,7 +129,7 @@ def run(sample, binary):
     boundaries = SplitBoundaries("2017-02-25T00:00:00Z", "2017-03-01T00:00:00Z", "2017-03-15T00:00:00Z")
     split = build_chronological_split(features, labels, boundaries=boundaries)
     model = train_graphsage([train], split, model_version="amlsim-planted-v1", config=GraphSAGEConfig(embedding_dim=4))
-    handoff = prepare_worker_handoff(model, test)
+    handoff = prepare_worker_handoff(model, test, max_forward_gap_seconds=GAP_SECONDS)
 
     truth = json.loads(TRUTH.read_text(encoding="utf-8"))["rings"]
     print(json.dumps({"background_transactions": len(rows), "total_transactions": len(transactions),
@@ -173,6 +175,8 @@ def run(sample, binary):
         "matched_candidates_with_attributed_paths": detected_paths,
         "verified_control_roles": control_roles, "verified_control_bystanders": control_bystanders,
     }))
+    TestCase().assertEqual(recovered, len(truth), "Some planted rings had no qualifying candidate")
+    TestCase().assertEqual(detected_paths, len(truth), "Some automatic seeds produced no attributed path")
 
 
 if __name__ == "__main__":

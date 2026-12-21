@@ -37,13 +37,16 @@ def prepare_worker_handoff(
     *,
     leiden: LeidenConfig = LeidenConfig(),
     max_seeds: int = 1,
+    max_forward_gap_seconds: int = 600,
 ) -> WorkerHandoff:
     """Score one graph and prepare the corresponding v1 records and seed hints."""
     scores = score_graphsage(model, graph)
     if not scores.rows:
         raise ValueError("A worker inference result requires at least one scored account")
     discovery = detect_candidate_rings(graph, scores, config=leiden)
-    hints = suggest_seed_transactions(graph, discovery, max_seeds=max_seeds)
+    hints = suggest_seed_transactions(
+        graph, discovery, max_seeds=max_seeds, max_forward_gap_seconds=max_forward_gap_seconds
+    )
 
     risk_scores = []
     embeddings = []

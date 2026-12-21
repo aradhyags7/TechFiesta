@@ -1,6 +1,9 @@
 """Observed seed hints for the ML-to-AFCE handoff."""
 
+from bisect import bisect_right
+from collections import defaultdict
 from dataclasses import dataclass
+from datetime import timedelta
 
 from stratum_ml.discovery.leiden import CandidateRingBatch
 from stratum_ml.graphs.account_graph import AccountGraph
@@ -32,11 +35,14 @@ class RingSeedHints:
 
 
 def suggest_seed_transactions(
-    graph: AccountGraph, batch: CandidateRingBatch, *, max_seeds: int = 1
+    graph: AccountGraph, batch: CandidateRingBatch, *, max_seeds: int = 1, max_forward_gap_seconds: int = 600
 ) -> tuple[RingSeedHints, ...]:
-    """Prefer incoming boundary transfers, then internal transfers in time order."""
+    """Rank seeds with a plausible next transfer ahead of unlinked receipts."""
     if type(max_seeds) is not int or max_seeds < 1:
         raise ValueError("max_seeds must be a positive integer")
+    if type(max_forward_gap_seconds) is not int or max_forward_gap_seconds < 1:
+        raise ValueError("max_forward_gap_seconds must be a positive integer")
+    gap = timedelta(seconds=max_forward_gap_seconds)
     if (
         graph.dataset_id != batch.dataset_id
         or graph.snapshot_id != batch.snapshot_id
@@ -60,21 +66,36 @@ def suggest_seed_transactions(
                 raise ValueError(f"Account {account_id!r} is repeated in the candidate partition")
             ring_by_account[account_id] = ring.ring_id
 
-    boundary = {ring.ring_id: [] for ring in batch.rings}
-    internal = {ring.ring_id: [] for ring in batch.rings}
-    # AccountGraph carries the snapshot's timestamp and transaction ID order.
-    for transfer in graph.transfers:
-        if transfer.source_account_id == transfer.destination_account_id:
-            continue
+    # AccountGraph carries timestamp and transaction ID order, including parallel transfers.
+    timed_transfers = [
+        (transfer, utc_timestamp_key(transfer.timestamp)) for transfer in graph.transfers
+        if transfer.source_account_id != transfer.destination_account_id
+    ]
+    outgoing_times = defaultdict(list)
+    for transfer, time in timed_transfers:
+        outgoing_times[transfer.source_account_id, transfer.currency].append(time)
+
+    # Buckets order supported boundary, supported internal, then the two fallbacks.
+    ranked = {ring.ring_id: ([], [], [], []) for ring in batch.rings}
+    for transfer, time in timed_transfers:
         ring_id = ring_by_account.get(transfer.destination_account_id)
         if ring_id is None:
             continue
-        target = internal if ring_by_account.get(transfer.source_account_id) == ring_id else boundary
-        if len(target[ring_id]) < max_seeds:
-            target[ring_id].append(transfer.transaction_id)
+        outgoing = outgoing_times.get((transfer.destination_account_id, transfer.currency), ())
+        next_index = bisect_right(outgoing, time)
+        has_continuation = False
+        if next_index < len(outgoing):
+            seconds, fraction = outgoing[next_index]
+            has_continuation = (seconds - time[0], fraction) <= (gap, time[1])
+        priority = 0 if has_continuation else 2
+        if ring_by_account.get(transfer.source_account_id) == ring_id:
+            priority += 1
+        bucket = ranked[ring_id][priority]
+        if len(bucket) < max_seeds:
+            bucket.append(transfer.transaction_id)
 
     hints = []
     for ring in batch.rings:
-        ranked_ids = boundary[ring.ring_id] + internal[ring.ring_id]
+        ranked_ids = [tx_id for bucket in ranked[ring.ring_id] for tx_id in bucket]
         hints.append(RingSeedHints(graph.snapshot_id, ring.ring_id, tuple(ranked_ids[:max_seeds])))
     return tuple(hints)

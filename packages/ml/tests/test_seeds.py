@@ -30,12 +30,23 @@ class SeedHintsTest(unittest.TestCase):
         })
         self.assertEqual(self.ring.as_v1_record(), candidate)
 
-    def test_boundary_inflow_precedes_internal_and_outflow_is_skipped(self):
+    def test_supported_internal_seed_precedes_unsupported_boundary(self):
         batch = replace(self.batch, rings=(replace(self.ring, account_ids=("A", "B")),))
         one, = suggest_seed_transactions(self.graph, batch)
         all_eligible, = suggest_seed_transactions(self.graph, batch, max_seeds=3)
-        self.assertEqual(one.seed_transaction_ids, ("L2-TX-03",))
-        self.assertEqual(all_eligible.seed_transaction_ids, ("L2-TX-03", "L2-TX-01"))
+        self.assertEqual(one.seed_transaction_ids, ("L2-TX-01",))
+        self.assertEqual(all_eligible.seed_transaction_ids, ("L2-TX-01", "L2-TX-03"))
+
+    def test_gap_limit_is_inclusive_and_ignores_tied_timestamps(self):
+        batch = replace(self.batch, rings=(replace(self.ring, account_ids=("A", "B")),))
+        supported, = suggest_seed_transactions(self.graph, batch, max_forward_gap_seconds=300)
+        unsupported, = suggest_seed_transactions(self.graph, batch, max_forward_gap_seconds=299)
+        self.assertEqual(supported.seed_transaction_ids, ("L2-TX-01",))
+        self.assertEqual(unsupported.seed_transaction_ids, ("L2-TX-03",))
+        first, second, third = self.graph.transfers
+        tied = replace(self.graph, transfers=(first, replace(second, timestamp=first.timestamp), third))
+        hints, = suggest_seed_transactions(tied, batch)
+        self.assertEqual(hints.seed_transaction_ids, ("L2-TX-03",))
 
     def test_empty_seed_hints_cannot_become_a_request(self):
         hints, = suggest_seed_transactions(replace(self.graph, transfers=()), self.batch)
