@@ -10,7 +10,13 @@ Read [the local contract](CONTRACT.md) and [scope rules](AGENTS.md) before worki
 
 The [shared fixture](../../contracts/fixtures/minimal/transactions.json) supplies event time. For sources with observation times, the producer must also restrict the input to what was known at the cutoff. Training labels travel separately.
 
-From the repository root in PowerShell, run the snapshot checks with the Python standard library.
+## Account features
+
+`stratum_ml.features.build_account_features` takes a transaction snapshot and a currency. It returns a batch with the source dataset, snapshot, cutoff, currency, and registry version. Use `FEATURE_NAMES` for the fixed vector order or `row.as_dict()` for named values. An optional point-in-time account roster includes accounts without transfers. Optional opening timestamps provide account age in days.
+
+Activity windows cover `(as_of - window, as_of]` in the selected currency. The registry has 12 features covering 24-hour and 7-day inbound and outbound counts, 7-day integer minor-unit totals and distinct counterparties in both directions, 7-day outflow divided by inflow, median forwarding delay, minutes since last known activity, and account age. Forwarding delay measures time to the next strictly later outbound transfer in the same 7-day window. It measures timing only. The ratio is zero when there is inflow and zero outflow, and missing when inflow is zero. Missing delay, activity history, and account age are `None` in the internal rows. The shared `ml/features` contract requires numeric values, so the internal rows need an explicit missing-value encoding before export.
+
+From the repository root in PowerShell, run the snapshot and feature checks with the Python standard library.
 
 ```powershell
 $env:PYTHONPATH = 'packages/ml/src'

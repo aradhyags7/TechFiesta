@@ -10,7 +10,8 @@ from typing import Any
 _UTC_TIMESTAMP = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?Z")
 
 
-def _utc_key(timestamp: str) -> tuple[datetime, str]:
+def utc_timestamp_key(timestamp: str) -> tuple[datetime, str]:
+    """Return a comparable key without discarding fractional seconds."""
     match = _UTC_TIMESTAMP.fullmatch(timestamp)
     if match is None:
         raise ValueError(f"Expected a UTC timestamp ending in Z: {timestamp!r}")
@@ -51,13 +52,13 @@ def build_transaction_snapshot(
     times are available, upstream must also restrict the batch to events
     known by the cutoff. Tied timestamps carry no causal ordering.
     """
-    cutoff = _utc_key(as_of)
+    cutoff = utc_timestamp_key(as_of)
     visible = {}
     for record in transactions:
         if record["schema_version"] != "1.0.0" or record["dataset_id"] != dataset_id:
             raise ValueError("Snapshot requires v1 transaction records from its own dataset")
         timestamp = record["timestamp"]
-        event_time = _utc_key(timestamp)
+        event_time = utc_timestamp_key(timestamp)
         if event_time > cutoff:
             continue
 
