@@ -50,6 +50,12 @@ The synthetic [snapshot fixture](tests/fixtures/chronological_split.json) and [l
 
 `stratum_ml.explainability.lightgbm_shap.explain_lightgbm` takes the same model and feature batch as scoring. It returns a base value, raw margin, and signed contribution for every feature in registry order, alongside each observed feature value. It carries the dataset, snapshot, feature version, and model version. The [native LightGBM contribution API](https://lightgbm.readthedocs.io/en/v4.6.0/Parameters.html#predict_contrib) supplies TreeSHAP values with the base value in the final column. The explainer checks that the base value plus contributions equals the raw margin within `1e-10` absolute or relative tolerance. Applying the sigmoid to the raw margin gives the score returned by `score_lightgbm`. Contributions describe the fitted model and carry no financial attribution.
 
+## L3 graph inputs
+
+`stratum_ml.graphs.account_graph.build_account_graph` takes a transaction snapshot and its matching feature batch. Nodes are ordered by account ID within each snapshot. `node_values` and `missing_mask` align by node and by the existing 12-feature registry. Missing values use a zero placeholder with a `True` mask entry, and observed zeros have a `False` entry. Keep the mask alongside the values when preparing model inputs. Labels remain in the separate chronological split.
+
+`forward_edge_index` stores source indices in its first row and destination indices in its second row. Each column aligns with an original transaction in `transfers`. The graph includes observed transfers in the batch currency through the cutoff and keeps parallel transactions and isolated accounts. `reverse_edge_index` swaps the two index rows for a separate message-passing relation. Use `transfers` for observed direction, IDs, timestamps, and amounts. Account indices belong to their snapshot. Join across snapshots by dataset and account ID.
+
 From the repository root in PowerShell, install the [L2 dependencies](requirements-lightgbm.txt) in a local Python environment and run the ML checks there.
 
 ```powershell

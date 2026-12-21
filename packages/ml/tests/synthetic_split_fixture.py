@@ -9,15 +9,18 @@ from stratum_ml.training.split import AccountLabel, SplitBoundaries
 FIXTURES = Path(__file__).with_name("fixtures")
 
 
-def load_chronological_fixture():
+def load_snapshot_fixture():
     fixture = json.loads((FIXTURES / "chronological_split.json").read_text(encoding="utf-8"))
-    label_records = json.loads((FIXTURES / "chronological_labels.json").read_text(encoding="utf-8"))
-    batches = [
-        build_account_features(
-            build_transaction_snapshot(fixture["transactions"], dataset_id=fixture["dataset_id"], **snapshot),
-            currency=fixture["currency"],
-        )
+    snapshots = [
+        build_transaction_snapshot(fixture["transactions"], dataset_id=fixture["dataset_id"], **snapshot)
         for snapshot in fixture["snapshots"]
     ]
+    batches = [build_account_features(snapshot, currency=fixture["currency"]) for snapshot in snapshots]
+    return snapshots, batches, SplitBoundaries(**fixture["boundaries"])
+
+
+def load_chronological_fixture():
+    _, batches, boundaries = load_snapshot_fixture()
+    label_records = json.loads((FIXTURES / "chronological_labels.json").read_text(encoding="utf-8"))
     labels = [AccountLabel(**record) for record in label_records]
-    return batches, labels, SplitBoundaries(**fixture["boundaries"])
+    return batches, labels, boundaries
