@@ -11,6 +11,7 @@ from ..spectra.inputs import _timestamp_key
 from ..spectra.pipeline import SpectraResult
 from ..spectra.role_rules import RoleProposal
 from .evolution import NetworkEvolution, SnapshotMetrics
+from .lineage import CommunityOverlap, CommunityRef
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,13 @@ class SnapshotIntelligence:
     metrics: SnapshotMetrics
     aegis: AegisResult | None
     concentration: tuple[FlowConcentration, ...] = ()
+
+    @property
+    def community_ref(self) -> CommunityRef | None:
+        if self.aegis is None:
+            return None
+        inputs = self.aegis.spectra.inputs
+        return CommunityRef(inputs.snapshot_id, inputs.ring_id)
 
     @property
     def candidate_score(self) -> float | None:
@@ -119,13 +127,16 @@ class RunComparison:
 class IntelligenceChange:
     previous: SnapshotIntelligence
     current: SnapshotIntelligence
+    continuation: CommunityOverlap | None = None
 
     def _same_ring(self) -> bool:
-        before, after = self.previous.aegis, self.current.aegis
-        return (
-            before is not None
-            and after is not None
-            and before.spectra.inputs.ring_id == after.spectra.inputs.ring_id
+        before, after = self.previous.community_ref, self.current.community_ref
+        if before is None or after is None:
+            return False
+        return before.ring_id == after.ring_id or (
+            self.continuation is not None
+            and self.continuation.previous == before
+            and self.continuation.current == after
         )
 
     @property
@@ -221,7 +232,10 @@ def _attach(metrics: SnapshotMetrics, spectra: SpectraResult) -> SnapshotIntelli
 
 
 def enrich_evolution(
-    evolution: NetworkEvolution, spectra_results: Iterable[SpectraResult]
+    evolution: NetworkEvolution,
+    spectra_results: Iterable[SpectraResult],
+    *,
+    continuations: Iterable[CommunityOverlap] = (),
 ) -> IntelligenceEvolution:
     """Attach at most one candidate ring's evidence per snapshot in this series."""
     by_snapshot = {}
@@ -237,7 +251,13 @@ def enrich_evolution(
     for metrics in evolution.snapshots:
         result = by_snapshot.get(metrics.snapshot.snapshot_id)
         points.append(_attach(metrics, result) if result else SnapshotIntelligence(metrics, None))
+    links = {(link.previous, link.current): link for link in continuations}
     return IntelligenceEvolution(
         evolution, tuple(points),
-        tuple(IntelligenceChange(previous, current) for previous, current in pairwise(points)),
+        tuple(
+            IntelligenceChange(
+                previous, current, links.get((previous.community_ref, current.community_ref)),
+            )
+            for previous, current in pairwise(points)
+        ),
     )

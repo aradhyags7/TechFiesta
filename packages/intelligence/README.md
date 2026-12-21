@@ -350,7 +350,8 @@ for account in comparison.accounts:
           account.exposure_change_minor, account.current.outlook)
 ```
 
-Score and role changes require both adjacent results to have the same ring ID.
+Score and role changes require both adjacent results to have the same ring ID
+or a matching Chronos continuation supplied through `continuations`.
 Missing results leave observed metrics available and intelligence changes undefined.
 For exposure and participation changes, select the two comparable AFCE runs
 explicitly. Account comparisons use account IDs and currencies present in both
@@ -508,3 +509,38 @@ the estimate and evidence availability for retrospective review. Export to
 the [v1 emergence schema](../../contracts/schemas/v1/intelligence/emergence.schema.json)
 requires a recorded detection at or after `evidence_ready_at`. Availability
 details and the underlying change-point observations remain in the Python result.
+
+## Replay a Chronos timeline
+
+From the repository root with the Spectra prerequisites installed, run the
+[synthetic timeline fixture](tests/fixtures/chronos-timeline-inputs.json).
+
+```powershell
+$env:PYTHONPATH = "packages/intelligence/src"
+python -m stratum_intelligence.chronos.timeline packages/intelligence/tests/fixtures/chronos-timeline-inputs.json
+```
+
+The command prints a [fixture response](tests/fixtures/chronos-timeline-output.json)
+containing one validated v1 timeline and a list of validated v1 emergence
+records. The response object groups those records for the command. The shared
+timeline includes the origin ring ID and the ordered snapshots carrying that
+identity. The fixture demonstrates two community renames and a change with
+evidence arriving after the confirming cutoff.
+
+For Python callers, `run_chronos` accepts prepared snapshots and candidate
+rings. Select a community by snapshot ID and ring ID with `anchor=CommunityRef(...)`.
+Chronos resolves the anchor to its originating identity. The result retains
+the full supplied lineage, including terminal events, and limits the exported
+snapshot list to that identity. Observed metrics summarize the transaction
+windows supplied by the caller. Use windows for the investigation graph in
+scope.
+
+Supply validated `SpectraResult` objects as `spectra_results` to attach account
+roles and Aegis evidence. The fixture uses the optional `spectra` list of
+existing Spectra input payloads. Use `runs_by_snapshot` for explicit forwarding
+run selection. For emergence, supply `available_at` for the evidence in scope
+and a `RecordedDetection` for each logged event. Each log entry names the
+metric, dimension, confirming snapshot and recorded detection time. A replay
+without detection logs can retain estimates in Python when availability is
+known. The v1 response contains recorded detections, and identical timestamp
+records appear once even if several signals support them.

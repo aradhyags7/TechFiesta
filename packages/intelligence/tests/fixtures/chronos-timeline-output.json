@@ -1,0 +1,15 @@
+{
+  "timeline": {
+    "schema_version": "1.0.0",
+    "ring_id": "ring-start",
+    "snapshot_ids": ["snap-01", "snap-02", "snap-03", "snap-04", "snap-05", "snap-06"]
+  },
+  "emergence": [
+    {
+      "schema_version": "1.0.0",
+      "ring_id": "ring-start",
+      "estimated_at": "2026-01-06T00:00:00Z",
+      "detected_at": "2026-01-08T09:00:00Z"
+    }
+  ]
+}
