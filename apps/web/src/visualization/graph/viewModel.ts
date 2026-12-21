@@ -5,7 +5,8 @@
  * Rules: observed amount and attributed amount stay separate; parallel edges
  * keep their own transaction ID; missing scores/roles stay undefined.
  */
-import type { AccountRole, FlowAllocation, RiskScore, Transaction } from "@/api/generated/contracts";
+import type { AccountRole, CandidateRing, FlowAllocation, RiskScore, Snapshot, Transaction } from "@/api/generated/contracts";
+import type { PlaybackState } from "@/stores/playback";
 
 export interface GraphNodeVM {
   id: string; // account_id
@@ -53,6 +54,29 @@ export function scoresAsOf(scores: RiskScore[] | undefined, asOf: string | null)
     if (!kept || s.as_of > kept.as_of) latest.set(s.account_id, s);
   }
   return [...latest.values()];
+}
+
+/**
+ * Supplied score of a case's ring at the replay cursor: the latest one whose
+ * snapshot the replay has reached. Undefined when there is none, or when the
+ * snapshot's time is unknown. With no replay running, the latest score applies.
+ */
+export function ringScoreAsOf(
+  ringIds: string[],
+  rings: CandidateRing[],
+  snapshots: Snapshot[],
+  { status, asOf }: Pick<PlaybackState, "status" | "asOf">,
+): number | undefined {
+  const times = new Map(snapshots.map((s) => [s.snapshot_id, s.as_of]));
+  const replaying = asOf !== null || status !== "idle"; // started, even if no event has arrived yet
+  let latest: { score: number; at: string } | undefined;
+  for (const ring of rings) {
+    if (!ringIds.includes(ring.ring_id)) continue;
+    const at = times.get(ring.snapshot_id) ?? "";
+    if (replaying && (!at || !asOf || at > asOf)) continue;
+    if (!latest || at > latest.at) latest = { score: ring.score, at };
+  }
+  return latest?.score;
 }
 
 export function buildGraphVM(input: {

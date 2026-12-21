@@ -6,7 +6,8 @@ const inspector = (page: Page) => page.getByRole("complementary", { name: "Conte
 
 async function openCommandCenter(page: Page) {
   await page.goto("/");
-  await expect(overview(page)).toHaveAttribute("data-ready", "true");
+  // The first load after the server starts is slow: 3.4 s here, longer on a busy or throttled laptop.
+  await expect(overview(page)).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
 }
 
 /** Screen position of each labelled account, rounded to whole pixels. */
@@ -147,4 +148,28 @@ test("every play after a seek delivers events", async ({ page }) => {
   }
   expect(log.filter((l) => l.startsWith("warning"))).toEqual([]);
   expect(log.filter((l) => l.includes("-> playing"))).toHaveLength(8);
+});
+
+test("the case queue hides ring scores until the replay reaches their snapshot", async ({ page }) => {
+  await openCommandCenter(page);
+  const scores = page.getByText(/^supplied score: /);
+  const known = ["supplied score: 0.87", "supplied score: 0.61"];
+  const hidden = ["supplied score: Unavailable", "supplied score: Unavailable"];
+  await expect(scores).toHaveText(known);
+  await page.getByRole("button", { name: /^S1 / }).click();
+  await expect(scores).toHaveText(hidden);
+  await expect(page.getByText("CASE-001")).toBeVisible();
+  await expect(page.getByText("CASE-002")).toBeVisible();
+  await page.getByRole("button", { name: /^S3 / }).click();
+  await expect(scores).toHaveText(known);
+  await page.getByRole("button", { name: /^S1 / }).click();
+  await expect(scores).toHaveText(hidden);
+  await page.getByRole("button", { name: "Reset replay" }).click();
+  await expect(scores).toHaveText(known);
+
+  await page.getByLabel("Speed").selectOption("8");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(scores).toHaveText(hidden);
+  await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
+  await expect(scores).toHaveText(hidden); // the last event is 10:58; the ring snapshot is 11:00
 });

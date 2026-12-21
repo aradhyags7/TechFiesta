@@ -6,19 +6,19 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { caseSearch, type OpenCaseState } from "@/app/deepLink";
 import { getSource } from "@/api/client";
-import { useCandidateRings, useCases, useRiskScores } from "@/api/queries";
-import { useVisibleTransactions } from "@/hooks/useVisibleTransactions";
+import { useCandidateRings, useCases, useRiskScores, useSnapshots } from "@/api/queries";
+import { useReplayCursor, useVisibleTransactions } from "@/hooks/useVisibleTransactions";
 import { usePlayback } from "@/stores/playback";
 import { useInvestigation } from "@/stores/investigation";
 import { NetworkOverview } from "@/visualization/graph/NetworkOverview";
 import { useStableLayout } from "@/visualization/layouts/useStableLayout";
-import { buildGraphVM, scoresAsOf } from "@/visualization/graph/viewModel";
+import { buildGraphVM, ringScoreAsOf, scoresAsOf } from "@/visualization/graph/viewModel";
 import { AccountTable } from "@/components/tables/AccountTable";
 import { TransactionTable } from "@/components/tables/TransactionTable";
 import { Legend } from "@/components/panels/Legend";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorState, LoadingState, ProvenanceBadge, StreamNotice } from "@/components/feedback/Provenance";
+import { EmptyState, ErrorState, LoadingState, Missing, ProvenanceBadge, StreamNotice } from "@/components/feedback/Provenance";
 
 export function CommandCenterView() {
   const { query, visible, asOf } = useVisibleTransactions();
@@ -90,6 +90,9 @@ export function CommandCenterView() {
 function CaseQueue() {
   const cases = useCases();
   const rings = useCandidateRings().data ?? [];
+  const snapshots = useSnapshots().data ?? [];
+  const asOf = useReplayCursor();
+  const status = usePlayback((s) => s.status);
   const openCaseId = useInvestigation((s) => s.caseId);
   const select = useInvestigation((s) => s.select);
   const navigate = useNavigate();
@@ -101,7 +104,7 @@ function CaseQueue() {
       {cases.data?.length === 0 && <EmptyState title="No cases in the queue" />}
       <ul className="divide-y divide-border">
         {(cases.data ?? []).map((c) => {
-          const ring = rings.find((r) => c.ring_ids.includes(r.ring_id));
+          const score = ringScoreAsOf(c.ring_ids, rings, snapshots, { status, asOf });
           return (
             <li key={c.case_id} className="space-y-1 p-3 text-sm">
               <div className="flex items-center justify-between">
@@ -110,7 +113,7 @@ function CaseQueue() {
               </div>
               <div className="flex justify-between text-xs text-fg-muted">
                 <span>ring {c.ring_ids.join(", ")}</span>
-                <span>supplied score: {ring ? ring.score.toFixed(2) : "Unavailable"}</span>
+                <span>supplied score: {score?.toFixed(2) ?? <Missing />}</span>
               </div>
               <Button
                 size="sm"
