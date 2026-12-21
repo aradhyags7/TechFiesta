@@ -37,4 +37,4 @@ try {
 python -B packages/ml/tools/amlsim_extract.py extract $work $output
 ```
 
-The work and output paths must be new directories outside the repository. The extractor reconciles the Java log with the simulator's daily completion counts and publishes the manifest with the finished artifacts. Retain the simulator working directory to check source hashes. Weekly lineage, model fit, and benchmark metrics are outside this extraction step.
+The work and output paths must be new directories outside the repository. The extractor reconciles the Java log with the simulator's daily completion counts and publishes the manifest with the finished artifacts. Retain the simulator working directory to check source hashes and build the [account labels and split plan](amlsim-benchmark-labels.md).
