@@ -120,8 +120,8 @@ def train_lightgbm(
     )
 
 
-def score_lightgbm(model: LightGBMModel, batch: AccountFeatureBatch) -> LightGBMScoreBatch:
-    """Score all rows from a compatible snapshot at or after the training freeze."""
+def prediction_matrix(model: LightGBMModel, batch: AccountFeatureBatch) -> np.ndarray:
+    """Prepare the same validated matrix for scoring and explanations."""
     if batch.dataset_id != model.dataset_id or batch.currency != model.currency:
         raise ValueError("Scoring requires the same dataset and currency as training")
     if batch.feature_version != model.feature_version or batch.feature_version != FEATURE_VERSION:
@@ -130,10 +130,16 @@ def score_lightgbm(model: LightGBMModel, batch: AccountFeatureBatch) -> LightGBM
         raise ValueError("LightGBM model feature order does not match the registry")
     if utc_timestamp_key(batch.as_of) < utc_timestamp_key(model.training_label_cutoff):
         raise ValueError("Scoring cutoff precedes the training freeze")
+    return _feature_matrix(batch.rows)
+
+
+def score_lightgbm(model: LightGBMModel, batch: AccountFeatureBatch) -> LightGBMScoreBatch:
+    """Score all rows from a compatible snapshot at or after the training freeze."""
+    matrix = prediction_matrix(model, batch)
 
     rows = ()
     if batch.rows:
-        scores = model.booster.predict(_feature_matrix(batch.rows), num_threads=1)
+        scores = model.booster.predict(matrix, num_threads=1)
         rows = tuple(
             LightGBMAccountScore(row.account_id, float(score))
             for row, score in zip(batch.rows, scores, strict=True)

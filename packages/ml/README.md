@@ -48,6 +48,8 @@ The synthetic [snapshot fixture](tests/fixtures/chronological_split.json) and [l
 
 `score_lightgbm` takes the fitted model and a compatible feature batch from the training freeze or later. It returns a score for each account with the snapshot, cutoff, and model version. Scores are uncalibrated binary-model outputs. The fitted booster stays in memory for model attribution. The [LightGBM Python API](https://lightgbm.readthedocs.io/en/v4.6.0/Python-API.html) defines the training and scoring interface.
 
+`stratum_ml.explainability.lightgbm_shap.explain_lightgbm` takes the same model and feature batch as scoring. It returns a base value, raw margin, and signed contribution for every feature in registry order, alongside each observed feature value. It carries the dataset, snapshot, feature version, and model version. The [native LightGBM contribution API](https://lightgbm.readthedocs.io/en/v4.6.0/Parameters.html#predict_contrib) supplies TreeSHAP values with the base value in the final column. The explainer checks that the base value plus contributions equals the raw margin within `1e-10` absolute or relative tolerance. Applying the sigmoid to the raw margin gives the score returned by `score_lightgbm`. Contributions describe the fitted model and carry no financial attribution.
+
 From the repository root in PowerShell, install the [L2 dependencies](requirements-lightgbm.txt) in a local Python environment and run the ML checks there.
 
 ```powershell
