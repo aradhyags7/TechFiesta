@@ -1,8 +1,9 @@
 /** Bottom strip: play / pause / seek / speed / as-of. Drives the replay driver. */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Pause, Play, RotateCcw, SkipBack } from "lucide-react";
 import { usePlayback } from "@/stores/playback";
-import { useSnapshots, useTransactions } from "@/api/queries";
+import { useTransactions } from "@/api/queries";
+import { useSeek } from "@/hooks/useSeek";
 import { createFixtureReplay } from "@/visualization/simulation/fixtureReplay";
 import { watchReplay } from "@/visualization/simulation/replayWatch";
 import { useInvestigation } from "@/stores/investigation";
@@ -10,10 +11,10 @@ import { formatUtc } from "@/utils/time";
 import { Button } from "@/components/ui/button";
 
 export function PlaybackBar() {
-  const { status, speed, asOf, events, play, pause, setSpeed, seek, reset, generation } = usePlayback();
+  const { status, speed, asOf, events, play, pause, setSpeed, reset, generation } = usePlayback();
   const setSnapshot = useInvestigation((s) => s.setSnapshot);
   const transactions = useTransactions().data;
-  const snapshots = useSnapshots().data ?? [];
+  const { snapshots: sorted, seek } = useSeek();
   // One driver per (data, status, generation, speed). Restarting resumes from the
   // current as-of cursor, and cleanup guarantees a single render loop.
   useEffect(() => {
@@ -33,11 +34,10 @@ export function PlaybackBar() {
     [],
   );
 
-  const sorted = useMemo(() => [...snapshots].sort((a, b) => a.as_of.localeCompare(b.as_of)), [snapshots]);
-
   return (
     <footer className="flex h-12 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs" aria-label="Playback controls">
-      {status === "playing" ? (
+      {/* "buffering": a seek is loading its snapshot and will resume. */}
+      {status === "playing" || status === "buffering" ? (
         <Button size="icon" variant="outline" aria-label="Pause" onClick={pause}><Pause /></Button>
       ) : (
         <Button size="icon" variant="outline" aria-label="Play" onClick={play} disabled={status === "ended"}><Play /></Button>
@@ -54,7 +54,7 @@ export function PlaybackBar() {
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto" role="group" aria-label="Seek to snapshot">
         <SkipBack className="size-3.5 text-fg-muted" />
         {sorted.map((s) => (
-          <Button key={s.snapshot_id} size="sm" variant="ghost" onClick={() => { seek(s.as_of); setSnapshot(s.snapshot_id); }}>
+          <Button key={s.snapshot_id} size="sm" variant="ghost" onClick={() => void seek(s)}>
             {s.snapshot_id} · {formatUtc(s.as_of)}
           </Button>
         ))}

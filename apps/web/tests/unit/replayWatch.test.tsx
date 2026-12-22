@@ -108,10 +108,25 @@ describe("playback bar", () => {
     await openAndSeek();
     for (let i = 0; i < 10; i++) {
       await waitFor(() => expect(store().events.length).toBeGreaterThan(0));
+      fireEvent.click(screen.getByRole("button", { name: "Pause" }));
       fireEvent.click(screen.getByRole("button", { name: /^S1 / }));
       expect(store().events).toHaveLength(0);
+      await waitFor(() => expect(store().status).toBe("paused"));
       fireEvent.click(screen.getByRole("button", { name: "Play" }));
     }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("resumes by itself after a seek made while playing", async () => {
+    await openAndSeek();
+    for (let i = 0; i < 5; i++) {
+      await waitFor(() => expect(store().events.length).toBeGreaterThan(0));
+      const generation = store().generation;
+      fireEvent.click(screen.getByRole("button", { name: /^S1 / }));
+      expect(store()).toMatchObject({ generation: generation + 1, events: [], status: "buffering" });
+      await waitFor(() => expect(store().status).toBe("playing"));
+    }
+    await waitFor(() => expect(store().events.length).toBeGreaterThan(0));
     expect(warn).not.toHaveBeenCalled();
   });
 });

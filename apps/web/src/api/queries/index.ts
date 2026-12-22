@@ -13,13 +13,16 @@ export const candidateRingsQuery = (snapshotId?: string) =>
 export const snapshotsQuery = () => queryOptions({ queryKey: qk.snapshots(), queryFn: () => src().listSnapshots() });
 export const afceQuery = (runId: string) =>
   queryOptions({ queryKey: qk.afce(runId), queryFn: async () => (await src().getAfceResult(runId)) ?? null });
+export const transactionsQuery = (asOf?: string) =>
+  queryOptions({ queryKey: qk.transactions(asOf), queryFn: () => src().listTransactions({ asOf }) });
+export const rolesQuery = (ringId: string, snapshotId: string) =>
+  queryOptions({ queryKey: qk.roles(ringId, snapshotId), queryFn: () => src().listAccountRoles(ringId, snapshotId) });
 export const evidenceQuery = (ids: string[]) =>
   queryOptions({ queryKey: qk.evidence(ids), queryFn: () => src().listEvidence(ids) });
 
 export const useScenario = () => useQuery({ queryKey: qk.scenario(), queryFn: () => src().getScenario() });
 export const useSnapshots = () => useQuery(snapshotsQuery());
-export const useTransactions = (asOf?: string) =>
-  useQuery({ queryKey: qk.transactions(asOf), queryFn: () => src().listTransactions({ asOf }) });
+export const useTransactions = (asOf?: string) => useQuery(transactionsQuery(asOf));
 export const useCases = () => useQuery({ queryKey: qk.cases(), queryFn: () => src().listCases() });
 export const useCase = (caseId: string | null) =>
   useQuery({ ...caseQuery(caseId ?? ""), enabled: !!caseId });
@@ -32,11 +35,7 @@ export const useRiskScores = (accountIds: string[]) =>
     enabled: accountIds.length > 0,
   });
 export const useAccountRoles = (ringId: string | null, snapshotId: string | null) =>
-  useQuery({
-    queryKey: qk.roles(ringId ?? "", snapshotId ?? ""),
-    queryFn: () => src().listAccountRoles(ringId!, snapshotId!),
-    enabled: !!ringId && !!snapshotId,
-  });
+  useQuery({ ...rolesQuery(ringId ?? "", snapshotId ?? ""), enabled: !!ringId && !!snapshotId });
 export const useAfceResult = (runId: string | null) =>
   useQuery({ ...afceQuery(runId ?? ""), enabled: !!runId });
 export const useFlowAllocations = (runId: string | null) =>
@@ -49,9 +48,10 @@ export const useBystanders = (runId: string | null) =>
   useQuery({ queryKey: qk.bystanders(runId ?? ""), queryFn: () => src().listBystanderAssessments(runId!), enabled: !!runId });
 export const useExplanations = (caseId: string | null) =>
   useQuery({ queryKey: qk.explanations(caseId ?? ""), queryFn: () => src().listExplanations(caseId!), enabled: !!caseId });
+/** A ring with no timeline or emergence record is cached as null, not treated as an error. */
 export const useTimeline = (ringId: string | null) =>
-  useQuery({ queryKey: qk.timeline(ringId ?? ""), queryFn: () => src().getTimeline(ringId!), enabled: !!ringId });
+  useQuery({ queryKey: qk.timeline(ringId ?? ""), queryFn: async () => (await src().getTimeline(ringId!)) ?? null, enabled: !!ringId });
 export const useEmergence = (ringId: string | null) =>
-  useQuery({ queryKey: qk.emergence(ringId ?? ""), queryFn: () => src().getEmergence(ringId!), enabled: !!ringId });
+  useQuery({ queryKey: qk.emergence(ringId ?? ""), queryFn: async () => (await src().getEmergence(ringId!)) ?? null, enabled: !!ringId });
 export const useFingerprints = () => useQuery({ queryKey: qk.fingerprints(), queryFn: () => src().listFingerprints() });
 export const useNetworkLinks = () => useQuery({ queryKey: qk.networkLinks(), queryFn: () => src().listNetworkLinks() });

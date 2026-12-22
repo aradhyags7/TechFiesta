@@ -82,7 +82,8 @@ export interface InvestigationState {
   setSnapshot: (snapshotId: string | null) => void;
   setRun: (runId: string | null) => void;
   setScenario: (scenarioId: string | null) => void;
-  select: (s: Selection) => void;
+  /** Opens the inspector for anything but "none", unless `open` is false. */
+  select: (s: Selection, opts?: { open?: boolean }) => void;
   hover: (s: Selection) => void;
   setMode: (m: EncodingMode) => void;
   setFilters: (f: Partial<Filters>) => void;
@@ -122,7 +123,8 @@ export const useInvestigation = create<InvestigationState>()((set) => ({
   setRun: (runId) => set({ runId }),
   setScenario: (scenarioId) => set({ scenarioId }),
   // Clearing the selection leaves the inspector as it is.
-  select: (selection) => set((s) => ({ selection, inspectorOpen: selection.kind !== "none" ? true : s.inspectorOpen })),
+  select: (selection, { open = true } = {}) =>
+    set((s) => ({ selection, inspectorOpen: open && selection.kind !== "none" ? true : s.inspectorOpen })),
   hover: (hovered) => set({ hovered }),
   setMode: (mode) => set({ mode }),
   setFilters: (f) => set((s) => ({ filters: { ...s.filters, ...f } })),

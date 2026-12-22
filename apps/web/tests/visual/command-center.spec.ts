@@ -139,15 +139,26 @@ test("every play after a seek delivers events", async ({ page }) => {
   const log: string[] = [];
   page.on("console", (m) => m.text().startsWith("[replay]") && log.push(`${m.type()} ${m.text()}`));
   await openCommandCenter(page);
-  await page.getByLabel("Speed").selectOption("8");
-  for (let i = 0; i < 8; i++) {
+  await page.getByLabel("Speed").selectOption("0.5"); // slow enough not to end during the test
+  for (let i = 0; i < 4; i++) {
     await page.getByRole("button", { name: /^S1 / }).click();
+    await expect(page.getByText("status: paused")).toBeVisible();
     await expect(page.getByText("events: 0")).toBeVisible();
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await expect(page.getByText(/^events: [1-9]/), log.join("\n")).toBeVisible();
+    await page.getByRole("button", { name: "Pause" }).click();
+  }
+  // A seek made while playing loads the snapshot, then resumes by itself.
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  for (let i = 0; i < 4; i++) {
+    const generation = Number((await page.getByText(/^gen: \d+$/).textContent())!.slice(5));
+    await page.getByRole("button", { name: /^S1 / }).click();
+    await expect(page.getByText(`gen: ${generation + 1}`)).toBeVisible();
+    await expect(page.getByText("status: playing")).toBeVisible();
+    await expect(page.getByText(/^events: [1-9]/), log.join("\n")).toBeVisible();
   }
   expect(log.filter((l) => l.startsWith("warning"))).toEqual([]);
-  expect(log.filter((l) => l.includes("-> playing"))).toHaveLength(8);
+  expect(log.filter((l) => l.includes("-> playing"))).toHaveLength(9);
 });
 
 test("ring scores appear and rise as the replay reaches their snapshots", async ({ page }) => {
