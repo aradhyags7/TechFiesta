@@ -4,7 +4,7 @@
  * never the records behind it.
  */
 import { useMemo, useState } from "react";
-import { useAccountRoles, useCase, useEvidence, useFlowAllocations, useRiskScores } from "@/api/queries";
+import { useCase, useEvidence } from "@/api/queries";
 import { GraphFilters } from "@/components/controls/GraphFilters";
 import { EmptyState, ErrorState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { EvidenceList } from "@/components/panels/EvidenceList";
@@ -13,23 +13,19 @@ import { TransactionTable } from "@/components/tables/TransactionTable";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
+import { useCaseGraph } from "@/hooks/useCaseGraph";
 import { useVisibleTransactions } from "@/hooks/useVisibleTransactions";
 import { NO_FILTERS, useInvestigation } from "@/stores/investigation";
 import { formatUtc } from "@/utils/time";
 import { CaseGraph } from "@/visualization/graph/CaseGraph";
-import { filterGraph, isFiltered } from "@/visualization/graph/filterGraph";
+import { isFiltered } from "@/visualization/graph/filterGraph";
 import { moneyPath, type Highlight } from "@/visualization/graph/moneyPath";
-import { loadedNeighborhood } from "@/visualization/graph/neighborhood";
-import { buildGraphVM, scoresAsOf } from "@/visualization/graph/viewModel";
 import { timeLayout } from "@/visualization/layouts/timeLayout";
-import { useStableLayout } from "@/visualization/layouts/useStableLayout";
 
 const NONE: string[] = [];
-/** The shared force layout is spaced for the large overview. A case graph needs room for labels. */
-const FORCE_SPACING = 3;
 
 export function NetworkExplorerView() {
-  const { caseId, selection, mode, filters, expansion, setFilters, setExpanded } = useInvestigation();
+  const { caseId, selection, mode, filters, setFilters, setExpanded } = useInvestigation();
   const { ringId, ring, isLoading, snapshotId, runId, runIsLater, asOf } = useCaseAtCursor();
   const { query, visible } = useVisibleTransactions();
   const [asTable, setAsTable] = useState(false);
@@ -38,31 +34,15 @@ export function NetworkExplorerView() {
   const [showFilters, setShowFilters] = useState(false);
   const [showEvidence, setShowEvidence] = useState(true);
 
-  const ringAccounts = ring?.account_ids ?? NONE;
-  const ringSet = useMemo(() => new Set(ringAccounts), [ringAccounts]);
-  const around = useMemo(() => loadedNeighborhood(visible, ringAccounts, expansion), [visible, ringAccounts, expansion]);
-  const scores = useRiskScores([...around.accounts]).data;
-  const roles = useAccountRoles(ringId, snapshotId).data;
-  const allocations = useFlowAllocations(runId).data;
-  const all = useMemo(
-    () =>
-      buildGraphVM({
-        transactions: visible,
-        riskScores: scoresAsOf(scores, asOf),
-        roles,
-        allocations: runId ? allocations : undefined,
-        accountFilter: around.accounts,
-      }),
-    [visible, scores, asOf, roles, allocations, runId, around],
-  );
-  const graph = useMemo(() => filterGraph(all, filters), [all, filters]);
-
-  // Laid out before filtering, so a filter never moves what stays on screen.
-  const settled = useStableLayout(all);
-  const positions = useMemo(() => {
-    if (byTime) return timeLayout(all);
-    return new Map([...settled].map(([id, [x, y]]) => [id, [x * FORCE_SPACING, y * FORCE_SPACING] as const]));
-  }, [byTime, all, settled]);
+  const { all, graph, around, ringSet, forcePositions } = useCaseGraph({
+    transactions: visible,
+    ringId,
+    ringAccounts: ring?.account_ids,
+    snapshotId,
+    runId,
+    asOf,
+  });
+  const positions = useMemo(() => (byTime ? timeLayout(all) : forcePositions), [byTime, all, forcePositions]);
 
   const evidenceIds = useCase(caseId).data?.evidence_ids ?? NONE;
   const evidence = useEvidence(evidenceIds).data;
