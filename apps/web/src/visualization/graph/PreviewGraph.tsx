@@ -10,7 +10,7 @@ import { useMemo } from "react";
 import { forceCenter, forceLink, forceManyBody, forceSimulation, forceCollide } from "d3";
 import type { GraphVM } from "./viewModel";
 import { isSelected, useInvestigation, type EncodingMode } from "@/stores/investigation";
-import { color, riskColor, roleStyle } from "@/styles/tokens";
+import { color, noRoleStyle, riskColor, roleStyle } from "@/styles/tokens";
 import { formatMinor } from "@/utils/money";
 
 interface Props {
@@ -101,7 +101,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
         if (!p) return null;
         const sel = isSelected(selection, "account", n.id);
         const fill =
-          mode === "role" ? (n.role ? roleStyle[n.role].color : color.unknown) : riskColor(n.riskScore);
+          mode === "role" ? (n.role ? roleStyle[n.role].color : noRoleStyle.color) : riskColor(n.riskScore);
         const r = 7 + Math.min(8, n.degree * 1.5); // size = degree (display quantity, not judgment)
         return (
           <g
@@ -118,7 +118,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
             <circle r={r} fill={fill} fillOpacity={0.9} stroke={color.canvas} strokeWidth={2} />
             {mode === "role" && (
               <text y={4} textAnchor="middle" fontSize={9} fill={color.canvas}>
-                {n.role ? roleStyle[n.role].glyph : "?"}
+                {n.role ? roleStyle[n.role].glyph : noRoleStyle.glyph}
               </text>
             )}
             <text y={r + 13} textAnchor="middle" fontSize={11} fill={color.fg} className="font-mono">

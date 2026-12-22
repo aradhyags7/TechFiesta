@@ -28,6 +28,12 @@ export const roleStyle: Record<AccountRoleKind, { color: string; glyph: string; 
   unknown: { color: color.unknown, glyph: "?", label: "Unknown" },
 };
 
+/**
+ * An account with no role record. Not the supplied role "unknown": that one is
+ * a classification the model made, this is the absence of one.
+ */
+export const noRoleStyle = { color: color.unknown, glyph: "—", label: "No role supplied" } as const;
+
 /** Risk mode: bucketed display of a SUPPLIED score. Never recomputed in the UI. */
 export function riskColor(score: number | undefined): string {
   if (score == null) return color.unknown;

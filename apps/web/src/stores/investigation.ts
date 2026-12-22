@@ -14,7 +14,9 @@ export type Selection =
   | { kind: "case"; id: string }
   | { kind: "evidence"; id: string }
   | { kind: "allocation"; id: string }
-  | { kind: "ring"; id: string };
+  | { kind: "ring"; id: string }
+  /** The accounts with this supplied role in the ring and snapshot shown. "none": accounts with no role record. */
+  | { kind: "role"; id: AccountRoleKind | "none" };
 
 /** Which visual encoding is active. The legend must describe exactly this. */
 export type EncodingMode = "risk" | "role" | "flow";

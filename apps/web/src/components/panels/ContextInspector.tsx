@@ -13,7 +13,8 @@ import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
 import { useVisibleTransactions } from "@/hooks/useVisibleTransactions";
 import { scoresAsOf } from "@/visualization/graph/viewModel";
 import { Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
-import { roleStyle } from "@/styles/tokens";
+import { noRoleStyle, roleStyle } from "@/styles/tokens";
+import { accountsWithRole, type RoleKey } from "@/utils/roleCounts";
 import { EvidenceList } from "./EvidenceList";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
@@ -31,12 +32,13 @@ export function ContextInspector({ onClose, className, title }: { onClose: () =>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3 text-sm">
         <Context />
-        {selection.kind === "none" && <p className="text-fg-muted">Select an account, transaction, allocation or case.</p>}
+        {selection.kind === "none" && <p className="text-fg-muted">Select an account, transaction, allocation, role or case.</p>}
         {selection.kind === "account" && <AccountDetail id={selection.id} />}
         {selection.kind === "transaction" && <TransactionDetail id={selection.id} />}
         {selection.kind === "evidence" && <EvidenceDetail id={selection.id} />}
         {selection.kind === "allocation" && <AllocationDetail id={selection.id} />}
         {selection.kind === "case" && <CaseDetail id={selection.id} />}
+        {selection.kind === "role" && <RoleDetail role={selection.id} />}
       </div>
     </aside>
   );
@@ -263,6 +265,49 @@ function EvidenceDetail({ id }: { id: string }) {
           {!query.isLoading && missing.map((m) => <li key={m} className="px-1.5 text-review">{m} · unresolved reference</li>)}
         </ul>
       </div>
+    </div>
+  );
+}
+
+function RoleDetail({ role }: { role: RoleKey }) {
+  const select = useInvestigation((s) => s.select);
+  const { ringId, ring, snapshotId, isLoading } = useCaseAtCursor();
+  const roles = useAccountRoles(ringId, snapshotId);
+  const style = role === "none" ? noRoleStyle : roleStyle[role];
+  const records = new Map((roles.data ?? []).map((r) => [r.account_id, r]));
+  const accounts = accountsWithRole(role, roles.data ?? [], ring?.account_ids);
+  return (
+    <div className="space-y-3">
+      <h3 className="text-base"><span className="font-mono" aria-hidden="true">{style.glyph}</span> {style.label}</h3>
+      <ProvenanceBadge kind="predicted">{role === "none" ? "No prediction" : "Predicted role"}</ProvenanceBadge>
+      <div>
+        <Row k="Ring" v={ringId ?? <Missing what="None" />} />
+        <Row k="Snapshot" v={snapshotId ?? <Missing what={ringId ? "Not reached yet" : "None"} />} />
+      </div>
+      {!snapshotId ? null : isLoading || roles.isLoading ? (
+        <Missing what="Loading…" />
+      ) : accounts.length === 0 ? (
+        <p className="text-fg-muted">No account at this snapshot.</p>
+      ) : (
+        <ul className="space-y-1 font-mono text-xs">
+          {accounts.map((a) => (
+            <li key={a}>
+              <button type="button" className="w-full rounded px-1.5 py-0.5 text-left hover:bg-surface-2" onClick={() => select({ kind: "account", id: a })}>
+                Account {a}
+                {records.get(a) ? ` · confidence ${records.get(a)!.confidence.toFixed(2)}` : ""}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-[11px] text-fg-muted">
+        {role === "unknown"
+          ? "Unknown is a role the model supplied. It is not a missing record."
+          : role === "none"
+            ? "Ring members with no role record at this snapshot."
+            : "A supplied role is a prediction, not a finding."}{" "}
+        Confidence is as supplied, not a calibrated probability.
+      </p>
     </div>
   );
 }

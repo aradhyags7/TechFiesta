@@ -1,6 +1,6 @@
 import { ACCOUNT_ROLES } from "@/api/generated/contracts";
 import { useInvestigation, type EncodingMode } from "@/stores/investigation";
-import { color, roleStyle } from "@/styles/tokens";
+import { color, noRoleStyle, roleStyle } from "@/styles/tokens";
 import { cn } from "@/utils/cn";
 
 /** The legend always describes exactly the active encoding. `inline` lays it out as a strip that covers nothing. */
@@ -43,6 +43,7 @@ export function Legend({ inline = false }: { inline?: boolean }) {
           {ACCOUNT_ROLES.map((r) => (
             <Item key={r} c={roleStyle[r].color} t={`${roleStyle[r].glyph} ${roleStyle[r].label}`} />
           ))}
+          <Item c={noRoleStyle.color} t={`${noRoleStyle.glyph} ${noRoleStyle.label}`} />
         </ul>
       )}
       {mode === "flow" && (

@@ -42,6 +42,7 @@ export function selectionAfterSeek(selection: Selection, transactions: Transacti
     case "none":
     case "case":
     case "ring":
+    case "role":
       return selection;
     case "account":
       return transactions?.some((t) => t.source_account_id === selection.id || t.destination_account_id === selection.id) ? selection : fallback;
