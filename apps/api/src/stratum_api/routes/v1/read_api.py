@@ -1,0 +1,167 @@
+"""Framework-agnostic v1 Read API router backed by ReadQueryRepository.
+
+NOTE: Authentication middleware is not yet wired on this branch.
+Do not expose these routes publicly without auth/access-control middleware.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from stratum_api.database.repositories.read_queries import (
+    DEFAULT_PAGE_SIZE,
+    InvalidCursorError,
+    ReadQueryRepository,
+)
+
+
+def _error(status: int, code: str, message: str) -> tuple[int, dict[str, Any]]:
+    return status, {"schema_version": "1.0.0", "code": code, "message": message}
+
+
+def _paginated(items: list[dict[str, Any]], next_cursor: str | None) -> tuple[int, dict[str, Any]]:
+    return 200, {
+        "schema_version": "1.0.0",
+        "items": items,
+        "next_cursor": next_cursor,
+    }
+
+
+def _csv_param(query: dict[str, str], name: str) -> list[str]:
+    raw = query.get(name, "").strip()
+    if not raw:
+        return []
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+class ReadAPIRouter:
+    """Dispatches ``GET /api/v1/...`` read requests to ``ReadQueryRepository``."""
+
+    def __init__(self, repo: ReadQueryRepository) -> None:
+        self._repo = repo
+
+    def dispatch(
+        self,
+        method: str,
+        path: str,
+        query: dict[str, str] | None = None,
+    ) -> tuple[int, dict[str, Any]]:
+        if method.upper() != "GET":
+            return _error(405, "method_not_allowed", f"Method '{method}' is not allowed on read API")
+        params = query or {}
+        clean = path.rstrip("/")
+        prefix = "/api/v1"
+        if not clean.startswith(prefix):
+            return _error(404, "not_found", "Route not found")
+        rel = clean[len(prefix) :]
+        parts = [p for p in rel.split("/") if p]
+
+        try:
+            if parts == ["cases"]:
+                raw_limit = params.get("limit")
+                limit = int(raw_limit) if raw_limit is not None else DEFAULT_PAGE_SIZE
+                items, next_cursor = self._repo.list_cases(
+                    limit=limit,
+                    cursor=params.get("cursor"),
+                    dataset_id=params.get("dataset_id"),
+                )
+                return _paginated(items, next_cursor)
+
+            if len(parts) == 2 and parts[0] == "cases":
+                case = self._repo.get_case(parts[1])
+                if case is None:
+                    return _error(404, "not_found", f"Case '{parts[1]}' not found")
+                return 200, case
+
+            if len(parts) == 3 and parts[0] == "cases" and parts[2] == "explanations":
+                case = self._repo.get_case(parts[1])
+                if case is None:
+                    return _error(404, "not_found", f"Case '{parts[1]}' not found")
+                # Explanation storage is not yet populated on this branch; return empty list honestly.
+                return _paginated([], None)
+
+            if parts == ["snapshots"]:
+                return _paginated(self._repo.list_snapshots(dataset_id=params.get("dataset_id")), None)
+
+            if parts == ["transactions"]:
+                if not params.get("as_of"):
+                    return _error(400, "invalid_request", "Missing required query parameter 'as_of'")
+                # Raw transactions live outside SQLite (in Parquet/JSONL extract); return empty honestly.
+                return _paginated([], None)
+
+            if parts == ["rings"]:
+                snapshot_id = params.get("snapshot_id")
+                if not snapshot_id:
+                    return _error(400, "invalid_request", "Missing required query parameter 'snapshot_id'")
+                return _paginated(
+                    self._repo.list_rings(snapshot_id=snapshot_id, dataset_id=params.get("dataset_id")),
+                    None,
+                )
+
+            if len(parts) == 3 and parts[0] == "rings" and parts[2] == "roles":
+                snapshot_id = params.get("snapshot_id")
+                if not snapshot_id:
+                    return _error(400, "invalid_request", "Missing required query parameter 'snapshot_id'")
+                return _paginated(
+                    self._repo.list_ring_roles(
+                        ring_id=parts[1], snapshot_id=snapshot_id, dataset_id=params.get("dataset_id")
+                    ),
+                    None,
+                )
+
+            if len(parts) == 3 and parts[0] == "rings" and parts[2] == "timeline":
+                return _paginated(
+                    self._repo.list_ring_timelines(ring_id=parts[1], dataset_id=params.get("dataset_id")),
+                    None,
+                )
+
+            if len(parts) == 3 and parts[0] == "rings" and parts[2] == "emergence":
+                return _error(404, "not_found", f"Emergence record for ring '{parts[1]}' not found")
+
+            if parts == ["risk-scores"]:
+                account_ids = _csv_param(params, "account_ids")
+                as_of = params.get("as_of")
+                dataset_id = params.get("dataset_id")
+                if not account_ids or not as_of or not dataset_id:
+                    return _error(
+                        400,
+                        "invalid_request",
+                        "Query parameters 'account_ids', 'as_of', and 'dataset_id' are required",
+                    )
+                return _paginated(
+                    self._repo.get_risk_scores(
+                        account_ids=account_ids, as_of=as_of, dataset_id=dataset_id
+                    ),
+                    None,
+                )
+
+            if len(parts) == 3 and parts[0] == "analysis" and parts[1] == "afce":
+                analysis = self._repo.get_afce_analysis(parts[2])
+                if analysis is None:
+                    return _error(404, "not_found", f"AFCE run '{parts[2]}' not found")
+                return 200, analysis
+
+            if parts == ["evidence"]:
+                ids = _csv_param(params, "ids")
+                if not ids:
+                    return _error(400, "invalid_request", "Missing required query parameter 'ids'")
+                return _paginated(
+                    self._repo.get_evidence_by_ids(evidence_ids=ids, dataset_id=params.get("dataset_id")),
+                    None,
+                )
+
+            if parts == ["network-links"]:
+                return _paginated(
+                    self._repo.list_network_links(dataset_id=params.get("dataset_id")), None
+                )
+
+            if parts == ["operations"]:
+                return _paginated(
+                    self._repo.list_operations(dataset_id=params.get("dataset_id")), None
+                )
+
+            return _error(404, "not_found", f"Route '{path}' not found")
+        except InvalidCursorError as exc:
+            return _error(400, "invalid_cursor", str(exc))
+        except ValueError as exc:
+            return _error(400, "invalid_request", str(exc))
