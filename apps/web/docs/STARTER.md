@@ -27,7 +27,8 @@ Requires Node 22+ and pnpm 10+.
 | Data seam (fixture now, HTTP later) | `src/api/source.ts`, `mockSource.ts`, `client.ts` | Working |
 | TanStack Query hooks + mutations | `src/api/queries`, `src/api/mutations` | Working |
 | One investigation state (Zustand) | `src/stores/investigation.ts` | Working |
-| Replay with stale-generation guard and dedupe | `src/stores/playback.ts`, `src/visualization/simulation/fixtureReplay.ts` | Working (fixture driver) |
+| Replay with stale-generation guard and dedupe | `src/stores/playback.ts`, `src/visualization/simulation/fixtureReplay.ts` | Working (fixture driver); the clock runs on to the last snapshot |
+| One seek order: pause, new generation, load snapshot, reset, resume | `src/hooks/useSeek.ts` | Working; snapshot route awaiting Shrikar (H-002) |
 | Synthetic fixture (A→B→C/D→E→F, bystander M, ring SYN-C2, dangling EV-005) | `src/mocks/fixtures/syntheticDemo.ts` | Working |
 | Renderer-neutral graph view model | `src/visualization/graph/viewModel.ts` | Working |
 | SVG preview graph (also the no-WebGL fallback) | `src/visualization/graph/PreviewGraph.tsx` | Working |
@@ -39,6 +40,9 @@ Requires Node 22+ and pnpm 10+.
 | Network Explorer (case graph, filters, neighbourhoods, path focus, evidence) | `src/features/network-explorer/View.tsx` | Working (AntV G6; SVG fallback) |
 | Investigations (case queue, evidence, reviewer decision) | `src/features/investigations/View.tsx` | Working; decision values awaiting Shrikar (H-005) |
 | AFCE reconstruction (time-expanded flow, run status, allocations) | `src/features/afce/View.tsx` | Working (D3, d3-sankey, ELK in a worker); no search replay until H-007 |
+| Chronos (snapshot timeline, emergence marks, controls, graph per snapshot) | `src/features/chronos/View.tsx` | Working (D3 timeline, AntV G6); emergence timing awaiting Mayur (H-011) |
+| Spectra (role overlay, counts per snapshot, selectable roles) | `src/features/spectra/View.tsx` | Working (AntV G6) |
+| Aegis (exposure layer and panel, reviewer decision) | `src/features/aegis/View.tsx` | Working (AntV G6); bystander review values awaiting Shrikar (H-010) |
 | Every other view | `src/features/*/View.tsx` | Placeholder listing purpose, renderer, contracts and gaps |
 | Design tokens | `src/styles/globals.css`, `src/styles/tokens.ts` | Working |
 | Tests | `tests/unit/`, `tests/visual/` | Run `pnpm test` and `pnpm test:e2e` |
@@ -54,4 +58,4 @@ Requires Node 22+ and pnpm 10+.
 
 ## Not done yet (next milestones)
 
-Chronos timeline, Prism, Lab, Genome, Nexus, telemetry, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.
+Prism, Lab, Genome, Nexus, telemetry, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.

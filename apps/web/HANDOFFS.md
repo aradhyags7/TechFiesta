@@ -68,6 +68,8 @@ Invalid example (an empty string is not a run ID):
 2. The transport, and how the client starts, seeks and resumes a stream.
 3. A stream generation number on each message. The README says a seek starts a new generation, but no field carries it, so late events from before a seek cannot be recognised.
 4. A heartbeat, with the interval after which the client should treat the stream as lost.
+5. How the client loads the state at a snapshot when it seeks (transfers, ring records and roles up to its `as_of`), and an acknowledgement that the stream has resumed in the new generation. `contracts/interfaces/backend-to-frontend.md` says to "replace the snapshot before resuming", but no route or message does it.
+6. Whether the stream marks the end of a replay, or a snapshot time passing with no transfer. Without it the client cannot move its clock to the last snapshot unless it does so on its own.
 
 `generation` below is a suggested field name.
 
@@ -107,7 +109,7 @@ Missing-data example (invalid: without `event_id` we cannot remove duplicates, s
 }
 ```
 
-**Until then.** The fixture replay in `src/visualization/simulation/fixtureReplay.ts` stands in for the stream.
+**Until then.** The fixture replay in `src/visualization/simulation/fixtureReplay.ts` stands in for the stream. Every seek follows one order (`src/hooks/useSeek.ts`): pause, start a new generation, load the snapshot through the data source, reset what was derived from the old time, and resume only if it was playing. After the last transfer the fixture's clock runs on to the last snapshot with no event, then the replay ends.
 
 ## H-003: activity totals from the backend
 
@@ -368,3 +370,103 @@ Missing-data example (valid: a failed run with no result has no `allocation_ids`
 ```
 
 **Until then.** A run is shown only once its result exists. A result with `budget_exhausted: true` is labelled "Partial run: search budget exhausted", in the status panel, above the diagram and with a dashed frame around it.
+
+## H-010: reviewing a bystander, not only a case
+
+- **Owner:** Shrikar (backend APIs), with Mayur, whose assessments are reviewed
+- **Status:** open
+- **Contract:** `investigation/feedback`, `intelligence/bystander-assessment`, `contracts/api/README.md` (`POST /cases/{case_id}/feedback`)
+
+**Problem.** Every `intelligence/bystander-assessment` has `review_required: true`, but `investigation/feedback` can only name a case, and it allows no other fields. A reviewer cannot record a decision about bystander account M, or about the assessment in a given run. Aegis can only send a decision on the whole case.
+
+**What we need.**
+
+1. A way to name what was reviewed: the account and the run of the assessment, or an assessment ID.
+2. The decision values for a bystander review, what each means, and confirmation that none of them blocks, freezes or changes an account.
+3. Whether a bystander review changes the case status.
+
+Field names and the decision value below are suggestions.
+
+Valid example:
+
+```json
+{
+  "schema_version": "1.0.0",
+  "case_id": "CASE-001",
+  "decision": "bystander_confirmed",
+  "reviewed_at": "2026-01-01T11:05:00Z",
+  "reviewer_id": "reviewer-demo",
+  "account_id": "M",
+  "run_id": "R-001"
+}
+```
+
+Missing-data example (invalid: an account without its run is ambiguous, because each run has its own assessment, so the API must reject it):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "case_id": "CASE-001",
+  "decision": "bystander_confirmed",
+  "reviewed_at": "2026-01-01T11:05:00Z",
+  "reviewer_id": "reviewer-demo",
+  "account_id": "M"
+}
+```
+
+**Until then.** Aegis reuses the case decisions Approve and Clear (H-005). Next to the buttons it says that this is a decision on the case, not on the bystander account, and that no account action is taken.
+
+## H-011: emergence timing, what exposure measures, and bystander reasons
+
+- **Owner:** Mayur (bystanders, chronology), with Harsh for ring records
+- **Status:** open
+- **Contract:** `intelligence/emergence`, `intelligence/timeline`, `intelligence/bystander-assessment`
+
+**Problem.**
+
+- `intelligence/emergence` has one record per ring with `estimated_at` and `detected_at`. A replay must not show a record before it existed, but nothing says when that was, or whether the estimate changes at later snapshots.
+- `exposure_minor` is not defined, so the workstation cannot describe it beyond "exposure".
+- An assessment carries no reasons or signs of legitimate behaviour, so a reviewer sees an amount and nothing about why the account may be a bystander.
+- The demo's timeline for SYN-C1 lists S1, but there is no ring record at S1. The contracts do not say whether that is allowed.
+
+**What we need.**
+
+1. When an emergence record becomes known. If an estimate can change, a `snapshot_id` on each record, so a replay can show the estimate known at that time.
+2. A one-line definition of `exposure_minor`.
+3. Optional reasons or indicators on an assessment, as stable codes with display text.
+4. Whether every snapshot in `intelligence/timeline.snapshot_ids` has an `ml/candidate-ring` record for the ring.
+
+Field names below are suggestions.
+
+Valid example (an emergence record that says which snapshot it was made at):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "ring_id": "SYN-C1",
+  "estimated_at": "2026-01-01T10:00:00Z",
+  "detected_at": "2026-01-01T10:40:00Z",
+  "snapshot_id": "S2"
+}
+```
+
+Missing-data example (valid: an assessment with no reasons supplied, shown as "None supplied", never as "no reason to doubt"):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "account_id": "M",
+  "run_id": "R-001",
+  "evidence_ids": ["EV-001"],
+  "exposure_minor": 200000,
+  "currency": "INR",
+  "review_required": true,
+  "reasons": []
+}
+```
+
+**Until then.**
+
+- Chronos treats an emergence record as known from its `detected_at`. Before the replay reaches that time, it shows neither the estimated mark nor the detected one.
+- Aegis shows exposure as supplied, says that exposure is not involvement, and shows reasons as "None supplied (awaiting Mayur, H-011)".
+- Chronos shows the ring timeline as supplied, and says when a snapshot has no ring record.
