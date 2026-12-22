@@ -1,8 +1,10 @@
 """Train and score GraphSAGE on chronologically separated account graphs."""
 
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import timedelta
 from math import isfinite
 
 import torch
@@ -23,6 +25,8 @@ class GraphSAGEConfig:
     epochs: int = 40
     learning_rate: float = 0.01
     seed: int = 42
+    positive_class_weight: float = 1.0
+    message_history_days: int | None = None
 
     def __post_init__(self) -> None:
         for name in ("hidden_channels", "embedding_dim", "epochs"):
@@ -33,6 +37,11 @@ class GraphSAGEConfig:
             raise ValueError("learning_rate must be finite and positive")
         if type(self.seed) is not int or not 0 <= self.seed < 2**64:
             raise ValueError("seed must be an unsigned 64-bit integer")
+        if not isfinite(self.positive_class_weight) or self.positive_class_weight <= 0:
+            raise ValueError("positive_class_weight must be finite and positive")
+        if self.message_history_days is not None and (type(self.message_history_days) is not int
+                                                       or self.message_history_days < 1):
+            raise ValueError("message_history_days must be a positive integer when supplied")
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,20 +85,28 @@ class _LabeledGraph:
     node_indices: Tensor
     targets: Tensor
 
-    def loss(self, model: DirectedGraphSAGE) -> Tensor:
+    def loss(self, model: DirectedGraphSAGE, positive_weight: Tensor | None) -> Tensor:
         logits, _ = model(*self.inputs)
-        return binary_cross_entropy_with_logits(logits[self.node_indices], self.targets, reduction="sum")
+        return binary_cross_entropy_with_logits(logits[self.node_indices], self.targets,
+                                               pos_weight=positive_weight, reduction="sum")
 
 
-def _graph_tensors(graph: AccountGraph) -> GraphTensors:
+def _graph_tensors(graph: AccountGraph, config: GraphSAGEConfig) -> GraphTensors:
     values = torch.tensor(graph.node_values, dtype=torch.float32)
     if not torch.isfinite(values).all() or (values < 0).any():
         raise ValueError("GraphSAGE v1 requires finite nonnegative feature values")
     missing = torch.tensor(graph.missing_mask, dtype=torch.float32)
+    sources, destinations = graph.forward_edge_index
+    if config.message_history_days is not None:
+        cutoff, fraction = utc_timestamp_key(graph.as_of)
+        if config.message_history_days < cutoff.toordinal():
+            start = cutoff - timedelta(days=config.message_history_days), fraction
+            first = bisect_right(graph.transfers, start, key=lambda transfer: utc_timestamp_key(transfer.timestamp))
+            sources, destinations = sources[first:], destinations[first:]
     return (
         torch.cat((values.log1p(), missing), dim=1),
-        torch.tensor(graph.forward_edge_index, dtype=torch.long),
-        torch.tensor(graph.reverse_edge_index, dtype=torch.long),
+        torch.tensor((sources, destinations), dtype=torch.long),
+        torch.tensor((destinations, sources), dtype=torch.long),
     )
 
 
@@ -117,6 +134,11 @@ def train_graphsage(
     targets = [example.target for example in supervised]
     if set(targets) != {0, 1}:
         raise ValueError("GraphSAGE training requires confirmed positive and negative examples")
+    positives, negatives = targets.count(1), targets.count(0)
+    total_weight = negatives + positives * config.positive_class_weight
+    positive_weight = None
+    if config.positive_class_weight != 1.0:
+        positive_weight = torch.tensor(config.positive_class_weight, dtype=torch.float32)
 
     freeze = utc_timestamp_key(split.boundaries.validation_start)
     training_graphs = {}
@@ -152,7 +174,7 @@ def train_graphsage(
             node_indices.append(index)
 
         labeled_graphs.append(_LabeledGraph(
-            inputs=_graph_tensors(graph),
+            inputs=_graph_tensors(graph, config),
             node_indices=torch.tensor(node_indices, dtype=torch.long),
             targets=torch.tensor([example.target for example in examples], dtype=torch.float32),
         ))
@@ -168,7 +190,7 @@ def train_graphsage(
         optimizer.zero_grad()
         epoch_loss = 0.0
         for labeled_graph in labeled_graphs:
-            loss = labeled_graph.loss(network) / len(targets)
+            loss = labeled_graph.loss(network, positive_weight) / total_weight
             if not torch.isfinite(loss):
                 raise ValueError("GraphSAGE training produced a non-finite loss")
             epoch_loss += loss.item()
@@ -178,7 +200,9 @@ def train_graphsage(
 
     network.eval()
     with torch.no_grad():
-        final_loss = sum(labeled_graph.loss(network).item() for labeled_graph in labeled_graphs) / len(targets)
+        final_loss = sum(
+            labeled_graph.loss(network, positive_weight).item() for labeled_graph in labeled_graphs
+        ) / total_weight
     if not isfinite(final_loss):
         raise ValueError("GraphSAGE training produced a non-finite final loss")
     training_loss.append(final_loss)
@@ -190,8 +214,8 @@ def train_graphsage(
         currency=split.currency,
         feature_version=split.feature_version,
         training_label_cutoff=split.boundaries.validation_start,
-        training_positives=targets.count(1),
-        training_negatives=targets.count(0),
+        training_positives=positives,
+        training_negatives=negatives,
         training_loss=tuple(training_loss),
         config=config,
     )
@@ -206,7 +230,7 @@ def score_graphsage(model: GraphSAGEModel, graph: AccountGraph) -> GraphSAGEScor
     rows = ()
     if graph.account_rows:
         with torch.inference_mode():
-            logits, embeddings = model.network(*_graph_tensors(graph))
+            logits, embeddings = model.network(*_graph_tensors(graph, model.config))
             if not torch.isfinite(logits).all() or not torch.isfinite(embeddings).all():
                 raise ValueError("GraphSAGE produced non-finite predictions")
             scores = logits.sigmoid().tolist()

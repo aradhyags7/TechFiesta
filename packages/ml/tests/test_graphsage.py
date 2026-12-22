@@ -18,12 +18,12 @@ class GraphSAGETrainingTest(unittest.TestCase):
         self.split = build_chronological_split(batches, labels, boundaries=boundaries)
         self.graphs = [build_account_graph(snapshot, batch) for snapshot, batch in zip(snapshots, batches, strict=True)]
 
-    def train(self, split=None, graphs=None):
+    def train(self, split=None, graphs=None, config=SMOKE_CONFIG):
         return train_graphsage(
             self.graphs[:1] if graphs is None else graphs,
             self.split if split is None else split,
             model_version="graphsage-fixture-v1",
-            config=SMOKE_CONFIG,
+            config=config,
         )
 
     def test_supervised_training_and_held_out_scores_and_embeddings(self):
@@ -71,6 +71,18 @@ class GraphSAGETrainingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at or after the training freeze"):
             self.train(graphs=self.graphs[:2])
 
+    def test_positive_weight_changes_fit_without_using_held_out_labels(self):
+        config = replace(SMOKE_CONFIG, positive_class_weight=4.0)
+        weighted = self.train(config=config)
+        without_held_out = self.train(
+            split=replace(self.split, validation=SplitPartition(()), test=SplitPartition(())), config=config,
+        )
+        self.assertEqual(weighted.training_loss, without_held_out.training_loss)
+        self.assertEqual(score_graphsage(weighted, self.graphs[1]), score_graphsage(without_held_out, self.graphs[1]))
+        self.assertNotEqual(score_graphsage(weighted, self.graphs[1]), score_graphsage(self.train(), self.graphs[1]))
+        with self.assertRaisesRegex(ValueError, "positive_class_weight"):
+            replace(config, positive_class_weight=0.0)
+
     def test_training_rejects_feature_rows_that_do_not_match_the_split(self):
         graph = self.graphs[0]
         modified = replace(graph.account_rows[0], values=(99,) + graph.account_rows[0].values[1:])
@@ -85,6 +97,15 @@ class GraphSAGETrainingTest(unittest.TestCase):
         # Swap the relations while keeping node features fixed to check direction sensitivity.
         swapped = score_graphsage(model, replace(graph, forward_edge_index=graph.reverse_edge_index))
         self.assertNotEqual(original.rows[0].embedding, swapped.rows[0].embedding)
+
+    def test_message_history_matches_explicit_recent_edges(self):
+        recent = self.train(config=replace(SMOKE_CONFIG, message_history_days=1))
+        graph = self.graphs[2]
+        last_source, last_destination = (row[-1:] for row in graph.forward_edge_index)
+        recent_edges = replace(graph, transfers=graph.transfers[-1:], forward_edge_index=(last_source, last_destination))
+        unbounded = replace(recent, config=SMOKE_CONFIG)
+        self.assertEqual(score_graphsage(recent, graph), score_graphsage(unbounded, recent_edges))
+        self.assertNotEqual(score_graphsage(recent, graph), score_graphsage(unbounded, graph))
 
     def test_scoring_rejects_earlier_or_incompatible_graphs(self):
         model = self.train()

@@ -14,6 +14,7 @@ from amlsim_labels import midnight, read_jsonl
 from stratum_ml.evaluation.benchmark import run_graph_benchmark
 from stratum_ml.features import FEATURE_NAMES, FEATURE_VERSION, AccountFeatureBatch, AccountFeatureRow
 from stratum_ml.graphs.account_graph import AccountGraph
+from stratum_ml.training.graphsage import GraphSAGEConfig
 from stratum_ml.training.split import AccountLabel, SplitBoundaries
 
 
@@ -59,9 +60,7 @@ def graph_loader(blocks, edge_files, snapshots):
     return load
 
 
-def run(extract_dir, label_dir, input_dir, output, review_budget):
-    if output.exists():
-        raise FileExistsError(output)
+def load_frozen_inputs(extract_dir, label_dir, input_dir, *, validation_only=False):
     extract_path = extract_dir / "manifest.json"
     plan_path = label_dir / "split-plan.json"
     inputs_path = input_dir / "manifest.json"
@@ -78,13 +77,15 @@ def run(extract_dir, label_dir, input_dir, output, review_budget):
         raise ValueError("Input, extract, and label manifests do not describe the same benchmark")
     ledger_file = checked_file(extract_dir / "transactions.jsonl", extract["artifacts"]["transactions.jsonl"])
     label_file = checked_file(label_dir / "account-labels.jsonl", plan["artifacts"]["account-labels.jsonl"])
-    labels = [AccountLabel(**row) for row in read_jsonl(label_file)]
-    batches, edge_files, snapshots = [], {}, {}
+    batches, edge_files, snapshots, excluded = [], {}, {}, set()
     previous_accounts = None
     for source, scheduled in zip(inputs["snapshots"], plan["snapshots"], strict=True):
         snapshot_id = source["snapshot_id"]
         if any(source[key] != scheduled[key] for key in ("snapshot_id", "as_of", "partition")):
             raise ValueError("Frozen snapshot does not match the split plan")
+        if validation_only and source["partition"] == "test":
+            excluded.add(snapshot_id)
+            continue
         feature_file = checked_file(input_dir / snapshot_id / "features.jsonl", source["features"])
         edge_files[snapshot_id] = checked_file(input_dir / snapshot_id / "edges.csv.gz", source["edges"])
         snapshots[snapshot_id] = source
@@ -96,11 +97,33 @@ def run(extract_dir, label_dir, input_dir, output, review_budget):
         batches.append(AccountFeatureBatch(DATASET_ID, snapshot_id, source["as_of"], inputs["currency"],
                                            FEATURE_VERSION, rows))
 
+    labels = [AccountLabel(**row) for row in read_jsonl(label_file) if row["snapshot_id"] not in excluded]
     blocks = daily_ledger(ledger_file, set(previous_accounts), inputs["currency"], extract)
+    return batches, labels, graph_loader(blocks, edge_files, snapshots), SplitBoundaries(**plan["boundaries"]), inputs, hashes
+
+
+def run(extract_dir, label_dir, input_dir, output, review_budget, selection=None):
+    if output.exists():
+        raise FileExistsError(output)
+    batches, labels, load_graph, boundaries, inputs, hashes = load_frozen_inputs(extract_dir, label_dir, input_dir)
+    config = GraphSAGEConfig()
+    model_version = "amlsim-24k-graphsage-v1"
+    if selection is not None:
+        validation = json.loads(selection.read_bytes())
+        if (validation["mode"] != "amlsim_graphsage_validation_only"
+                or validation["provenance_sha256"] != hashes):
+            raise ValueError("GraphSAGE selection must come from validation on these frozen inputs")
+        chosen = validation["selected_graphsage_variant"]
+        candidate = validation["graphsage"][chosen]
+        if candidate["metrics"]["review_budget"] != review_budget:
+            raise ValueError("GraphSAGE selection used a different review budget")
+        config = GraphSAGEConfig(**candidate["config"])
+        model_version = f"amlsim-24k-graphsage-{chosen}"
+        hashes["graphsage_selection"] = file_info(selection)["sha256"]
     report = run_graph_benchmark(
-        batches, labels, graph_loader(blocks, edge_files, snapshots), dataset_version=inputs["dataset_version"],
-        boundaries=SplitBoundaries(**plan["boundaries"]), review_budget=review_budget,
-        lightgbm_version="amlsim-24k-lightgbm-v1", graphsage_version="amlsim-24k-graphsage-v1",
+        batches, labels, load_graph, dataset_version=inputs["dataset_version"],
+        boundaries=boundaries, review_budget=review_budget,
+        lightgbm_version="amlsim-24k-lightgbm-v1", graphsage_version=model_version, graphsage_config=config,
     )
     coverage = asdict(report.coverage)
     if coverage != inputs["split_coverage"]:
@@ -126,8 +149,9 @@ def main():
     parser.add_argument("input_dir", type=external_path)
     parser.add_argument("output", type=external_path)
     parser.add_argument("--review-budget", type=int, default=100, help="Number of test account-snapshot observations")
+    parser.add_argument("--graphsage-selection", type=external_path, help="Validation-only selection report")
     args = parser.parse_args()
-    run(args.extract_dir, args.label_dir, args.input_dir, args.output, args.review_budget)
+    run(args.extract_dir, args.label_dir, args.input_dir, args.output, args.review_budget, args.graphsage_selection)
 
 
 if __name__ == "__main__":

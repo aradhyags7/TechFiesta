@@ -4,7 +4,7 @@ from dataclasses import replace
 from run_benchmark_fixture import run_fixture
 from stratum_ml.baselines.lightgbm import LightGBMAccountScore, LightGBMScoreBatch
 from stratum_ml.evaluation.benchmark import run_account_benchmark
-from stratum_ml.evaluation.ranking import evaluate_test_ranking
+from stratum_ml.evaluation.ranking import evaluate_test_ranking, evaluate_validation_ranking
 from stratum_ml.training.split import SplitPartition, build_chronological_split
 from synthetic_split_fixture import load_chronological_fixture, load_label_fixture, load_snapshot_fixture
 
@@ -51,6 +51,14 @@ class RankingTest(unittest.TestCase):
         self.assertEqual(result.precision_at_k, 0.0)
         self.assertIsNone(result.average_precision)
         self.assertIsNone(result.recall_at_k)
+
+    def test_validation_ranking_requires_validation_scores(self):
+        batch = self.batches[1]
+        validation_scores = replace(self.scores, snapshot_id=batch.snapshot_id, as_of=batch.as_of)
+        result = evaluate_validation_ranking(self.split, [validation_scores], review_budget=1)
+        self.assertEqual((result.scored_count, result.eligible_count), (3, 2))
+        with self.assertRaisesRegex(ValueError, "match a validation snapshot"):
+            evaluate_validation_ranking(self.split, [self.scores], review_budget=1)
 
     def test_rejects_incomplete_or_mismatched_scores(self):
         for batch, error in (

@@ -39,24 +39,38 @@ def evaluate_test_ranking(
     review_budget: int,
 ) -> RankingMetrics:
     """Evaluate one model using every test score and only confirmed binary targets."""
+    return _evaluate_ranking(split, batches, review_budget=review_budget, cohort="test")
+
+
+def evaluate_validation_ranking(
+    split: ChronologicalSplit,
+    batches: Iterable[LightGBMScoreBatch | GraphSAGEScoreBatch],
+    *,
+    review_budget: int,
+) -> RankingMetrics:
+    """Evaluate a model on validation for selection before testing."""
+    return _evaluate_ranking(split, batches, review_budget=review_budget, cohort="validation")
+
+
+def _evaluate_ranking(split, batches, *, review_budget, cohort):
     if type(review_budget) is not int or review_budget < 1:
         raise ValueError("Review budget must be a positive integer")
 
-    test_examples = split.test.examples
-    if not test_examples:
-        raise ValueError("The chronological test partition is empty")
-    cutoffs = {example.snapshot_id: example.as_of for example in test_examples}
-    pending = {(example.snapshot_id, example.features.account_id): example.target for example in test_examples}
+    examples = getattr(split, cohort).examples
+    if not examples:
+        raise ValueError(f"The chronological {cohort} partition is empty")
+    cutoffs = {example.snapshot_id: example.as_of for example in examples}
+    pending = {(example.snapshot_id, example.features.account_id): example.target for example in examples}
     ranked = []
     model_version = None
     for batch in batches:
         if (batch.dataset_id, batch.currency, batch.feature_version) != (
             split.dataset_id, split.currency, split.feature_version
         ):
-            raise ValueError("Scores must match the test dataset, currency, and feature registry")
+            raise ValueError(f"Scores must match the {cohort} dataset, currency, and feature registry")
         cutoff = cutoffs.get(batch.snapshot_id)
         if cutoff is None or utc_timestamp_key(batch.as_of) != utc_timestamp_key(cutoff):
-            raise ValueError(f"Scores must match a test snapshot and cutoff: {batch.snapshot_id!r}")
+            raise ValueError(f"Scores must match a {cohort} snapshot and cutoff: {batch.snapshot_id!r}")
         if model_version is None:
             model_version = batch.model_version
         if batch.model_version != model_version:
@@ -65,15 +79,15 @@ def evaluate_test_ranking(
         for row in batch.rows:
             key = batch.snapshot_id, row.account_id
             if key not in pending:
-                raise ValueError(f"Unexpected or duplicate test score for {key!r}")
+                raise ValueError(f"Unexpected or duplicate {cohort} score for {key!r}")
             if not 0.0 <= row.score <= 1.0:
-                raise ValueError(f"Expected a finite test score in [0, 1] for {key!r}")
+                raise ValueError(f"Expected a finite {cohort} score in [0, 1] for {key!r}")
             target = pending.pop(key)
             if target is not None:
                 ranked.append((row.score, key, target))
 
     if pending or model_version is None:
-        raise ValueError(f"Missing scores for {len(pending)} test rows")
+        raise ValueError(f"Missing scores for {len(pending)} {cohort} rows")
 
     ranked.sort(key=lambda row: (-row[0], row[1]))
     positive_count = sum(target for _, _, target in ranked)
@@ -96,7 +110,7 @@ def evaluate_test_ranking(
         feature_version=split.feature_version,
         model_version=model_version,
         boundaries=split.boundaries,
-        scored_count=len(test_examples),
+        scored_count=len(examples),
         eligible_count=len(ranked),
         positive_count=positive_count,
         review_budget=review_budget,

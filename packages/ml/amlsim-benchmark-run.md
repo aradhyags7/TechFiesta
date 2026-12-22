@@ -21,3 +21,5 @@ python -B packages/ml/tools/amlsim_benchmark.py `
 ```
 
 Choose a new report filename outside the repository. The JSON report records input hashes and dependency versions. This run evaluates a seven-day synthetic SAR-participation target on successive account observations from the same AMLSim population.
+
+See [GraphSAGE validation and class weighting](amlsim-graphsage-validation.md) for the separate validation-only comparison.
