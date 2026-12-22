@@ -35,12 +35,14 @@ class PipelineInvestigationRunner(InvestigationRunner):
         afce_adapter: AFCEEngineAdapter,
         intelligence_adapter: IntelligenceAdapter,
         persistence_adapter: LineagePersistenceAdapter,
+        event_publisher: object | None = None,
     ) -> None:
         self._dataset_loader = dataset_loader
         self._ml_adapter = ml_adapter
         self._afce_adapter = afce_adapter
         self._intelligence_adapter = intelligence_adapter
         self._persistence_adapter = persistence_adapter
+        self._event_publisher = event_publisher
 
     def run(self, request: WorkerJobRequest) -> InvestigationResult:
         run_id = request.configuration.get("run_id") or f"run-{request.job_id}"
@@ -110,6 +112,26 @@ class PipelineInvestigationRunner(InvestigationRunner):
             raise
         except Exception as exc:
             raise PersistenceError(f"Durable persistence failed: {exc}") from exc
+
+        if self._event_publisher is not None:
+            generation = int(request.configuration.get("event_generation", 1))
+            try:
+                self._event_publisher.publish(  # type: ignore[attr-defined]
+                    event_type="analysis.completed",
+                    generation=generation,
+                    run_id=run_id,
+                    subject=run_id,
+                )
+                case_id = request.configuration.get("case_id")
+                if case_id:
+                    self._event_publisher.publish(  # type: ignore[attr-defined]
+                        event_type="investigations.created",
+                        generation=generation,
+                        run_id=run_id,
+                        subject=str(case_id),
+                    )
+            except Exception as exc:
+                raise PersistenceError(f"Event publication failed after persistence: {exc}") from exc
 
         return InvestigationResult(
             job_id=request.job_id,

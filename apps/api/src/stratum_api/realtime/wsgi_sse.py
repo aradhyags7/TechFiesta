@@ -1,8 +1,9 @@
-"""Minimal stdlib WSGI streaming adapter for GET /api/v1/events (SSE)."""
+"""Minimal stdlib WSGI streaming adapter for GET /api/v1/events (SSE) with live tailing."""
 
 from __future__ import annotations
 
 import json
+import time
 from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import parse_qs
 
@@ -26,8 +27,15 @@ def make_sse_wsgi_app(
     auth: AuthProvider,
     *,
     include_heartbeat: bool = True,
+    poll_interval_seconds: float = 0.25,
+    max_polls: int | None = 0,
+    heartbeat_every_polls: int = 4,
 ) -> Callable[[dict[str, Any], Callable[..., Any]], Iterable[bytes]]:
-    """Build a PEP 3333 WSGI streaming app serving ``GET /api/v1/events``."""
+    """Build a PEP 3333 WSGI streaming app serving ``GET /api/v1/events``.
+
+    Set ``max_polls=None`` for indefinite live tailing until client disconnect.
+    ``max_polls=0`` (default) replays currently stored events plus optional heartbeat.
+    """
 
     def app(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
         method = environ.get("REQUEST_METHOD", "GET").upper()
@@ -75,13 +83,29 @@ def make_sse_wsgi_app(
         )
 
         def _stream() -> Iterator[bytes]:
+            cursor_id = last_event_id
             try:
                 for ev in events:
                     yield format_sse_event(ev).encode("utf-8")
-                if include_heartbeat:
+                    cursor_id = ev["event_id"]
+                if include_heartbeat and max_polls == 0:
                     yield format_sse_heartbeat().encode("utf-8")
+                    return
+
+                polls = 0
+                while max_polls is None or polls < max_polls:
+                    time.sleep(poll_interval_seconds)
+                    polls += 1
+                    new_events = store.replay(
+                        generation=generation, last_event_id=cursor_id, run_id=run_id
+                    )
+                    if new_events:
+                        for ev in new_events:
+                            yield format_sse_event(ev).encode("utf-8")
+                            cursor_id = ev["event_id"]
+                    elif include_heartbeat and polls % heartbeat_every_polls == 0:
+                        yield format_sse_heartbeat().encode("utf-8")
             except GeneratorExit:
-                # Client disconnected cleanly.
                 return
 
         return _stream()
