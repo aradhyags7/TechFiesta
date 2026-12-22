@@ -5,6 +5,8 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
+import hashlib
+import json
 from math import isfinite
 
 import torch
@@ -32,6 +34,7 @@ class GraphSAGEConfig:
     residual_self_head: bool = False
     message_scale: float = 1.0
     learnable_message_gates: bool = False
+    standardize_inputs: bool = False
 
     def __post_init__(self) -> None:
         for name in ("hidden_channels", "embedding_dim", "epochs"):
@@ -54,11 +57,73 @@ class GraphSAGEConfig:
             raise ValueError("message_scale must be finite and nonnegative")
         if type(self.learnable_message_gates) is not bool:
             raise ValueError("learnable_message_gates must be a boolean")
+        if type(self.standardize_inputs) is not bool:
+            raise ValueError("standardize_inputs must be a boolean")
         if self.learnable_message_gates and self.message_scale != 1.0:
             raise ValueError("message_scale must remain 1.0 when learnable_message_gates is enabled")
         if self.message_history_days is not None and (type(self.message_history_days) is not int
                                                        or self.message_history_days < 1):
             raise ValueError("message_history_days must be a positive integer when supplied")
+
+
+@dataclass(frozen=True, slots=True)
+class InputStandardizer:
+    """Training-only per-channel z-score standardizer for log1p feature channels."""
+
+    mean: tuple[float, ...]
+    std: tuple[float, ...]
+    active_mask: tuple[bool, ...]
+    sample_count: int
+
+    def __post_init__(self) -> None:
+        expected = len(FEATURE_NAMES)
+        if not (len(self.mean) == len(self.std) == len(self.active_mask) == expected):
+            raise ValueError(f"InputStandardizer requires {expected} feature channels")
+        if type(self.sample_count) is not int or self.sample_count < 1:
+            raise ValueError("sample_count must be a positive integer")
+        for m, s, active in zip(self.mean, self.std, self.active_mask, strict=True):
+            if not isfinite(m) or not isfinite(s) or s < 0.0:
+                raise ValueError("InputStandardizer statistics must be finite with nonnegative std")
+            if active and s == 0.0:
+                raise ValueError("Active channel cannot have zero std")
+            if not active and (m != 0.0 or s != 0.0):
+                raise ValueError("Inactive channel must have zero mean and zero std")
+
+    def apply(self, log_values: Tensor, missing: Tensor) -> Tensor:
+        mean_t = torch.tensor(self.mean, dtype=torch.float32, device=log_values.device)
+        std_t = torch.tensor(self.std, dtype=torch.float32, device=log_values.device)
+        active_t = torch.tensor(self.active_mask, dtype=torch.bool, device=log_values.device)
+        safe_std = torch.where(active_t, std_t, torch.ones_like(std_t))
+        scaled = (log_values - mean_t) / safe_std
+        zeroed = torch.zeros_like(log_values)
+        out = torch.where(active_t & (missing == 0.0), scaled, zeroed)
+        if not torch.isfinite(out).all():
+            raise ValueError("InputStandardizer produced non-finite values")
+        return out
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "feature_names": list(FEATURE_NAMES),
+            "sample_count": self.sample_count,
+            "mean": list(self.mean),
+            "std": list(self.std),
+            "active_mask": list(self.active_mask),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, object]) -> "InputStandardizer":
+        if tuple(payload["feature_names"]) != FEATURE_NAMES:
+            raise ValueError("Serialized InputStandardizer feature names do not match FEATURE_NAMES")
+        return cls(
+            mean=tuple(float(v) for v in payload["mean"]),
+            std=tuple(float(v) for v in payload["std"]),
+            active_mask=tuple(bool(v) for v in payload["active_mask"]),
+            sample_count=int(payload["sample_count"]),
+        )
+
+    def sha256(self) -> str:
+        canonical = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +138,7 @@ class GraphSAGEModel:
     training_negatives: int
     training_loss: tuple[float, ...]
     config: GraphSAGEConfig
+    input_standardizer: InputStandardizer | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,11 +178,18 @@ class _LabeledGraph:
         return (losses * error_probability.pow(gamma)).sum()
 
 
-def _graph_tensors(graph: AccountGraph, config: GraphSAGEConfig) -> GraphTensors:
+def _graph_tensors(
+    graph: AccountGraph,
+    config: GraphSAGEConfig,
+    standardizer: InputStandardizer | None = None,
+) -> GraphTensors:
     values = torch.tensor(graph.node_values, dtype=torch.float32)
     if not torch.isfinite(values).all() or (values < 0).any():
         raise ValueError("GraphSAGE v1 requires finite nonnegative feature values")
     missing = torch.tensor(graph.missing_mask, dtype=torch.float32)
+    log_values = values.log1p()
+    if standardizer is not None:
+        log_values = standardizer.apply(log_values, missing)
     sources, destinations = graph.forward_edge_index
     if config.message_history_days is not None:
         cutoff, fraction = utc_timestamp_key(graph.as_of)
@@ -129,9 +202,46 @@ def _graph_tensors(graph: AccountGraph, config: GraphSAGEConfig) -> GraphTensors
         sources = tuple(source for source, _ in pairs)
         destinations = tuple(destination for _, destination in pairs)
     return (
-        torch.cat((values.log1p(), missing), dim=1),
+        torch.cat((log_values, missing), dim=1),
         torch.tensor((sources, destinations), dtype=torch.long),
         torch.tensor((destinations, sources), dtype=torch.long),
+    )
+
+
+def fit_input_standardizer(labeled_graphs: Iterable[_LabeledGraph]) -> InputStandardizer:
+    """Fit per-channel mean/std strictly from observed confirmed training rows."""
+    n_feat = len(FEATURE_NAMES)
+    log_chunks = []
+    miss_chunks = []
+    for lg in labeled_graphs:
+        x = lg.inputs[0][lg.node_indices]
+        log_chunks.append(x[:, :n_feat].to(dtype=torch.float64))
+        miss_chunks.append(x[:, n_feat:].to(dtype=torch.float64))
+    log_all = torch.cat(log_chunks, dim=0)
+    miss_all = torch.cat(miss_chunks, dim=0)
+    means, stds, actives = [], [], []
+    for j in range(n_feat):
+        observed = log_all[miss_all[:, j] == 0.0, j]
+        if observed.numel() == 0:
+            means.append(0.0)
+            stds.append(0.0)
+            actives.append(False)
+            continue
+        m = float(observed.mean().item())
+        s = float(observed.std(unbiased=False).item())
+        if not isfinite(m) or not isfinite(s) or s == 0.0:
+            means.append(0.0)
+            stds.append(0.0)
+            actives.append(False)
+        else:
+            means.append(m)
+            stds.append(s)
+            actives.append(True)
+    return InputStandardizer(
+        mean=tuple(means),
+        std=tuple(stds),
+        active_mask=tuple(actives),
+        sample_count=int(log_all.shape[0]),
     )
 
 
@@ -205,6 +315,21 @@ def _train_network(
             targets=torch.tensor([example.target for example in examples], dtype=torch.float32),
         ))
 
+    standardizer: InputStandardizer | None = None
+    if config.standardize_inputs:
+        standardizer = fit_input_standardizer(labeled_graphs)
+        n_feat = len(FEATURE_NAMES)
+        standardized_graphs = []
+        for lg in labeled_graphs:
+            x, fwd, rev = lg.inputs
+            scaled = standardizer.apply(x[:, :n_feat], x[:, n_feat:])
+            standardized_graphs.append(_LabeledGraph(
+                inputs=(torch.cat((scaled, x[:, n_feat:]), dim=1), fwd, rev),
+                node_indices=lg.node_indices,
+                targets=lg.targets,
+            ))
+        labeled_graphs = standardized_graphs
+
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(config.seed)
         network = build_network(2 * len(FEATURE_NAMES), config)
@@ -244,6 +369,7 @@ def _train_network(
         training_negatives=negatives,
         training_loss=tuple(training_loss),
         config=config,
+        input_standardizer=standardizer,
     )
 
 
@@ -301,7 +427,7 @@ def score_graphsage(model: GraphSAGEModel, graph: AccountGraph) -> GraphSAGEScor
     rows = ()
     if graph.account_rows:
         with torch.inference_mode():
-            logits, embeddings = model.network(*_graph_tensors(graph, model.config))
+            logits, embeddings = model.network(*_graph_tensors(graph, model.config, model.input_standardizer))
             if not torch.isfinite(logits).all() or not torch.isfinite(embeddings).all():
                 raise ValueError("GraphSAGE produced non-finite predictions")
             scores = logits.sigmoid().tolist()

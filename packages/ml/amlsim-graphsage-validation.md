@@ -90,3 +90,18 @@ python -B packages/ml/tools/amlsim_message_ablation.py evaluate $root $selection
 ```
 
 Validation runs eligible graph configurations (`previous` at `1.0`, `attenuated_025` at `0.25`, `gated_010`) and diagnostic-only controls (`zero_message` at `0.0`, `feature_only` MLP) across predetermined model initialization seeds `42`, `123`, and `2026`, selecting among eligible graph models by mean top-100 hits, mean average precision, lower mean first positive rank, and `previous` on an exact tie. Holdout evaluation compares `lightgbm`, `previous`, and the locked winner using model initialization seed `42` on a fresh unused AMLSim seed (`45`).
+
+## Training-only input standardization
+
+Setting `standardize_inputs=True` on `GraphSAGEConfig` (default `False`) fits per-channel population mean and standard deviation (`InputStandardizer`) strictly from observed confirmed training rows on the `log1p`-transformed feature channels. Missingness indicators remain unchanged, missing entries in active channels remain `0.0`, constant/zero-variance channels (including the three day-precision missing features) remain exact `0.0` with `active_mask=False`, and the exact fitted statistics and SHA-256 hash are reused at validation/test/holdout scoring time.
+
+```powershell
+$outDir = Join-Path $root 'amlsim-input-standardization-v1'
+python -B packages/ml/tools/amlsim_standardization_experiment.py tune $root `
+  (Join-Path $root 'amlsim-24k-top100-validation.json') $outDir
+python -B packages/ml/tools/amlsim_standardization_experiment.py evaluate $root `
+  (Join-Path $outDir 'amlsim-24k-standardization-validation.json') `
+  (Join-Path $outDir 'amlsim-24k-seed46-holdout.json') --holdout-seed 46
+```
+
+Validation compares `previous` (unstandardized, `1.0`), `std_previous` (standardized, `1.0`), and `std_attenuated_025` (standardized, `0.25`) alongside diagnostic-only `std_feature_only` and reference `lightgbm` across init seeds `42`, `123`, and `2026`. Holdout evaluation locks init seed `42` and verifies the fitted standardizer SHA-256 on fresh unused AMLSim seed `46`.
