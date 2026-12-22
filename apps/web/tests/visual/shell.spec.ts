@@ -89,6 +89,7 @@ test("opening a case from the queue survives a reload", async ({ page }) => {
 test("shortcuts work and stay out of the way of focused controls", async ({ page }) => {
   await page.goto("/?case_id=CASE-001");
   await expect(nav(page)).toBeVisible(); // keys only count once the app has mounted
+  await expect(page.getByText("CASE-001").first()).toBeVisible(); // and the link carries the case only once it is open
   await page.keyboard.press("g");
   await page.keyboard.press("e");
   await expect(page).toHaveURL(/\/explorer\?case_id=CASE-001$/);
