@@ -31,3 +31,18 @@ python -B packages/ml/tools/amlsim_graphsage_validation.py `
 ```
 
 Choose a new output file outside the repository. The report includes the frozen input hashes, exact candidate settings, ranking diagnostics, and selected GraphSAGE configuration. The benchmark runner accepts it through `--graphsage-selection` and verifies the input hashes and review budget before applying that configuration.
+
+## Top-100 follow-up
+
+The earlier selection optimized average precision across the whole validation ranking. This follow-up prioritizes the number of confirmed positives in the first 100 eligible observations, with average precision as the tie-breaker. It compares the moderate and balanced seven-day configurations at 40 and 80 epochs, plus LightGBM and three blends for each GraphSAGE configuration. Each blend averages score percentiles across the complete scored validation population, using 10%, 25%, or 50% GraphSAGE weight. Equal model scores receive the same percentile, and labels enter only when evaluating the resulting ranking.
+
+```powershell
+python -B packages/ml/tools/amlsim_top100_validation.py `
+  (Join-Path $root 'amlsim-24k-v1') `
+  (Join-Path $root 'amlsim-24k-labels-v1') `
+  (Join-Path $root 'amlsim-24k-inputs-v1') `
+  (Join-Path $root 'amlsim-24k-graphsage-validation.json') `
+  (Join-Path $root 'amlsim-24k-top100-validation.json')
+```
+
+This report identifies the best standalone GraphSAGE and the best overall ranking on validation. Since these same two snapshots guide selection and measure performance, their results are exploratory. The earlier test report provides context. This command does not score test snapshots.
