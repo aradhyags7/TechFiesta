@@ -14,6 +14,8 @@ from .result_store import (
     ResultStoreError,
 )
 
+from .sqlite_stores import SQLiteJobStore, SQLiteResultStore
+
 __all__ = [
     "InMemoryJobStore",
     "InMemoryResultStore",
@@ -24,4 +26,6 @@ __all__ = [
     "ResultConflictError",
     "ResultStore",
     "ResultStoreError",
+    "SQLiteJobStore",
+    "SQLiteResultStore",
 ]

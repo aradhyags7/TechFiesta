@@ -18,7 +18,7 @@ from stratum_api.database.repositories import LineageRepository
 def repo() -> LineageRepository:
     conn = connect(":memory:")
     applied = apply_migrations(conn)
-    assert applied == ["001_initial_lineage_schema"]
+    assert applied == ["001_initial_lineage_schema", "002_worker_jobs_and_results"]
     # Idempotent re-run
     assert apply_migrations(conn) == []
     repository = LineageRepository(conn)
