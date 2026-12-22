@@ -23,6 +23,7 @@ from .errors import (
     PersistenceError,
     PipelineError,
 )
+from .intelligence_adapter import StratumIntelligenceAdapter
 from .runner import PipelineInvestigationRunner
 
 __all__ = [
@@ -44,6 +45,7 @@ __all__ = [
     "PersistenceError",
     "PipelineError",
     "PipelineInvestigationRunner",
+    "StratumIntelligenceAdapter",
     "SubprocessAFCEAdapter",
     "UnavailableIntelligenceAdapter",
 ]
