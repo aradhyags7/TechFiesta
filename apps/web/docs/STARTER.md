@@ -15,6 +15,8 @@ pnpm exec playwright install chromium && pnpm test:e2e   # browser tests, on the
 
 Requires Node 22+ and pnpm 10+.
 
+To present the demo, follow [DEMO.md](DEMO.md): the click path, what is synthetic, what to do if a renderer fails, and known limitations.
+
 ### Live API mode (optional)
 
 Fixture mode is the default and needs no server. To try the backend on `origin/backend` (not on main yet):
