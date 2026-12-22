@@ -1,27 +1,50 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: { "@": path.resolve(import.meta.dirname, "src") },
-  },
-  server: {
-    port: 5173,
-    // When Shrikar publishes the API, proxy /api/v1 to it here, e.g.
-    // proxy: { "/api": "http://localhost:8000" },
-  },
-  worker: { format: "es" },
-  // Found late because their views load on demand. Without this, the dev server reloads the page on first use.
-  optimizeDeps: {
-    include: ["@antv/g6", "@cosmos.gl/graph", "elkjs/lib/elk.bundled.js", "d3-sankey", "pixi.js", "echarts/core", "echarts/charts", "echarts/components", "echarts/renderers"],
-  },
-  test: {
-    environment: "jsdom",
-    include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.tsx"],
-    setupFiles: ["tests/unit/setup.ts"],
-  },
+export default defineConfig(({ mode }) => {
+  // Every variable, VITE_ or not, from apps/web/.env.local and the shell. Only
+  // VITE_ ones reach the bundle; STRATUM_API_URL and STRATUM_TEST_REVIEWER_ID
+  // stay here on the dev server.
+  const env = loadEnv(mode, import.meta.dirname, "");
+  const reviewer = env.STRATUM_TEST_REVIEWER_ID?.trim();
+
+  return {
+    plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: { "@": path.resolve(import.meta.dirname, "src") },
+    },
+    server: {
+      host: "localhost",
+      port: 5173,
+      // Live mode: the browser calls /api on its own origin, so the backend needs
+      // no CORS. The backend's auth on origin/backend is test-only: the header is
+      // added here when STRATUM_TEST_REVIEWER_ID is set, never by the browser.
+      // Unset: no header, and the API's 401 shows in the views.
+      proxy: {
+        "/api": {
+          target: env.STRATUM_API_URL || "http://127.0.0.1:8000",
+          changeOrigin: true,
+          configure: (proxy) => {
+            proxy.on("proxyReq", (req) => {
+              req.removeHeader("x-test-reviewer-id");
+              if (reviewer) req.setHeader("x-test-reviewer-id", reviewer);
+            });
+          },
+        },
+      },
+    },
+    worker: { format: "es" },
+    // Found late because their views load on demand. Without this, the dev server reloads the page on first use.
+    optimizeDeps: {
+      include: ["@antv/g6", "@cosmos.gl/graph", "elkjs/lib/elk.bundled.js", "d3-sankey", "pixi.js", "echarts/core", "echarts/charts", "echarts/components", "echarts/renderers"],
+    },
+    test: {
+      environment: "jsdom",
+      include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.tsx"],
+      setupFiles: ["tests/unit/setup.ts"],
+    },
+  };
 });
