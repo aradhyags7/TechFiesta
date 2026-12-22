@@ -11,6 +11,7 @@ export const caseQuery = (caseId: string) =>
 export const candidateRingsQuery = (snapshotId?: string) =>
   queryOptions({ queryKey: qk.rings(snapshotId), queryFn: () => src().listCandidateRings(snapshotId) });
 export const snapshotsQuery = () => queryOptions({ queryKey: qk.snapshots(), queryFn: () => src().listSnapshots() });
+export const casesQuery = () => queryOptions({ queryKey: qk.cases(), queryFn: () => src().listCases() });
 export const afceQuery = (runId: string) =>
   queryOptions({ queryKey: qk.afce(runId), queryFn: async () => (await src().getAfceResult(runId)) ?? null });
 export const transactionsQuery = (asOf?: string) =>
@@ -35,7 +36,7 @@ export const groundTruthQuery = (scenarioId: string) =>
 export const useScenario = () => useQuery({ queryKey: qk.scenario(), queryFn: () => src().getScenario() });
 export const useSnapshots = () => useQuery(snapshotsQuery());
 export const useTransactions = (asOf?: string) => useQuery(transactionsQuery(asOf));
-export const useCases = () => useQuery({ queryKey: qk.cases(), queryFn: () => src().listCases() });
+export const useCases = () => useQuery(casesQuery());
 export const useCase = (caseId: string | null) =>
   useQuery({ ...caseQuery(caseId ?? ""), enabled: !!caseId });
 export const useCandidateRings = (snapshotId?: string) =>
