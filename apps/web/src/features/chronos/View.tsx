@@ -9,17 +9,17 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pause, Play, StepBack, StepForward } from "lucide-react";
 import type { Transaction } from "@/api/generated/contracts";
 import { transactionsQuery, useCandidateRings, useEmergence, useTimeline, useTransactions } from "@/api/queries";
 import { newestRun, useCaseContext } from "@/api/queries/caseContext";
+import { ReplayControls } from "@/components/controls/ReplayControls";
 import { EmptyState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { Legend } from "@/components/panels/Legend";
 import { TransactionTable } from "@/components/tables/TransactionTable";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { useCaseGraph } from "@/hooks/useCaseGraph";
-import { stepTarget, useSeek } from "@/hooks/useSeek";
+import { useSeek } from "@/hooks/useSeek";
 import { useReplayCursor } from "@/hooks/useVisibleTransactions";
 import { useInvestigation } from "@/stores/investigation";
 import { isReplaying, usePlayback } from "@/stores/playback";
@@ -36,7 +36,7 @@ export function ChronosView() {
   const openSnapshotId = useInvestigation((s) => s.snapshotId);
   const mode = useInvestigation((s) => s.mode);
   const setExpanded = useInvestigation((s) => s.setExpanded);
-  const { status, play, pause } = usePlayback();
+  const status = usePlayback((s) => s.status);
   const cursor = useReplayCursor();
   const replaying = isReplaying({ status, asOf: cursor });
   const { snapshots, seek } = useSeek();
@@ -73,13 +73,10 @@ export function ChronosView() {
 
   if (!caseId || !ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
 
-  const back = stepTarget(snapshots, replaying ? cursor : null, -1);
-  const next = stepTarget(snapshots, replaying ? cursor : null, 1);
   const seekById = (id: string) => {
     const s = snapshots.find((x) => x.snapshot_id === id);
     if (s) void seek(s);
   };
-  const running = status === "playing" || status === "buffering";
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 p-3">
@@ -87,34 +84,7 @@ export function ChronosView() {
         title="Timeline"
         actions={
           <>
-            <div className="flex items-center gap-1" role="group" aria-label="Replay controls">
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label={back ? `Step back to ${back.snapshot_id}` : "Step back"}
-                disabled={!back}
-                onClick={() => back && void seek(back)}
-              >
-                <StepBack />
-              </Button>
-              {running ? (
-                <Button size="icon" variant="outline" aria-label="Pause replay" onClick={pause}><Pause /></Button>
-              ) : (
-                <Button size="icon" variant="outline" aria-label="Play replay" disabled={status === "ended"} onClick={play}><Play /></Button>
-              )}
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label={next ? `Step forward to ${next.snapshot_id}` : "Step forward"}
-                disabled={!next}
-                onClick={() => next && void seek(next)}
-              >
-                <StepForward />
-              </Button>
-            </div>
-            <span className="font-mono text-xs text-fg-muted" aria-live="polite">
-              {status === "buffering" ? "Loading snapshot…" : replaying ? `Cursor ${formatUtc(cursor)}` : "No replay running"}
-            </span>
+            <ReplayControls />
             <Button size="sm" variant="outline" onClick={() => setTimelineTable((v) => !v)}>{timelineTable ? "Timeline" : "Table"}</Button>
           </>
         }
