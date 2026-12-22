@@ -127,8 +127,8 @@ test("synthetic scores appear and change with the replay cursor", async ({ page 
   await page.getByLabel("Speed").selectOption("8");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
-  await expect(label).toHaveText("B · 0.88"); // the 11:00 score is still in the future at 10:58
-  await expect(inspector(page).getByText("0.88")).toBeVisible();
+  await expect(label).toHaveText("B · 0.91"); // the clock runs on from the last transfer (10:58) to S3 (11:00)
+  await expect(inspector(page).getByText("0.91")).toBeVisible();
 
   await page.getByRole("button", { name: /^S1 / }).click();
   await expect(label).toHaveText("B · 0.55");
@@ -185,5 +185,5 @@ test("ring scores appear and rise as the replay reaches their snapshots", async 
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(scores).toHaveText(hidden);
   await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
-  await expect(scores).toHaveText(earlier); // the last event is 10:58; the next snapshot is 11:00
+  await expect(scores).toHaveText(known); // the last event is 10:58, and the clock runs on to S3 at 11:00
 });

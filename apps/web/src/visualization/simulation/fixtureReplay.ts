@@ -1,6 +1,7 @@
 /**
  * Fixture replay driver: emits transactions.ingested envelopes in event-time
- * order at `speed` x real time (compressed). Stand-in for Shrikar's stream.
+ * order at `speed` x real time (compressed), then runs the clock on to `endAt`.
+ * Stand-in for Shrikar's stream.
  * Replace with a WebSocket/SSE driver with the same start/stop contract.
  */
 import type { EventEnvelope, Transaction } from "@/api/generated/contracts";
@@ -25,9 +26,21 @@ export function toEnvelope(t: Transaction, runId = "fixture-replay"): EventEnvel
   };
 }
 
-export function createFixtureReplay(transactions: Transaction[]): ReplayDriver {
+export interface ReplayOptions {
+  /**
+   * When to stop: the last snapshot's time. If it is later than the last
+   * transfer, the clock runs on to it with no event, so what was analysed at
+   * that snapshot appears before the replay ends.
+   */
+  endAt?: string;
+}
+
+const minutesBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 60_000;
+
+export function createFixtureReplay(transactions: Transaction[], { endAt }: ReplayOptions = {}): ReplayDriver {
   const ordered = [...transactions].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const endsLater = (at: string | null) => !!endAt && (!at || Date.parse(endAt) > Date.parse(at));
 
   const stop = () => {
     if (timer) clearTimeout(timer);
@@ -41,24 +54,24 @@ export function createFixtureReplay(transactions: Transaction[]): ReplayDriver {
     const from = pb.asOf;
     const queue = ordered.filter((t) => !from || t.timestamp > from);
 
+    const wait = (a: string, b: string) => Math.max(30, (minutesBetween(a, b) * MS_PER_SIM_MINUTE) / usePlayback.getState().speed);
+
     const step = () => {
       const state = usePlayback.getState();
       if (state.generation !== generation || state.status !== "playing") return stop();
       const next = queue.shift();
       if (!next) {
+        // Only the clock moves here. No event is made up for the gap.
+        if (endsLater(state.asOf)) state.advanceClock(generation, endAt!);
         state.setStatus("ended");
         return stop();
       }
       state.apply(generation, toEnvelope(next));
-      const following = queue[0];
-      if (!following) {
-        timer = setTimeout(step, 50);
-        return;
-      }
-      const gapMin = (Date.parse(following.timestamp) - Date.parse(next.timestamp)) / 60_000;
-      timer = setTimeout(step, Math.max(30, (gapMin * MS_PER_SIM_MINUTE) / state.speed));
+      const following = queue[0]?.timestamp ?? (endsLater(next.timestamp) ? endAt! : null);
+      timer = setTimeout(step, following ? wait(next.timestamp, following) : 50);
     };
-    timer = setTimeout(step, 0);
+    // Started after the last transfer: the clock still runs on to `endAt` at the replay speed.
+    timer = setTimeout(step, queue.length === 0 && from && endsLater(from) ? wait(from, endAt!) : 0);
   };
 
   return { start, stop };

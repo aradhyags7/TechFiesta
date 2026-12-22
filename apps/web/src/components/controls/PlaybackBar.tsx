@@ -17,12 +17,13 @@ export function PlaybackBar() {
   const { snapshots: sorted, seek } = useSeek();
   // One driver per (data, status, generation, speed). Restarting resumes from the
   // current as-of cursor, and cleanup guarantees a single render loop.
+  const endAt = sorted.at(-1)?.as_of;
   useEffect(() => {
     if (!transactions || status !== "playing") return;
-    const driver = createFixtureReplay(transactions);
+    const driver = createFixtureReplay(transactions, { endAt });
     driver.start();
     return () => driver.stop();
-  }, [transactions, status, generation, speed]);
+  }, [transactions, status, generation, speed, endAt]);
 
   // Separate from the driver on purpose: it has to notice when the driver never runs.
   const loaded = useRef(transactions);

@@ -40,6 +40,11 @@ export interface PlaybackState {
   reset: () => number;
   /** Returns false when the event was rejected (stale generation, duplicate). */
   apply: (generation: number, event: EventEnvelope<Transaction>) => boolean;
+  /**
+   * Moves the cursor forward with no event, for the time after the last one.
+   * Returns false for an older generation or a time that is not later.
+   */
+  advanceClock: (generation: number, asOf: string) => boolean;
   setStatus: (status: PlaybackStatus) => void;
 }
 
@@ -84,6 +89,13 @@ export const usePlayback = create<PlaybackState>()((set, get) => ({
         ? [...s.arrivals.slice(0, -1), { second, count: last.count + 1 }]
         : [...s.arrivals.filter((a) => a.second > second - ARRIVAL_WINDOW_S), { second, count: 1 }];
     set({ events, asOf, arrivals });
+    return true;
+  },
+  advanceClock: (generation, asOf) => {
+    const s = get();
+    if (generation !== s.generation) return false;
+    if (s.asOf && Date.parse(asOf) <= Date.parse(s.asOf)) return false;
+    set({ asOf });
     return true;
   },
   setStatus: (status) => set({ status }),
