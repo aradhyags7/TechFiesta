@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { GraphVM } from "@/visualization/graph/viewModel";
+import type { ForceLayoutResponse, LayoutWorkerRequest } from "@/workers/layout.worker";
 import { layoutNewNodes, type LayoutRequest } from "./stableLayout";
 
 export type Positions = ReadonlyMap<string, readonly [number, number]>;
@@ -32,13 +33,14 @@ export function useStableLayout(graph: GraphVM): Positions {
       if (pendingIds || nodes.every((n) => known.current.has(n.id))) return;
       pendingIds = nodes.map((n) => n.id);
       const request = buildRequest(pendingIds, edges, known.current);
-      if (worker) worker.postMessage(request, [request.positions.buffer, request.links.buffer]);
+      const message: LayoutWorkerRequest = { kind: "force", request };
+      if (worker) worker.postMessage(message, [request.positions.buffer, request.links.buffer]);
       else finish(layoutNewNodes(request));
     };
 
     if (typeof Worker !== "undefined") {
       worker = new Worker(new URL("../../workers/layout.worker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = (e: MessageEvent<Float32Array>) => finish(e.data);
+      worker.onmessage = (e: MessageEvent<ForceLayoutResponse>) => finish(e.data.positions);
       worker.onerror = () => {
         // Slower, but the graph still appears.
         worker?.terminate();

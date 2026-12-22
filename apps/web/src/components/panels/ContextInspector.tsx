@@ -4,8 +4,9 @@
  */
 import { X } from "lucide-react";
 import { useInvestigation } from "@/stores/investigation";
-import { useAccountRoles, useBystanders, useCase, useEvidence, useFlowAllocations, useRiskScores } from "@/api/queries";
+import { useAccountRoles, useAfceResult, useBystanders, useCase, useEvidence, useFlowAllocations, useRiskScores } from "@/api/queries";
 import { formatMinor } from "@/utils/money";
+import { isSelected } from "@/stores/investigation";
 import { formatUtc } from "@/utils/time";
 import { resolveRefs } from "@/utils/references";
 import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
@@ -30,10 +31,11 @@ export function ContextInspector({ onClose, className, title }: { onClose: () =>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3 text-sm">
         <Context />
-        {selection.kind === "none" && <p className="text-fg-muted">Select an account, transaction or case.</p>}
+        {selection.kind === "none" && <p className="text-fg-muted">Select an account, transaction, allocation or case.</p>}
         {selection.kind === "account" && <AccountDetail id={selection.id} />}
         {selection.kind === "transaction" && <TransactionDetail id={selection.id} />}
         {selection.kind === "evidence" && <EvidenceDetail id={selection.id} />}
+        {selection.kind === "allocation" && <AllocationDetail id={selection.id} />}
         {selection.kind === "case" && <CaseDetail id={selection.id} />}
       </div>
     </aside>
@@ -107,7 +109,9 @@ function TransactionDetail({ id }: { id: string }) {
   const { query, visible } = useVisibleTransactions();
   const t = visible.find((x) => x.transaction_id === id);
   const allocations = useFlowAllocations(runId);
-  const alloc = allocations.data?.find((a) => a.transaction_id === id);
+  const select = useInvestigation((s) => s.select);
+  const named = allocations.data?.filter((a) => a.transaction_id === id) ?? [];
+  const alloc = named.length === 1 && named[0]!.currency === t?.currency ? named[0] : undefined;
   if (!t) {
     if (query.isLoading) return absent(true);
     const isLater = query.data?.some((x) => x.transaction_id === id);
@@ -125,8 +129,105 @@ function TransactionDetail({ id }: { id: string }) {
       </div>
       <div className="rounded border border-border p-2">
         <div className="mb-1"><ProvenanceBadge kind="attributed" /></div>
-        <Row k="Amount" v={alloc ? formatMinor(alloc.amount_minor, alloc.currency) : absent(allocations.isLoading, runId ? "No allocation in run" : runIsLater ? "Run is after the replay time" : "No run selected")} />
-        <Row k="Allocation" v={alloc?.allocation_id ?? <Missing what="—" />} />
+        {named.length > 1 ? (
+          <>
+            <p className="text-xs text-review">{named.length} allocations in run {runId}. They may be alternative hypotheses, so they are not added up.</p>
+            <ul className="mt-1 space-y-0.5 font-mono text-xs">
+              {named.map((a) => (
+                <li key={a.allocation_id}>
+                  <button type="button" className="flex w-full justify-between rounded px-1.5 py-0.5 hover:bg-surface-2" onClick={() => select({ kind: "allocation", id: a.allocation_id })}>
+                    <span>{a.allocation_id}</span>
+                    <span>{formatMinor(a.amount_minor, a.currency)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <>
+            <Row
+              k="Amount"
+              v={alloc ? formatMinor(alloc.amount_minor, alloc.currency) : named.length === 1 ? <Missing what={`In ${named[0]!.currency}, not ${t.currency}`} /> : absent(allocations.isLoading, runId ? "No allocation in run" : runIsLater ? "Run is after the replay time" : "No run selected")}
+            />
+            <Row
+              k="Allocation"
+              v={named[0] ? <button type="button" className="underline decoration-dotted hover:text-accent" onClick={() => select({ kind: "allocation", id: named[0]!.allocation_id })}>{named[0].allocation_id}</button> : <Missing what="—" />}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One allocation of the run shown now, next to the transfer it is on, with the evidence that names that transfer. */
+function AllocationDetail({ id }: { id: string }) {
+  const select = useInvestigation((s) => s.select);
+  const selection = useInvestigation((s) => s.selection);
+  const { runId } = useCaseAtCursor();
+  const allocations = useFlowAllocations(runId);
+  const run = useAfceResult(runId).data;
+  const runEvidence = useEvidence(run?.evidence_ids ?? []);
+  const { query, visible } = useVisibleTransactions();
+  const a = allocations.data?.find((x) => x.allocation_id === id);
+  if (!a) return absent(allocations.isLoading, `Allocation ${id} is not in the run shown now${runId ? ` (${runId})` : ""}`);
+  const t = visible.find((x) => x.transaction_id === a.transaction_id);
+  const others = (allocations.data ?? []).filter((x) => x.transaction_id === a.transaction_id && x.allocation_id !== id);
+  const naming = (runEvidence.data ?? []).filter((e) => e.transaction_ids.includes(a.transaction_id));
+  return (
+    <div className="space-y-3">
+      <h3 className="font-mono text-base">{a.allocation_id}</h3>
+      <Row k="Run" v={a.run_id} />
+      <Row
+        k="Transfer"
+        v={<button type="button" className="underline decoration-dotted hover:text-accent" onClick={() => select({ kind: "transaction", id: a.transaction_id })}>{a.transaction_id}</button>}
+      />
+      {t ? (
+        <>
+          <Row k="From → To" v={`${t.source_account_id} → ${t.destination_account_id}`} />
+          <Row k="Time" v={formatUtc(t.timestamp, { withDate: true })} />
+        </>
+      ) : (
+        absent(query.isLoading, `Transfer ${a.transaction_id} not loaded`)
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded border border-border p-2">
+          <div className="mb-1"><ProvenanceBadge kind="observed" /></div>
+          <p className="font-mono">{t ? formatMinor(t.amount_minor, t.currency) : <Missing />}</p>
+        </div>
+        <div className="rounded border border-border p-2">
+          <div className="mb-1"><ProvenanceBadge kind="attributed" /></div>
+          <p className="font-mono">{formatMinor(a.amount_minor, a.currency)}</p>
+        </div>
+      </div>
+      {t && a.currency !== t.currency && <p className="text-xs text-review">The allocation is in {a.currency}, the transfer in {t.currency}.</p>}
+      {others.length > 0 && (
+        <p className="text-xs text-review">
+          Also on this transfer: {others.map((o) => o.allocation_id).join(", ")}. They may be alternative hypotheses, so they are not added up.
+        </p>
+      )}
+      <div>
+        <p className="mb-1 text-xs text-fg-muted">Evidence naming this transfer</p>
+        {runEvidence.isLoading ? (
+          absent(true)
+        ) : naming.length === 0 ? (
+          <Missing what="None in this run" />
+        ) : (
+          <ul className="space-y-1 font-mono text-xs">
+            {naming.map((e) => (
+              <li key={e.evidence_id}>
+                <button
+                  type="button"
+                  aria-pressed={isSelected(selection, "evidence", e.evidence_id)}
+                  className="w-full rounded px-1.5 py-0.5 text-left hover:bg-surface-2"
+                  onClick={() => select({ kind: "evidence", id: e.evidence_id })}
+                >
+                  {e.evidence_id} · {e.transaction_ids.length} {e.transaction_ids.length === 1 ? "transfer" : "transfers"} · {formatUtc(e.observed_at)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

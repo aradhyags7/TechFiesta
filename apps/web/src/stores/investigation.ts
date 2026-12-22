@@ -13,6 +13,7 @@ export type Selection =
   | { kind: "transaction"; id: string }
   | { kind: "case"; id: string }
   | { kind: "evidence"; id: string }
+  | { kind: "allocation"; id: string }
   | { kind: "ring"; id: string };
 
 /** Which visual encoding is active. The legend must describe exactly this. */
