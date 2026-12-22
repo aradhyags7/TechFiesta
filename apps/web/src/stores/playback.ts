@@ -7,7 +7,31 @@
 import { create } from "zustand";
 import type { EventEnvelope, Transaction } from "@/api/generated/contracts";
 
-export type PlaybackStatus = "idle" | "playing" | "paused" | "buffering" | "reconnecting" | "ended" | "error";
+/**
+ * "reconnecting": the live stream dropped and is being retried. "stale": the live
+ * stream is open but nothing, not even a heartbeat, came for a while, so what is
+ * shown may be out of date. "error": the stream stopped and will not retry
+ * (see `streamProblem`).
+ */
+export type PlaybackStatus = "idle" | "playing" | "paused" | "buffering" | "reconnecting" | "stale" | "ended" | "error";
+
+/** Why the live stream stopped, as the server or the client said it. */
+export interface StreamProblem {
+  /** HTTP status, or null when there was none (no generation set, unreachable). */
+  status: number | null;
+  code: string | null;
+  message: string;
+}
+
+/** Live events not applied, by reason. Display-only counts. */
+export interface DroppedEvents {
+  /** The envelope or its payload is outside the contract. */
+  outsideContract: number;
+  /** Earlier than an event already applied for the same run. */
+  outOfOrder: number;
+}
+
+const NO_DROPS: DroppedEvents = { outsideContract: 0, outOfOrder: 0 };
 
 /** Seconds of arrival history kept for the event-rate chart. */
 export const ARRIVAL_WINDOW_S = 60;
@@ -31,6 +55,10 @@ export interface PlaybackState {
   bufferLimit: number;
   /** Applied events per wall-clock second. Display-only, and separate from the bounded buffer. */
   arrivals: ArrivalBucket[];
+  /** Live only: the last event ID received in this generation, sent as Last-Event-ID to resume. */
+  streamCursor: string | null;
+  streamProblem: StreamProblem | null;
+  dropped: DroppedEvents;
 
   play: () => void;
   pause: () => void;
@@ -46,10 +74,30 @@ export interface PlaybackState {
    */
   advanceClock: (generation: number, asOf: string) => boolean;
   setStatus: (status: PlaybackStatus) => void;
+  /**
+   * Live only: an event with no transaction to show (its payload has no schema
+   * yet). Dedupes it and moves the cursor to its time. False when rejected.
+   */
+  note: (generation: number, eventId: string, occurredAt: string) => boolean;
+  /** Live only. Each ignores an older generation. */
+  setStreamCursor: (generation: number, eventId: string) => void;
+  failStream: (generation: number, problem: StreamProblem) => void;
+  countDropped: (generation: number, reason: keyof DroppedEvents) => void;
+  /**
+   * The server cannot resume from the cursor: start a new generation from the
+   * beginning of the stream and keep playing. Returns it.
+   */
+  restartStream: () => number;
 }
+
+/** Pause applies: the replay is moving, loading a seek, or (live) recovering its stream. */
+export const showsPause = (status: PlaybackStatus) =>
+  status === "playing" || status === "buffering" || status === "reconnecting" || status === "stale";
 
 /** A replay has started, even if no event has arrived yet. Records from after its cursor must not be shown. */
 export const isReplaying = ({ status, asOf }: Pick<PlaybackState, "status" | "asOf">) => asOf !== null || status !== "idle";
+
+const freshStream = { streamCursor: null, streamProblem: null, dropped: NO_DROPS };
 
 export const usePlayback = create<PlaybackState>()((set, get) => ({
   status: "idle",
@@ -60,18 +108,26 @@ export const usePlayback = create<PlaybackState>()((set, get) => ({
   events: [],
   bufferLimit: 500,
   arrivals: [],
+  streamCursor: null,
+  streamProblem: null,
+  dropped: NO_DROPS,
 
-  play: () => set({ status: "playing" }),
+  play: () => set({ status: "playing", streamProblem: null }),
   pause: () => set({ status: "paused" }),
   setSpeed: (speed) => set({ speed }),
   seek: (asOf) => {
     const generation = get().generation + 1;
-    set({ generation, asOf, seen: new Set(), events: [], arrivals: [], status: "paused" });
+    set({ generation, asOf, seen: new Set(), events: [], arrivals: [], status: "paused", ...freshStream });
     return generation;
   },
   reset: () => {
     const generation = get().generation + 1;
-    set({ generation, asOf: null, seen: new Set(), events: [], arrivals: [], status: "idle" });
+    set({ generation, asOf: null, seen: new Set(), events: [], arrivals: [], status: "idle", ...freshStream });
+    return generation;
+  },
+  restartStream: () => {
+    const generation = get().generation + 1;
+    set({ generation, asOf: null, seen: new Set(), events: [], arrivals: [], status: "playing", ...freshStream });
     return generation;
   },
   apply: (generation, event) => {
@@ -99,4 +155,21 @@ export const usePlayback = create<PlaybackState>()((set, get) => ({
     return true;
   },
   setStatus: (status) => set({ status }),
+  note: (generation, eventId, occurredAt) => {
+    const s = get();
+    if (generation !== s.generation || s.seen.has(eventId)) return false;
+    s.seen.add(eventId);
+    if (!s.asOf || Date.parse(occurredAt) > Date.parse(s.asOf)) set({ asOf: occurredAt });
+    return true;
+  },
+  setStreamCursor: (generation, streamCursor) => {
+    if (generation === get().generation) set({ streamCursor });
+  },
+  failStream: (generation, streamProblem) => {
+    if (generation === get().generation) set({ status: "error", streamProblem });
+  },
+  countDropped: (generation, reason) => {
+    const s = get();
+    if (generation === s.generation) set({ dropped: { ...s.dropped, [reason]: s.dropped[reason] + 1 } });
+  },
 }));

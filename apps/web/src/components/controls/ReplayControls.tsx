@@ -7,7 +7,7 @@ import { Pause, Play, StepBack, StepForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { stepTarget, useSeek } from "@/hooks/useSeek";
 import { useReplayCursor } from "@/hooks/useVisibleTransactions";
-import { isReplaying, usePlayback } from "@/stores/playback";
+import { isReplaying, showsPause, usePlayback } from "@/stores/playback";
 import { formatUtc } from "@/utils/time";
 
 export function ReplayControls({ disabled = false }: { disabled?: boolean }) {
@@ -17,7 +17,7 @@ export function ReplayControls({ disabled = false }: { disabled?: boolean }) {
   const { snapshots, seek } = useSeek();
   const back = stepTarget(snapshots, replaying ? cursor : null, -1);
   const next = stepTarget(snapshots, replaying ? cursor : null, 1);
-  const running = status === "playing" || status === "buffering";
+  const running = showsPause(status);
 
   return (
     <>
