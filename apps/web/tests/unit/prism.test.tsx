@@ -97,7 +97,7 @@ describe("Prism", { timeout: 15_000 }, () => {
 
   it("never changes the baseline", async () => {
     await open();
-    fireEvent.click(screen.getByRole("button", { name: "Tables" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show tables" }));
     const baseline = () => screen.getByRole("table", { name: "Transfers in baseline run R-001" }).textContent;
     await screen.findByRole("table", { name: "Transfers in baseline run R-001" });
     const before = baseline();

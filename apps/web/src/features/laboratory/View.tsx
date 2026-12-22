@@ -330,7 +330,7 @@ function IdList({ label, ids, other, empty }: { label: string; ids: string[]; ot
         <p className="text-fg-muted">{empty}</p>
       ) : (
         <ul aria-label={label} className="space-y-0.5">
-          {ids.map((id) => (
+          {[...ids].sort().map((id) => (
             <li key={id} className="flex justify-between gap-2 border-t border-border py-0.5">
               <span className="font-mono">{id}</span>
               <span className={other.has(id) ? "text-fg" : "text-fg-muted"}>{other.has(id) ? "also in the other list" : "only in this list"}</span>

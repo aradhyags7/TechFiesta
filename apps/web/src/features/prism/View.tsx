@@ -83,14 +83,9 @@ export function PrismView() {
 
       <div className="grid min-h-0 grid-cols-2 grid-rows-[minmax(0,1fr)_auto] gap-3">
         <Panel
-          title={runId ? `Baseline · run ${runId}` : "Baseline"}
+          title={runId ? `Baseline · ${runId}` : "Baseline"}
           className="min-h-0"
-          actions={
-            <>
-              <ProvenanceBadge kind="attributed">Baseline · never changed</ProvenanceBadge>
-              <Button size="sm" variant="outline" onClick={() => setAsTable((v) => !v)}>{asTable ? "Graphs" : "Tables"}</Button>
-            </>
-          }
+          actions={<ProvenanceBadge kind="attributed">Never changed</ProvenanceBadge>}
         >
           {noBaseline || !runId ? (
             <EmptyState title="No baseline" hint={noBaseline ?? undefined} />
@@ -132,7 +127,7 @@ export function PrismView() {
           />
         </Panel>
 
-        <PrismKey />
+        <PrismKey asTable={asTable} onToggle={() => setAsTable((v) => !v)} />
       </div>
     </div>
   );
@@ -417,11 +412,10 @@ function TransfersTable({ graph, label }: { graph: GraphVM; label: string }) {
   const select = useInvestigation((s) => s.select);
   return (
     <div className="h-full overflow-auto">
-      <table className="w-full text-xs" aria-label={label}>
+      <table className="w-full text-xs whitespace-nowrap" aria-label={label}>
         <thead className="sticky top-0 bg-surface text-left text-fg-muted">
           <tr>
             <th className="px-3 py-1 font-normal">Transfer</th>
-            <th className="font-normal">From → To</th>
             <th className="text-right font-normal">Observed</th>
             <th className="px-3 text-right font-normal">Attributed in this run</th>
           </tr>
@@ -438,9 +432,9 @@ function TransfersTable({ graph, label }: { graph: GraphVM; label: string }) {
                 >
                   {e.id}
                 </button>
-              </td>
-              <td>
-                {e.source} → {e.target}
+                <span className="block text-fg-muted">
+                  {e.source} → {e.target}
+                </span>
               </td>
               <td className="text-right">{formatMinor(e.observedMinor, e.currency)}</td>
               <td className="px-3 text-right">
@@ -460,7 +454,7 @@ function TransfersTable({ graph, label }: { graph: GraphVM; label: string }) {
   );
 }
 
-function PrismKey() {
+function PrismKey({ asTable, onToggle }: { asTable: boolean; onToggle: () => void }) {
   const line = (stroke: string, opacity = 1) => (
     <svg width="24" height="8" aria-hidden="true">
       <line x1="0" y1="4" x2="24" y2="4" stroke={stroke} strokeOpacity={opacity} strokeWidth="2" />
@@ -468,6 +462,7 @@ function PrismKey() {
   );
   return (
     <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-0.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[11px] text-fg-muted">
+      <Button size="sm" variant="outline" onClick={onToggle}>{asTable ? "Show graphs" : "Show tables"}</Button>
       <span className="flex items-center gap-1.5">{line(color.accent)}Attributed in the baseline run</span>
       <span className="flex items-center gap-1.5">{line(color.simulated)}Attributed in the simulated run</span>
       <span className="flex items-center gap-1.5">{line(color.unknown, 0.45)}Observed only</span>
