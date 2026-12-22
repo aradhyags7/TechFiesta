@@ -30,6 +30,8 @@ class GraphSAGEConfig:
     distinct_counterparties: bool = False
     focal_gamma: float = 0.0
     residual_self_head: bool = False
+    message_scale: float = 1.0
+    learnable_message_gates: bool = False
 
     def __post_init__(self) -> None:
         for name in ("hidden_channels", "embedding_dim", "epochs"):
@@ -48,6 +50,12 @@ class GraphSAGEConfig:
             raise ValueError("distinct_counterparties must be a boolean")
         if type(self.residual_self_head) is not bool:
             raise ValueError("residual_self_head must be a boolean")
+        if not isfinite(self.message_scale) or self.message_scale < 0:
+            raise ValueError("message_scale must be finite and nonnegative")
+        if type(self.learnable_message_gates) is not bool:
+            raise ValueError("learnable_message_gates must be a boolean")
+        if self.learnable_message_gates and self.message_scale != 1.0:
+            raise ValueError("message_scale must remain 1.0 when learnable_message_gates is enabled")
         if self.message_history_days is not None and (type(self.message_history_days) is not int
                                                        or self.message_history_days < 1):
             raise ValueError("message_history_days must be a positive integer when supplied")
@@ -257,6 +265,8 @@ def train_graphsage(
             cfg.hidden_channels,
             cfg.embedding_dim,
             residual_self_head=cfg.residual_self_head,
+            message_scale=cfg.message_scale,
+            learnable_message_gates=cfg.learnable_message_gates,
         ),
     )
 

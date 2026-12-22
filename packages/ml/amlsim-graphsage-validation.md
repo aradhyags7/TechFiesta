@@ -76,3 +76,17 @@ python -B packages/ml/tools/amlsim_residual_experiment.py evaluate $root $select
 ```
 
 Selection compares only `previous` and `residual` on seed 42 validation using top-100 hits first, average precision second, lowest first positive rank third, and `previous` on an exact tie. Seed 44 uses the same AMLSim preparation, Java simulation (`RANDOM_SEED=44`), extraction, label export (`amlsim_labels.py <extract> <raw_log> <labels>`), and frozen input generation protocol as earlier seeds, stored under `amlsim-24k-seed44-*` outside Git.
+
+## Message-passing attenuation and gating ablation
+
+Each `_DirectedSAGELayer` supports optional `message_scale` (default `1.0`, nonnegative finite float) and `learnable_message_gates` (default `False`, sigmoid-constrained per-direction scalar parameters initialized to an effective contribution of `0.10` after creating the base layers so shared initial weights match across ablations).
+
+```powershell
+$selection = Join-Path $root 'amlsim-24k-message-ablation-validation.json'
+python -B packages/ml/tools/amlsim_message_ablation.py tune $root `
+  (Join-Path $root 'amlsim-24k-top100-validation.json') $selection
+python -B packages/ml/tools/amlsim_message_ablation.py evaluate $root $selection `
+  (Join-Path $root 'amlsim-24k-seed45-holdout.json') --holdout-seed 45
+```
+
+Validation runs eligible graph configurations (`previous` at `1.0`, `attenuated_025` at `0.25`, `gated_010`) and diagnostic-only controls (`zero_message` at `0.0`, `feature_only` MLP) across predetermined model initialization seeds `42`, `123`, and `2026`, selecting among eligible graph models by mean top-100 hits, mean average precision, lower mean first positive rank, and `previous` on an exact tie. Holdout evaluation compares `lightgbm`, `previous`, and the locked winner using model initialization seed `42` on a fresh unused AMLSim seed (`45`).

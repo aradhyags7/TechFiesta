@@ -204,6 +204,94 @@ class GraphSAGETrainingTest(unittest.TestCase):
         self.assertEqual(model.training_loss, without_held_out.training_loss)
         self.assertEqual(score_graphsage(model, self.graphs[2]), score_graphsage(without_held_out, self.graphs[2]))
 
+    def test_message_scaling_preserves_shared_init_and_zero_removes_edge_dependence(self):
+        def make_net(**kwargs):
+            with torch.random.fork_rng(devices=[]):
+                torch.random.default_generator.manual_seed(SMOKE_CONFIG.seed)
+                return DirectedGraphSAGE(24, SMOKE_CONFIG.hidden_channels, SMOKE_CONFIG.embedding_dim, **kwargs)
+
+        default_net = make_net()
+        explicit_one = make_net(message_scale=1.0)
+        zero_net = make_net(message_scale=0.0)
+        scaled_net = make_net(message_scale=0.25)
+        gated_net = make_net(learnable_message_gates=True)
+
+        base_state = {
+            k: v for k, v in default_net.state_dict().items() if "gate_logit" not in k
+        }
+        for other in (explicit_one, zero_net, scaled_net, gated_net):
+            other_state = {k: v for k, v in other.state_dict().items() if "gate_logit" not in k}
+            self.assertEqual(base_state.keys(), other_state.keys())
+            for key in base_state:
+                self.assertTrue(torch.equal(base_state[key], other_state[key]), f"Mismatch in {key}")
+
+        tensors = _graph_tensors(self.graphs[1], SMOKE_CONFIG)
+        self.assertTrue(torch.equal(default_net(*tensors)[0], explicit_one(*tensors)[0]))
+        self.assertTrue(torch.equal(default_net(*tensors)[1], explicit_one(*tensors)[1]))
+
+        # Exact attenuation check on hidden layer.
+        x, fwd, rev = tensors
+        expected_hidden = default_net.hidden.root(x) + 0.25 * (
+            default_net.hidden.incoming(x, fwd) + default_net.hidden.outgoing(x, rev)
+        )
+        self.assertTrue(torch.allclose(scaled_net.hidden(x, fwd, rev), expected_hidden, atol=1e-6))
+
+        # Scale 0.0 must be completely invariant to edge changes.
+        zero_model = self.train(config=replace(SMOKE_CONFIG, message_scale=0.0))
+        graph = self.graphs[1]
+        z_orig = score_graphsage(zero_model, graph)
+        z_swap = score_graphsage(zero_model, replace(graph, forward_edge_index=graph.reverse_edge_index))
+        z_empty = score_graphsage(zero_model, replace(graph, transfers=(), forward_edge_index=((), ())))
+        self.assertEqual(z_orig, z_swap)
+        self.assertEqual(z_orig, z_empty)
+
+        # Fixed attenuation 0.25 remains edge-dependent and leakage-free.
+        att_cfg = replace(SMOKE_CONFIG, message_scale=0.25)
+        att_model = self.train(config=att_cfg)
+        a_orig = score_graphsage(att_model, graph)
+        a_swap = score_graphsage(att_model, replace(graph, forward_edge_index=graph.reverse_edge_index))
+        self.assertNotEqual(a_orig.rows[0].embedding, a_swap.rows[0].embedding)
+        train_only = replace(self.split, validation=SplitPartition(()), test=SplitPartition(()))
+        self.assertEqual(att_model.training_loss, self.train(split=train_only, config=att_cfg).training_loss)
+
+        with self.assertRaisesRegex(ValueError, "message_scale"):
+            replace(SMOKE_CONFIG, message_scale=-0.1)
+        with self.assertRaisesRegex(ValueError, "learnable_message_gates"):
+            replace(SMOKE_CONFIG, learnable_message_gates=1)
+        with self.assertRaisesRegex(ValueError, "must remain 1.0"):
+            replace(SMOKE_CONFIG, learnable_message_gates=True, message_scale=0.25)
+
+    def test_learnable_gates_init_at_010_update_stay_bounded_and_ignore_held_out(self):
+        cfg = replace(SMOKE_CONFIG, learnable_message_gates=True)
+        model = self.train(config=cfg)
+        gates = model.network.gate_values()
+        for layer_name in ("hidden", "encoder"):
+            layer = getattr(model.network, layer_name)
+            for attr, direction in (("incoming_gate_logit", "incoming"), ("outgoing_gate_logit", "outgoing")):
+                param = getattr(layer, attr)
+                self.assertIsNotNone(param.grad)
+                self.assertGreater(param.grad.abs().item(), 0.0)
+                val = gates[layer_name][direction]
+                self.assertTrue(0.0 < val < 1.0)
+                self.assertNotAlmostEqual(val, 0.10, places=5)
+
+        graph = self.graphs[1]
+        g_orig = score_graphsage(model, graph)
+        g_swap = score_graphsage(model, replace(graph, forward_edge_index=graph.reverse_edge_index))
+        self.assertNotEqual(g_orig.rows[0].embedding, g_swap.rows[0].embedding)
+
+        train_only = replace(self.split, validation=SplitPartition(()), test=SplitPartition(()))
+        without_held_out = self.train(split=train_only, config=cfg)
+        self.assertEqual(model.training_loss, without_held_out.training_loss)
+        self.assertEqual(model.network.gate_values(), without_held_out.network.gate_values())
+
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(cfg.seed)
+            fresh = DirectedGraphSAGE(24, cfg.hidden_channels, cfg.embedding_dim, learnable_message_gates=True)
+        for layer_name in ("hidden", "encoder"):
+            for direction in ("incoming", "outgoing"):
+                self.assertAlmostEqual(fresh.gate_values()[layer_name][direction], 0.10, places=6)
+
     def test_scoring_rejects_earlier_or_incompatible_graphs(self):
         model = self.train()
         with self.assertRaisesRegex(ValueError, "precedes the training freeze"):
