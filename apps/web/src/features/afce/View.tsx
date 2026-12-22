@@ -82,7 +82,7 @@ export function AfceView() {
     );
   }
   if (result.isError || allocations.isError) {
-    return <ErrorState what={`AFCE run ${runId}`} onRetry={() => void Promise.all([result.refetch(), allocations.refetch()])} />;
+    return <ErrorState what={`AFCE run ${runId}`} onRetry={() => void Promise.all([result.refetch(), allocations.refetch()])} error={result.error ?? allocations.error} />;
   }
   if (result.isLoading || allocations.isLoading || query.isLoading) return <LoadingState label="Loading the AFCE run…" />;
   if (!run || !joined) return <EmptyState title={`AFCE run ${runId} was not found`} />;

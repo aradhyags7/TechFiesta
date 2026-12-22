@@ -47,7 +47,7 @@ export function PrismView() {
   const [asTable, setAsTable] = useState(false);
 
   if (!caseId || !ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
-  if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} />;
+  if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />;
   if (query.isLoading || isLoading) return <LoadingState />;
 
   const noBaseline = !ring
@@ -90,7 +90,7 @@ export function PrismView() {
           {noBaseline || !runId ? (
             <EmptyState title="No baseline" hint={noBaseline ?? undefined} />
           ) : baseAllocations.isError ? (
-            <ErrorState what={`baseline run ${runId}`} onRetry={() => void baseAllocations.refetch()} />
+            <ErrorState what={`baseline run ${runId}`} onRetry={() => void baseAllocations.refetch()} error={baseAllocations.error} />
           ) : baseAllocations.isLoading ? (
             <LoadingState label={`Loading baseline run ${runId}…`} />
           ) : asTable ? (
@@ -364,7 +364,7 @@ function Hypothetical({
   );
 
   if (run.isError || allocations.isError) {
-    return <ErrorState what={`simulated run ${simulated}`} onRetry={() => void Promise.all([run.refetch(), allocations.refetch()])} />;
+    return <ErrorState what={`simulated run ${simulated}`} onRetry={() => void Promise.all([run.refetch(), allocations.refetch()])} error={run.error ?? allocations.error} />;
   }
   if (run.isLoading || allocations.isLoading) return <LoadingState label={`Loading simulated run ${simulated}…`} />;
   if (!run.data || !graph) return <EmptyState title="Unavailable" hint={`Simulated run ${simulated} was not found.`} />;

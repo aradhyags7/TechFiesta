@@ -44,7 +44,7 @@ export function CommandCenterView() {
   const state = query.isLoading ? (
     <LoadingState />
   ) : query.isError ? (
-    <ErrorState what="transactions" onRetry={() => void query.refetch()} />
+    <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />
   ) : null;
   const isEmpty = graph.nodes.length === 0;
 
@@ -98,7 +98,7 @@ function CaseQueue() {
   return (
     <Panel title="Suspicious case queue">
       {cases.isLoading && <LoadingState />}
-      {cases.isError && <ErrorState what="cases" onRetry={() => void cases.refetch()} />}
+      {cases.isError && <ErrorState what="cases" onRetry={() => void cases.refetch()} error={cases.error} />}
       {cases.data?.length === 0 && <EmptyState title="No cases in the queue" />}
       <ul className="divide-y divide-border">
         {(cases.data ?? []).map((c) => {

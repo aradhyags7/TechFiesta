@@ -39,8 +39,8 @@ export function GenomeView() {
   const reached = useMemo(() => fingerprintsAt(fps.data ?? [], snaps.data ?? [], { status, asOf }), [fps.data, snaps.data, status, asOf]);
   const [picked, setPicked] = useState<Record<string, number> | null>(null);
 
-  if (fps.isError) return <ErrorState what="fingerprints" onRetry={() => void fps.refetch()} />;
-  if (snaps.isError) return <ErrorState what="snapshots" onRetry={() => void snaps.refetch()} />;
+  if (fps.isError) return <ErrorState what="fingerprints" onRetry={() => void fps.refetch()} error={fps.error} />;
+  if (snaps.isError) return <ErrorState what="snapshots" onRetry={() => void snaps.refetch()} error={snaps.error} />;
   if (fps.isLoading || snaps.isLoading) return <LoadingState />;
   if (reached.length === 0)
     return (
@@ -174,7 +174,7 @@ function SimilarityLeads({ reachedIds }: { reachedIds: Set<string> }) {
       <div className="space-y-2 px-3 py-2 text-xs">
         <p className="text-fg-muted">{SIMILARITY_NOTE}</p>
         {links.isError ? (
-          <ErrorState what="network links" onRetry={() => void links.refetch()} />
+          <ErrorState what="network links" onRetry={() => void links.refetch()} error={links.error} />
         ) : links.isLoading ? (
           <LoadingState />
         ) : leads.length === 0 ? (

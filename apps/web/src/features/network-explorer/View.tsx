@@ -59,7 +59,7 @@ export function NetworkExplorerView() {
   const rows = useMemo(() => visible.filter((t) => shownTransfers.has(t.transaction_id)), [visible, shownTransfers]);
 
   if (!ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
-  if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} />;
+  if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />;
   if (query.isLoading || isLoading) return <LoadingState />;
   if (!ring) {
     return (

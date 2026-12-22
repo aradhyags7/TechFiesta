@@ -27,7 +27,7 @@ export function InvestigationsView() {
         {cases.isLoading ? (
           <LoadingState />
         ) : cases.isError ? (
-          <ErrorState what="cases" onRetry={() => void cases.refetch()} />
+          <ErrorState what="cases" onRetry={() => void cases.refetch()} error={cases.error} />
         ) : cases.data?.length ? (
           <CaseTable cases={cases.data} onOpen={openCase} />
         ) : (
@@ -80,7 +80,7 @@ function CaseRecords({ caseId }: { caseId: string }) {
         {query.isLoading ? (
           <LoadingState />
         ) : query.isError ? (
-          <ErrorState what="transactions" onRetry={() => void query.refetch()} />
+          <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />
         ) : (
           <div className="flex h-full flex-col">
             {missing.length > 0 && (

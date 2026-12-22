@@ -10,11 +10,12 @@ import { caseSearch } from "@/app/deepLink";
 import type { ShortcutId } from "@/app/shortcuts";
 import { useCaseDeepLink } from "@/app/useCaseDeepLink";
 import { useInvestigation } from "@/stores/investigation";
-import { usePlayback } from "@/stores/playback";
+import { showsPause, usePlayback } from "@/stores/playback";
 import { streamLabel, useStreamState } from "@/hooks/useStreamState";
 import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
 import { useScenario } from "@/api/queries";
-import { getSource } from "@/api/client";
+import { useSourceLabel, useSourceMode } from "@/api/client";
+import { SourceSwitch } from "@/components/controls/SourceSwitch";
 import { NARROW, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { ContextInspector } from "@/components/panels/ContextInspector";
@@ -30,7 +31,8 @@ export function WorkstationLayout() {
   const { caseId, inspectorOpen, setInspectorOpen } = useInvestigation();
   const { ringId, snapshotId, runId } = useCaseAtCursor();
   const scenario = useScenario().data;
-  const source = getSource();
+  const mode = useSourceMode();
+  const sourceLabel = useSourceLabel();
   const navigate = useNavigate();
   const isNarrow = useMediaQuery(NARROW);
   const link = useCaseDeepLink();
@@ -66,7 +68,7 @@ export function WorkstationLayout() {
         return setInspectorOpen(!inspectorOpen);
       case "toggle-play": {
         const { status, play, pause } = usePlayback.getState();
-        if (status === "playing") pause();
+        if (showsPause(status)) pause();
         else if (status !== "ended") play(); // same rule as the disabled Play button
         return;
       }
@@ -92,7 +94,8 @@ export function WorkstationLayout() {
         <span className="font-mono text-sm font-bold tracking-[0.3em] text-accent">STRATUM</span>
         <span className="hidden text-xs text-fg-muted xl:inline">Investigation Workstation</span>
         <div className="flex items-center gap-2 whitespace-nowrap text-xs xl:ml-4">
-          {source.mode === "fixture" && <ProvenanceBadge kind="synthetic">{source.label}</ProvenanceBadge>}
+          <SourceSwitch />
+          {mode === "fixture" && <ProvenanceBadge kind="synthetic">{sourceLabel}</ProvenanceBadge>}
           {scenario?.synthetic && <ProvenanceBadge kind="synthetic">Scenario {scenario.scenario_id}</ProvenanceBadge>}
         </div>
         <div className="ml-auto flex items-center gap-4 whitespace-nowrap font-mono text-xs text-fg-muted">
@@ -131,7 +134,8 @@ export function WorkstationLayout() {
 
         <main className="canvas-grid min-w-0 flex-1 overflow-hidden">
           {link.status === "opening" && !caseId ? <LoadingState label="Loading case…" /> : (
-            <Suspense fallback={<LoadingState label="Loading view…" />}><Outlet /></Suspense>
+            // Keyed on the source: a switch remounts the view, so nothing it kept survives.
+            <Suspense key={mode} fallback={<LoadingState label="Loading view…" />}><Outlet /></Suspense>
           )}
         </main>
 

@@ -293,7 +293,7 @@ function GroundTruthComparison({ scenarioId, capture }: { scenarioId: string; ca
   const truth = useQuery(groundTruthQuery(scenarioId));
   useEffect(() => () => qc.removeQueries({ queryKey: qk.groundTruth(scenarioId) }), [qc, scenarioId]);
 
-  if (truth.isError) return <ErrorState what="ground truth" onRetry={() => void truth.refetch()} />;
+  if (truth.isError) return <ErrorState what="ground truth" onRetry={() => void truth.refetch()} error={truth.error} />;
   if (truth.isLoading) return <LoadingState label="Loading ground truth…" />;
   if (!truth.data) return <p><Missing /> No ground truth for scenario {scenarioId}.</p>;
   return (

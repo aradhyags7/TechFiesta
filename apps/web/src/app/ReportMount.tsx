@@ -34,7 +34,7 @@ export function ReportMount() {
   const report = useReport(caseId);
 
   if (!caseId) return <EmptyState title="No case open" hint="Open a case to see its report." />;
-  if (report.isError) return <ErrorState what="the report" onRetry={() => void report.refetch()} />;
+  if (report.isError) return <ErrorState what="the report" onRetry={() => void report.refetch()} error={report.error} />;
   if (report.isLoading) return <LoadingState />;
 
   const checked = report.data ? checkReport(report.data, caseId) : null;

@@ -40,7 +40,7 @@ export function NexusView() {
   const [asTable, setAsTable] = useState(false);
 
   const failed = rings.isError ? rings : snaps.isError ? snaps : links.isError ? links : null;
-  if (failed) return <ErrorState what={failed === rings ? "rings" : failed === snaps ? "snapshots" : "network links"} onRetry={() => void failed.refetch()} />;
+  if (failed) return <ErrorState what={failed === rings ? "rings" : failed === snaps ? "snapshots" : "network links"} onRetry={() => void failed.refetch()} error={failed.error} />;
   if (rings.isLoading || snaps.isLoading || links.isLoading) return <LoadingState />;
   if (graph.rings.length === 0)
     return (

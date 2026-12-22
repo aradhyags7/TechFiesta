@@ -36,7 +36,7 @@ function TransactionsPerMinute() {
       {query.isLoading ? (
         <LoadingState />
       ) : query.isError ? (
-        <ErrorState what="transactions" onRetry={() => void query.refetch()} />
+        <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />
       ) : data.length === 0 ? (
         <EmptyState title="No transactions up to this point" hint="Press play in the bottom bar to start the replay." />
       ) : (

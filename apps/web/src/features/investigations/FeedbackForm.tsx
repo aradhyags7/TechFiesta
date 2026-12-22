@@ -2,20 +2,24 @@
  * Reviewer decision on a case. It records an opinion and nothing else: no
  * account is blocked, frozen or changed.
  *
- * investigation/feedback accepts any text as a decision. These two values come
- * from the ML handoff notes and wait for the API owner (HANDOFFS.md, H-005).
+ * The two decision values are the ones the backend's investigation/feedback
+ * schema allows (origin/backend, not on main yet; answers H-005).
+ *
+ * Live mode: the backend takes only the decision. It names the reviewer from
+ * the request's auth and sets the time itself, so there is no reviewer field;
+ * the acknowledgement shows the reviewer the server recorded.
  */
 import { useId, useState } from "react";
-import { getSource } from "@/api/client";
+import { useSourceMode } from "@/api/client";
+import { FEEDBACK_DECISIONS, type FeedbackDecision } from "@/api/backendContracts";
 import { useSubmitFeedback } from "@/api/mutations";
 import { ProvenanceBadge } from "@/components/feedback/Provenance";
+import { isApiProblem, isUnavailable } from "@/api/http";
 import { Button } from "@/components/ui/button";
 import { formatUtc } from "@/utils/time";
 
-const DECISIONS = [
-  { value: "approve", label: "Approve" },
-  { value: "clear", label: "Clear" },
-] as const;
+const LABELS: Record<FeedbackDecision, string> = { approve: "Approve", clear: "Clear" };
+const DECISIONS = FEEDBACK_DECISIONS.map((value) => ({ value, label: LABELS[value] }));
 
 interface Props {
   caseId: string;
@@ -29,11 +33,13 @@ interface Props {
 }
 
 /** Give it `key={caseId}`: a decision or acknowledgement must never carry over to another case. */
-export function FeedbackForm({ caseId, reviewerId, onReviewerId, notOn, awaiting = "Decision values are awaiting Shrikar (H-005)." }: Props) {
+export function FeedbackForm({ caseId, reviewerId, onReviewerId, notOn, awaiting = "Decision values as the backend allows them (H-005)." }: Props) {
   const [decision, setDecision] = useState<string | null>(null);
   const submit = useSubmitFeedback();
   const id = useId();
+  const live = useSourceMode() === "live";
   const reviewer = reviewerId.trim();
+  const ready = !!decision && (live || !!reviewer) && !submit.isPending;
   const ack = submit.data;
 
   return (
@@ -42,13 +48,14 @@ export function FeedbackForm({ caseId, reviewerId, onReviewerId, notOn, awaiting
       className="space-y-2 p-3 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!decision || !reviewer || submit.isPending) return;
+        if (!ready) return;
         submit.mutate({
           schema_version: "1.0.0",
           case_id: caseId,
           decision,
+          // Live: neither is sent; the server sets both (see the file comment).
           reviewed_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
-          reviewer_id: reviewer,
+          reviewer_id: live ? "" : reviewer,
         });
       }}
     >
@@ -73,29 +80,36 @@ export function FeedbackForm({ caseId, reviewerId, onReviewerId, notOn, awaiting
             </label>
           ))}
         </fieldset>
-        <label className="flex items-center gap-1.5 text-xs text-fg-muted">
-          Reviewer ID
-          <input
-            type="text"
-            autoComplete="off"
-            maxLength={64}
-            className="h-7 w-40 rounded border border-border bg-surface-2 px-1.5 font-mono text-fg"
-            value={reviewerId}
-            onChange={(e) => onReviewerId(e.target.value)}
-          />
-        </label>
-        <Button type="submit" size="sm" disabled={!decision || !reviewer || submit.isPending}>
+        {live ? (
+          <span className="text-xs text-fg-muted">Reviewer: set by the API from your sign-in</span>
+        ) : (
+          <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+            Reviewer ID
+            <input
+              type="text"
+              autoComplete="off"
+              maxLength={64}
+              className="h-7 w-40 rounded border border-border bg-surface-2 px-1.5 font-mono text-fg"
+              value={reviewerId}
+              onChange={(e) => onReviewerId(e.target.value)}
+            />
+          </label>
+        )}
+        <Button type="submit" size="sm" disabled={!ready}>
           {submit.isPending ? "Recording…" : "Record decision"}
         </Button>
       </div>
       {submit.isError && (
-        <p role="alert" className="text-xs text-risk">The decision was not recorded. Your entries are still here, so you can try again.</p>
+        <div role="alert" className="text-xs text-risk">
+          <p>The decision was not recorded. Your entries are still here, so you can try again.</p>
+          {(isApiProblem(submit.error) || isUnavailable(submit.error)) && <p className="mt-0.5 break-words font-mono text-fg-muted">{submit.error.message}</p>}
+        </div>
       )}
       {ack && !submit.isPending && (
         <div role="status" className="rounded border border-border p-2 text-xs">
           <p className="mb-1 flex flex-wrap items-center gap-2">
             Audit event received
-            {getSource().mode === "fixture" && <ProvenanceBadge kind="synthetic">Synthetic: nothing was saved</ProvenanceBadge>}
+            {!live && <ProvenanceBadge kind="synthetic">Synthetic: nothing was saved</ProvenanceBadge>}
           </p>
           <dl className="grid grid-cols-[72px_1fr_72px_1fr] gap-x-2 font-mono">
             <dt className="text-fg-muted">Event</dt><dd className="truncate" title={ack.event_id}>{ack.event_id}</dd>

@@ -4,6 +4,7 @@
  */
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { isApiProblem, isUnavailable } from "@/api/http";
 import { useStreamState } from "@/hooks/useStreamState";
 import { usePlayback } from "@/stores/playback";
 import { formatUtc } from "@/utils/time";
@@ -35,26 +36,55 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
   return <div className="p-4 text-sm text-fg-muted animate-pulse">{label}</div>;
 }
 
-/** A request failed. Not the same as an empty result, so it always says so. */
-export function ErrorState({ what, onRetry }: { what: string; onRetry: () => void }) {
+/**
+ * A request failed. Not the same as an empty result, so it always says so.
+ * Live mode: a route the API does not serve, or an answer outside the contract,
+ * shows "Unavailable" with the reason and no retry; an API error shows the
+ * server's code and message as sent.
+ */
+export function ErrorState({ what, onRetry, error }: { what: string; onRetry: () => void; error?: unknown }) {
+  if (isUnavailable(error)) {
+    return (
+      <div role="status" className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
+        <p className="text-sm text-fg">
+          <strong>Unavailable</strong>: {what}
+        </p>
+        <p className="max-w-md break-words text-xs text-fg-muted">{error.message}</p>
+      </div>
+    );
+  }
   return (
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
       <p className="text-sm text-fg">Couldn't load {what}</p>
+      {isApiProblem(error) && <p className="max-w-md break-words font-mono text-xs text-fg-muted">{error.message}</p>}
       <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>
     </div>
   );
 }
 
-/** Banner for a lost or recovering event stream. Renders nothing otherwise. */
+const NOTICE: Partial<Record<ReturnType<typeof useStreamState>, string>> = {
+  disconnected: "Event stream disconnected.",
+  reconnecting: "Reconnecting to the event stream…",
+  stale: "Event stream stale: nothing received for 10 s, not even a heartbeat.",
+};
+
+/**
+ * Banner for a lost, stale or recovering event stream, with the server's error
+ * when it stopped (common/error code and message, as sent). Renders nothing otherwise.
+ */
 export function StreamNotice() {
   const state = useStreamState();
   const asOf = usePlayback((s) => s.asOf);
-  if (state !== "disconnected" && state !== "reconnecting") return null;
+  const problem = usePlayback((s) => s.streamProblem);
+  const title = NOTICE[state];
+  if (!title) return null;
   return (
-    <p role="status" className="rounded border border-review/40 bg-review/10 px-3 py-2 text-sm">
-      <strong>{state === "disconnected" ? "Event stream disconnected." : "Reconnecting to the event stream…"}</strong>{" "}
-      {asOf ? `Showing events up to ${formatUtc(asOf)}.` : "No events received yet."}
-    </p>
+    <div role="status" className="rounded border border-review/40 bg-review/10 px-3 py-2 text-sm">
+      <p>
+        <strong>{title}</strong> {asOf ? `Showing events up to ${formatUtc(asOf)}.` : "No events received yet."}
+      </p>
+      {state === "disconnected" && problem && <p className="mt-1 break-words font-mono text-xs text-fg-muted">{problem.message}</p>}
+    </div>
   );
 }
 

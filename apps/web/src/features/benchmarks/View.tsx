@@ -39,7 +39,7 @@ export function BenchmarksView() {
   const results = useQueries({ queries: runs.map((r) => afceQuery(r.runId)) });
 
   if (!caseId) return <EmptyState title="No case open" hint="Open a case to see its AFCE search metrics." />;
-  if (ctx.isError) return <ErrorState what="the case" onRetry={() => void ctx.refetch()} />;
+  if (ctx.isError) return <ErrorState what="the case" onRetry={() => void ctx.refetch()} error={ctx.error} />;
   if (ctx.isLoading) return <LoadingState />;
 
   const failed = [...metrics, ...results].find((q) => q.isError);
@@ -69,7 +69,7 @@ export function BenchmarksView() {
           {empty ? (
             <p className="p-3 text-sm">{empty}</p>
           ) : failed ? (
-            <ErrorState what="search metrics" onRetry={() => void failed.refetch()} />
+            <ErrorState what="search metrics" onRetry={() => void failed.refetch()} error={failed.error} />
           ) : loading ? (
             <LoadingState />
           ) : (

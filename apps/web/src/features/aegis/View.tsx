@@ -53,7 +53,7 @@ export function AegisView() {
   );
 
   if (!caseId || !ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
-  if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} />;
+  if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />;
   if (query.isLoading || isLoading) return <LoadingState />;
 
   const accounts = assessments.map((b) => b.account_id);
@@ -108,7 +108,7 @@ export function AegisView() {
             ) : bystanders.isLoading ? (
               <LoadingState label="Loading bystander assessments…" />
             ) : bystanders.isError ? (
-              <ErrorState what="bystander assessments" onRetry={() => void bystanders.refetch()} />
+              <ErrorState what="bystander assessments" onRetry={() => void bystanders.refetch()} error={bystanders.error} />
             ) : assessments.length === 0 ? (
               <EmptyState title={`No bystander assessment in run ${runId}`} />
             ) : (
