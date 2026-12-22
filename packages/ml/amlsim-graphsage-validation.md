@@ -62,3 +62,17 @@ python -B packages/ml/tools/amlsim_fresh_holdout.py evaluate $root $selection `
 ```
 
 Both models are fitted only on seed 42 training outcomes. Seed 42 validation chooses GraphSAGE, and seed 43 test outcomes provide the final metrics. The evaluator requires distinct ledger hashes and matching split boundaries. LightGBM, the previous GraphSAGE, and the selected GraphSAGE use the same test snapshots and 100-review budget. If the previous model wins selection, it is evaluated once. The experiment checks transfer across two simulations using the same AMLSim generator and target definition.
+
+## Residual self-feature head and diagnostic control
+
+The existing `_DirectedSAGELayer` includes a per-layer linear `root` projection added to incoming and outgoing mean aggregations, but raw account features still pass through two neighborhood-mixing layers and the 8-dimensional embedding bottleneck before reaching the classifier. Setting `residual_self_head=True` adds a zero-initialized linear skip (`nn.Linear(in_channels, 1, bias=False)`) from the transformed 24-dim input features directly to the logits while preserving the 8-dim graph embeddings used for Leiden clustering. A matching `FeatureOnlyMLP` diagnostic control (`train_feature_only_control`) removes message passing while keeping the same transformed inputs, dimensions, loss, optimizer, and seed; it is reported separately and cannot be selected as a graph model.
+
+```powershell
+$selection = Join-Path $root 'amlsim-24k-residual-validation.json'
+python -B packages/ml/tools/amlsim_residual_experiment.py tune $root `
+  (Join-Path $root 'amlsim-24k-top100-validation.json') $selection
+python -B packages/ml/tools/amlsim_residual_experiment.py evaluate $root $selection `
+  (Join-Path $root 'amlsim-24k-seed44-holdout.json') --holdout-seed 44
+```
+
+Selection compares only `previous` and `residual` on seed 42 validation using top-100 hits first, average precision second, lowest first positive rank third, and `previous` on an exact tie. Seed 44 uses the same AMLSim preparation, Java simulation (`RANDOM_SEED=44`), extraction, label export (`amlsim_labels.py <extract> <raw_log> <labels>`), and frozen input generation protocol as earlier seeds, stored under `amlsim-24k-seed44-*` outside Git.

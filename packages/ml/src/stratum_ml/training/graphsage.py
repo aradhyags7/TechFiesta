@@ -14,7 +14,7 @@ from torch.nn.functional import binary_cross_entropy_with_logits
 from stratum_ml.features import FEATURE_NAMES, FEATURE_VERSION
 from stratum_ml.graphs.account_graph import AccountGraph
 from stratum_ml.graphs.snapshot import utc_timestamp_key
-from stratum_ml.models.graphsage import DirectedGraphSAGE
+from stratum_ml.models.graphsage import DirectedGraphSAGE, FeatureOnlyMLP
 from stratum_ml.training.split import ChronologicalSplit
 
 
@@ -29,6 +29,7 @@ class GraphSAGEConfig:
     message_history_days: int | None = None
     distinct_counterparties: bool = False
     focal_gamma: float = 0.0
+    residual_self_head: bool = False
 
     def __post_init__(self) -> None:
         for name in ("hidden_channels", "embedding_dim", "epochs"):
@@ -43,6 +44,10 @@ class GraphSAGEConfig:
             raise ValueError("positive_class_weight must be finite and positive")
         if not isfinite(self.focal_gamma) or self.focal_gamma < 0:
             raise ValueError("focal_gamma must be finite and nonnegative")
+        if type(self.distinct_counterparties) is not bool:
+            raise ValueError("distinct_counterparties must be a boolean")
+        if type(self.residual_self_head) is not bool:
+            raise ValueError("residual_self_head must be a boolean")
         if self.message_history_days is not None and (type(self.message_history_days) is not int
                                                        or self.message_history_days < 1):
             raise ValueError("message_history_days must be a positive integer when supplied")
@@ -129,14 +134,15 @@ def _validate_graph(graph: AccountGraph, dataset_id: str, currency: str, feature
         raise ValueError(f"Unsupported feature registry version: {graph.feature_version!r}")
 
 
-def train_graphsage(
+def _train_network(
     graphs: Iterable[AccountGraph],
     split: ChronologicalSplit,
     *,
     model_version: str,
-    config: GraphSAGEConfig = GraphSAGEConfig(),
+    config: GraphSAGEConfig,
+    build_network,
 ) -> GraphSAGEModel:
-    """Fit using confirmed training targets and their complete historical graphs."""
+    """Fit a node-scoring network using confirmed training targets and their historical graphs."""
     if split.feature_version != FEATURE_VERSION:
         raise ValueError(f"Unsupported feature registry version: {split.feature_version!r}")
     if not model_version.strip():
@@ -193,7 +199,7 @@ def train_graphsage(
 
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(config.seed)
-        network = DirectedGraphSAGE(2 * len(FEATURE_NAMES), config.hidden_channels, config.embedding_dim)
+        network = build_network(2 * len(FEATURE_NAMES), config)
 
     optimizer = torch.optim.Adam(network.parameters(), lr=config.learning_rate)
     training_loss = []
@@ -230,6 +236,49 @@ def train_graphsage(
         training_negatives=negatives,
         training_loss=tuple(training_loss),
         config=config,
+    )
+
+
+def train_graphsage(
+    graphs: Iterable[AccountGraph],
+    split: ChronologicalSplit,
+    *,
+    model_version: str,
+    config: GraphSAGEConfig = GraphSAGEConfig(),
+) -> GraphSAGEModel:
+    """Fit using confirmed training targets and their complete historical graphs."""
+    return _train_network(
+        graphs,
+        split,
+        model_version=model_version,
+        config=config,
+        build_network=lambda in_channels, cfg: DirectedGraphSAGE(
+            in_channels,
+            cfg.hidden_channels,
+            cfg.embedding_dim,
+            residual_self_head=cfg.residual_self_head,
+        ),
+    )
+
+
+def train_feature_only_control(
+    graphs: Iterable[AccountGraph],
+    split: ChronologicalSplit,
+    *,
+    model_version: str,
+    config: GraphSAGEConfig = GraphSAGEConfig(),
+) -> GraphSAGEModel:
+    """Fit the diagnostic-only feature MLP without message passing."""
+    return _train_network(
+        graphs,
+        split,
+        model_version=model_version,
+        config=config,
+        build_network=lambda in_channels, cfg: FeatureOnlyMLP(
+            in_channels,
+            cfg.hidden_channels,
+            cfg.embedding_dim,
+        ),
     )
 
 

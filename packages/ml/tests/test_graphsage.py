@@ -2,8 +2,17 @@ import math
 import unittest
 from dataclasses import replace
 
+import torch
+
 from stratum_ml.graphs.account_graph import build_account_graph
-from stratum_ml.training.graphsage import GraphSAGEConfig, _graph_tensors, score_graphsage, train_graphsage
+from stratum_ml.models.graphsage import DirectedGraphSAGE
+from stratum_ml.training.graphsage import (
+    GraphSAGEConfig,
+    _graph_tensors,
+    score_graphsage,
+    train_feature_only_control,
+    train_graphsage,
+)
 from stratum_ml.training.split import SplitPartition, build_chronological_split
 from synthetic_split_fixture import load_chronological_fixture, load_snapshot_fixture
 
@@ -127,6 +136,73 @@ class GraphSAGETrainingTest(unittest.TestCase):
         _, forward, reverse = _graph_tensors(expanded, config)
         self.assertEqual(forward.tolist(), [[source, destination], [destination, source]])
         self.assertEqual(reverse.tolist(), [[destination, source], [source, destination]])
+
+    def test_residual_head_starts_identical_then_learns_with_graph_embeddings(self):
+        base_config = replace(SMOKE_CONFIG, epochs=1)
+        residual_config = replace(base_config, residual_self_head=True)
+
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(SMOKE_CONFIG.seed)
+            base_net = DirectedGraphSAGE(24, base_config.hidden_channels, base_config.embedding_dim)
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(SMOKE_CONFIG.seed)
+            residual_net = DirectedGraphSAGE(
+                24, residual_config.hidden_channels, residual_config.embedding_dim, residual_self_head=True,
+            )
+        self.assertIsNone(base_net.residual)
+        self.assertIsNotNone(residual_net.residual)
+        self.assertTrue(torch.equal(residual_net.residual.weight, torch.zeros_like(residual_net.residual.weight)))
+
+        tensors = _graph_tensors(self.graphs[1], base_config)
+        base_logits, base_emb = base_net(*tensors)
+        res_logits, res_emb = residual_net(*tensors)
+        self.assertTrue(torch.equal(base_logits, res_logits))
+        self.assertTrue(torch.equal(base_emb, res_emb))
+
+        base_model = self.train(config=SMOKE_CONFIG)
+        residual_model = self.train(config=replace(SMOKE_CONFIG, residual_self_head=True))
+        self.assertFalse(torch.equal(
+            residual_model.network.residual.weight,
+            torch.zeros_like(residual_model.network.residual.weight),
+        ))
+        self.assertTrue(residual_model.network.residual.weight.grad is not None)
+        self.assertGreater(residual_model.network.residual.weight.grad.abs().sum().item(), 0.0)
+        self.assertNotEqual(score_graphsage(base_model, self.graphs[1]), score_graphsage(residual_model, self.graphs[1]))
+
+        original = score_graphsage(residual_model, self.graphs[1])
+        swapped = score_graphsage(
+            residual_model, replace(self.graphs[1], forward_edge_index=self.graphs[1].reverse_edge_index),
+        )
+        self.assertNotEqual(original.rows[0].embedding, swapped.rows[0].embedding)
+
+        train_only = replace(self.split, validation=SplitPartition(()), test=SplitPartition(()))
+        residual_train_only = self.train(split=train_only, config=replace(SMOKE_CONFIG, residual_self_head=True))
+        self.assertEqual(residual_model.training_loss, residual_train_only.training_loss)
+        self.assertEqual(
+            score_graphsage(residual_model, self.graphs[2]),
+            score_graphsage(residual_train_only, self.graphs[2]),
+        )
+        with self.assertRaisesRegex(ValueError, "residual_self_head"):
+            replace(SMOKE_CONFIG, residual_self_head=1)
+
+    def test_feature_only_control_is_edge_invariant_and_leakage_free(self):
+        model = train_feature_only_control(
+            self.graphs[:1], self.split, model_version="feature-only-fixture-v1", config=SMOKE_CONFIG,
+        )
+        graph = self.graphs[1]
+        original = score_graphsage(model, graph)
+        swapped = score_graphsage(model, replace(graph, forward_edge_index=graph.reverse_edge_index))
+        empty = score_graphsage(model, replace(graph, transfers=(), forward_edge_index=((), ())))
+        self.assertEqual(original, swapped)
+        self.assertEqual(original, empty)
+        self.assertEqual(len(original.rows[0].embedding), SMOKE_CONFIG.embedding_dim)
+
+        train_only = replace(self.split, validation=SplitPartition(()), test=SplitPartition(()))
+        without_held_out = train_feature_only_control(
+            self.graphs[:1], train_only, model_version="feature-only-fixture-v1", config=SMOKE_CONFIG,
+        )
+        self.assertEqual(model.training_loss, without_held_out.training_loss)
+        self.assertEqual(score_graphsage(model, self.graphs[2]), score_graphsage(without_held_out, self.graphs[2]))
 
     def test_scoring_rejects_earlier_or_incompatible_graphs(self):
         model = self.train()
