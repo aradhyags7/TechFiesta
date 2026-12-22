@@ -49,6 +49,9 @@ export default defineConfig(({ command, mode }) => {
       environment: "jsdom",
       include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.tsx"],
       setupFiles: ["tests/unit/setup.ts"],
+      // The default (one per core) timed out on a busy 8-core laptop: route tests waited
+      // too long and workers failed to start. With 3, both full runs passed.
+      maxWorkers: 3,
     },
   };
 });
