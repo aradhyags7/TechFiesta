@@ -50,7 +50,11 @@ export interface DataSource {
   listCases(): Promise<Case[]>;
   getCase(caseId: string): Promise<Case | undefined>;
   listCandidateRings(snapshotId?: string): Promise<CandidateRing[]>;
-  listRiskScores(accountIds: string[]): Promise<RiskScore[]>;
+  /**
+   * Live: each account's latest score at or before `asOf` (undefined: now).
+   * Fixture: every score; the views keep those at or before the cursor.
+   */
+  listRiskScores(accountIds: string[], asOf?: string): Promise<RiskScore[]>;
   listAccountRoles(ringId: string, snapshotId: string): Promise<AccountRole[]>;
   getAfceResult(runId: string): Promise<AfceResult | undefined>;
   listFlowAllocations(runId: string): Promise<FlowAllocation[]>;

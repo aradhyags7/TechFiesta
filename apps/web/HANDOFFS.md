@@ -152,7 +152,7 @@ Missing-data example (valid: the 10:01 bucket has not been processed, so it is l
 ## H-004: earlier risk scores for replay
 
 - **Owner:** Shrikar (backend APIs), with Harsh, whose models produce the scores
-- **Status:** answered on `origin/backend` (f315b10), not on main yet: `GET /risk-scores?account_ids&as_of&dataset_id` returns the latest score per account as of a time, and marks accounts with none as `status: "missing"`. The workstation leaves those out; it never shows them as 0. The extra fields need a schema (H-018 §2).
+- **Status:** answered on `origin/backend` (f315b10), not on main yet: `GET /risk-scores?account_ids&as_of&dataset_id` returns the latest score per account as of a time, and marks accounts with none as `status: "missing"`. The workstation leaves those out; it never shows them as 0. In live mode it asks as of the replay time while a replay is loaded, and as of now only when none is. The extra fields need a schema (H-018 §2).
 - **Schema:** `contracts/schemas/v1/ml/risk-score.schema.json` (no change needed)
 
 **Problem.** A replay must not show a score dated after its cursor. If the API returns only the newest score for each account, every account stays unscored for most of the replay. The contract has `as_of`, but nothing says whether earlier scores are kept or returned.
@@ -900,6 +900,8 @@ What we saw when we ran `create_wsgi_app` from an export of `f315b10` on 127.0.0
 - `LineageRepository` has no insert methods for candidate rings, account roles, timelines, bystander assessments, network links or operations, so a seed has to write those tables directly.
 
 Everything else answered as the code says: the 401 without the header, paging, the AFCE wrapper, `missing` risk scores, SSE replay from the start of a generation, resume after `Last-Event-ID`, and the 400 for an unknown one.
+
+From reading the code (not seen at runtime): `GET /risk-scores` compares `as_of` as text (`as_of <= ?`). A request for `2026-01-01T10:00:00.5Z` sorts before a stored `2026-01-01T10:00:00Z`, so that score is left out. The workstation sends the replay time exactly as the event gave it, and "now" without milliseconds. Please compare parsed times, or say which one format `as_of` uses everywhere.
 
 ### 7. Authentication
 

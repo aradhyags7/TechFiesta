@@ -7,7 +7,8 @@ export const qk = {
   case: (caseId: string) => ["case", caseId] as const,
   caseContext: (caseId: string) => ["caseContext", caseId] as const,
   rings: (snapshotId?: string) => ["rings", { snapshotId }] as const,
-  riskScores: (accountIds: string[]) => ["riskScores", [...accountIds].sort()] as const,
+  /** asOf undefined: the latest at or before now (live), or every score (fixture). */
+  riskScores: (accountIds: string[], asOf?: string) => ["riskScores", [...accountIds].sort(), { asOf }] as const,
   roles: (ringId: string, snapshotId: string) => ["roles", ringId, snapshotId] as const,
   afce: (runId: string) => ["afce", runId] as const,
   allocations: (runId: string) => ["allocations", runId] as const,

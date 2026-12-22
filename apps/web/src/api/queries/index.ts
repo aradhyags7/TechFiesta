@@ -1,4 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useRiskScoreTime } from "@/hooks/useRiskScoreTime";
 import { getSource } from "../client";
 import { qk } from "../queryKeys";
 
@@ -44,12 +45,29 @@ export const useCase = (caseId: string | null) =>
   useQuery({ ...caseQuery(caseId ?? ""), enabled: !!caseId });
 export const useCandidateRings = (snapshotId?: string) =>
   useQuery(candidateRingsQuery(snapshotId));
-export const useRiskScores = (accountIds: string[]) =>
-  useQuery({
-    queryKey: qk.riskScores(accountIds),
-    queryFn: () => src().listRiskScores(accountIds),
-    enabled: accountIds.length > 0,
+type RiskScoresKey = ReturnType<typeof qk.riskScores>;
+/**
+ * Live: asked as of the replay time while a replay is loaded, as of now when none
+ * is (hooks/useRiskScoreTime). While the next replay time loads, the answer for
+ * the same accounts at an earlier replay time stays on screen: never a later one,
+ * and never one asked as of now.
+ */
+export function useRiskScores(accountIds: string[]) {
+  const time = useRiskScoreTime();
+  const asOf = time.ask ? time.asOf : undefined;
+  const key = qk.riskScores(accountIds, asOf);
+  return useQuery({
+    queryKey: key,
+    queryFn: () => src().listRiskScores(accountIds, asOf),
+    enabled: accountIds.length > 0 && time.ask,
+    placeholderData: (previous, previousQuery) => {
+      const before = previousQuery?.queryKey as RiskScoresKey | undefined;
+      const earlier = before?.[2].asOf;
+      const sameAccounts = before !== undefined && before[1].join(",") === key[1].join(",");
+      return time.ask && asOf && earlier && earlier <= asOf && sameAccounts ? previous : undefined;
+    },
   });
+}
 export const useAccountRoles = (ringId: string | null, snapshotId: string | null) =>
   useQuery({ ...rolesQuery(ringId ?? "", snapshotId ?? ""), enabled: !!ringId && !!snapshotId });
 export const useAfceResult = (runId: string | null) =>

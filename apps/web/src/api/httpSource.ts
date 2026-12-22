@@ -117,17 +117,19 @@ export function createHttpSource(): DataSource {
       return checkAll("candidateRing", "Candidate rings", pages.flat());
     },
 
-    async listRiskScores(accountIds) {
+    async listRiskScores(accountIds, asOf) {
       if (accountIds.length === 0) return [];
       const datasets = [...new Set((await snapshotRows()).map((r) => r.dataset_id))];
       if (datasets.length !== 1) {
         throw new Unavailable("Risk scores", `the route needs one dataset_id and the snapshots name ${datasets.length}`);
       }
-      // The latest score at or before now. Accounts the API reports as
-      // status "missing" have no score and are left out, never shown as 0.
-      const asOf = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+      // The latest score at or before the replay time, or now. The API compares
+      // as_of as text, so the replay time is sent exactly as its event gave it,
+      // and now without milliseconds. Accounts the API reports as status
+      // "missing" have no score and are left out, never shown as 0.
+      const at = asOf ?? new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
       const pages = await Promise.all(
-        chunks(accountIds, ID_CHUNK).map((ids) => list("Risk scores", "/risk-scores", { account_ids: ids.join(","), as_of: asOf, dataset_id: datasets[0] })),
+        chunks(accountIds, ID_CHUNK).map((ids) => list("Risk scores", "/risk-scores", { account_ids: ids.join(","), as_of: at, dataset_id: datasets[0] })),
       );
       const present = pages.flat().filter((r) => (r as { status?: unknown })?.status !== "missing");
       return checkAll("riskScore", "Risk scores", present);
