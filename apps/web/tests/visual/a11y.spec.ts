@@ -108,8 +108,7 @@ test("the demo path works from the keyboard alone", async ({ page }) => {
   await press(page, nav(page, /Command Center/));
   await press(page, page.getByRole("button", { name: "Open in Network Explorer" }).first());
   await expect(page).toHaveURL(/\/explorer\?case_id=CASE-001$/);
-  // The address changes before the view does (React Router renders it in a transition):
-  // until the case is open, the old view's links do not carry it. DEMO.md step 3 waits too.
+  // The case is open before the keyboard moves on, as in DEMO.md step 3.
   await expect(page.getByText("case: CASE-001", { exact: true })).toBeVisible({ timeout: 15_000 });
 
   // AFCE: an allocation row.

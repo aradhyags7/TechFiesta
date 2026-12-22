@@ -86,6 +86,28 @@ test("opening a case from the queue survives a reload", async ({ page }) => {
   await expect(page.getByText(/Ring SYN-C2/)).toBeVisible();
 });
 
+test("switching views while the Network Explorer is still loading keeps the case being opened", async ({ page }) => {
+  // Hold the Network Explorer's code, as on a slow machine, until the test is done.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route((url) => url.pathname.startsWith("/src/features/network-explorer/"), async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open in Network Explorer" }).first().click();
+  await expect(page).toHaveURL(/\/explorer\?case_id=CASE-001$/);
+
+  // The view has not loaded, and every view link already carries the case.
+  const afce = nav(page).getByRole("link", { name: /AFCE Reconstruction/ });
+  await expect(afce).toHaveAttribute("href", "/afce?case_id=CASE-001");
+  await afce.click();
+  await expect(page).toHaveURL(/\/afce\?case_id=CASE-001$/);
+  await expect(page.getByText("case: CASE-001", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("region", { name: "Run status" })).toContainText(/run_id\s*R-001/, { timeout: 15_000 });
+  release();
+});
+
 test("shortcuts work and stay out of the way of focused controls", async ({ page }) => {
   await page.goto("/?case_id=CASE-001");
   await expect(nav(page)).toBeVisible(); // keys only count once the app has mounted
