@@ -1,0 +1,148 @@
+"""PipelineInvestigationRunner wiring dataset, ML, AFCE, intelligence, and persistence."""
+
+from __future__ import annotations
+
+from stratum_worker.models import InvestigationResult, WorkerJobRequest
+from stratum_worker.jobs.runner import InvestigationRunner
+
+from .adapters import (
+    AFCEEngineAdapter,
+    DatasetLoader,
+    IntelligenceAdapter,
+    LineagePersistenceAdapter,
+    MLInferenceAdapter,
+)
+from .errors import (
+    AFCEEngineUnavailableError,
+    AFCEExecutionError,
+    IntelligenceProcessingError,
+    IntelligenceUnavailableError,
+    InvalidJobConfigError,
+    MissingDatasetError,
+    MLInferenceError,
+    PersistenceError,
+)
+
+
+class PipelineInvestigationRunner(InvestigationRunner):
+    """Executes the ordered investigation pipeline without fabricating missing outputs."""
+
+    def __init__(
+        self,
+        *,
+        dataset_loader: DatasetLoader,
+        ml_adapter: MLInferenceAdapter,
+        afce_adapter: AFCEEngineAdapter,
+        intelligence_adapter: IntelligenceAdapter,
+        persistence_adapter: LineagePersistenceAdapter,
+        event_publisher: object | None = None,
+    ) -> None:
+        self._dataset_loader = dataset_loader
+        self._ml_adapter = ml_adapter
+        self._afce_adapter = afce_adapter
+        self._intelligence_adapter = intelligence_adapter
+        self._persistence_adapter = persistence_adapter
+        self._event_publisher = event_publisher
+
+    def run(self, request: WorkerJobRequest) -> InvestigationResult:
+        run_id = request.configuration.get("run_id") or f"run-{request.job_id}"
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise InvalidJobConfigError("configuration.run_id must be a non-empty string")
+
+        try:
+            snapshot = self._dataset_loader.load(
+                dataset_id=request.dataset_id,
+                dataset_version=request.dataset_version,
+                snapshot_id=request.snapshot_id,
+            )
+        except MissingDatasetError:
+            raise
+        except Exception as exc:
+            raise MissingDatasetError(f"Failed to load snapshot '{request.snapshot_id}': {exc}") from exc
+
+        if (
+            snapshot.dataset_id != request.dataset_id
+            or snapshot.snapshot_id != request.snapshot_id
+        ):
+            raise InvalidJobConfigError(
+                "Loaded snapshot does not match requested dataset_id/snapshot_id"
+            )
+
+        try:
+            ml_output = self._ml_adapter.infer(snapshot, run_id=run_id)
+        except MLInferenceError:
+            raise
+        except Exception as exc:
+            raise MLInferenceError(f"ML inference failed: {exc}") from exc
+
+        afce_request = request.configuration.get("afce_request") or {
+            "schema_version": "1.0.0",
+            "run_id": run_id,
+            "snapshot_id": snapshot.snapshot_id,
+            "ring_id": str(request.configuration.get("ring_id", "pending-seed")),
+            "seed_transaction_ids": list(request.configuration.get("seed_transaction_ids", [])),
+            "max_states": int(request.configuration.get("max_states", 1000)),
+        }
+
+        try:
+            afce_output = self._afce_adapter.run(afce_request, snapshot=snapshot)
+        except (AFCEEngineUnavailableError, AFCEExecutionError):
+            raise
+        except Exception as exc:
+            raise AFCEExecutionError(f"AFCE execution failed: {exc}") from exc
+
+        try:
+            intelligence_output = self._intelligence_adapter.process(
+                afce_output, snapshot=snapshot
+            )
+        except (IntelligenceUnavailableError, IntelligenceProcessingError):
+            raise
+        except Exception as exc:
+            raise IntelligenceProcessingError(f"Intelligence processing failed: {exc}") from exc
+
+        try:
+            artifact_refs = self._persistence_adapter.persist_run(
+                snapshot=snapshot,
+                run_id=run_id,
+                ml_output=ml_output,
+                afce_output=afce_output,
+                intelligence_output=intelligence_output,
+            )
+        except PersistenceError:
+            raise
+        except Exception as exc:
+            raise PersistenceError(f"Durable persistence failed: {exc}") from exc
+
+        if self._event_publisher is not None:
+            generation = int(request.configuration.get("event_generation", 1))
+            try:
+                self._event_publisher.publish(  # type: ignore[attr-defined]
+                    event_type="analysis.completed",
+                    generation=generation,
+                    run_id=run_id,
+                    subject=run_id,
+                )
+                case_id = request.configuration.get("case_id")
+                if case_id:
+                    self._event_publisher.publish(  # type: ignore[attr-defined]
+                        event_type="investigations.created",
+                        generation=generation,
+                        run_id=run_id,
+                        subject=str(case_id),
+                    )
+            except Exception as exc:
+                raise PersistenceError(f"Event publication failed after persistence: {exc}") from exc
+
+        return InvestigationResult(
+            job_id=request.job_id,
+            run_id=run_id,
+            dataset_id=snapshot.dataset_id,
+            dataset_version=snapshot.dataset_version,
+            snapshot_id=snapshot.snapshot_id,
+            artifact_refs=artifact_refs,
+            execution_metadata={
+                "currency": snapshot.currency,
+                "afce_evidence_count": len(afce_output.afce_evidence),
+                "identifier_associations_count": len(afce_output.identifier_associations),
+            },
+        )
