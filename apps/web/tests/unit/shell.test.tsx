@@ -49,11 +49,14 @@ describe("case deep links", () => {
     expect(at()).toBe("/explorer");
   });
 
-  it("leaves the run empty when the evidence names more than one", async () => {
+  it("leaves the run empty when two of the case's runs analysed the same snapshot", async () => {
+    // The evidence names R-001 (11:00) and SYN-R-002 (10:40). Put both on 11:00, and neither is the newest.
     setSource({
       ...getSource(),
-      listEvidence: async (ids) =>
-        (await mockSource.listEvidence(ids)).map((e, i) => ({ ...e, run_id: `R-00${i + 1}` })),
+      getAfceResult: async (runId) => {
+        const result = await mockSource.getAfceResult(runId);
+        return result && { ...result, snapshot_id: "S3" };
+      },
     });
     open("/explorer?case_id=CASE-001");
     await waitFor(() => expect(store().caseId).toBe("CASE-001"));

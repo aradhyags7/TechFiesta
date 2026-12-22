@@ -5,10 +5,10 @@ import { resolveRefs } from "@/utils/references";
 
 describe("buildGraphVM", () => {
   it("keeps observed and attributed amounts separate", () => {
-    const vm = buildGraphVM({ transactions, allocations: flowAllocations });
+    const vm = buildGraphVM({ transactions, allocations: flowAllocations.filter((a) => a.run_id === "R-001") });
     const e = vm.edges.find((x) => x.id === "TX-0011")!;
     expect(e.observedMinor).toBe(23_500_000);
-    expect(e.allocatedMinor).toBe(23_500_000);
+    expect(e.allocatedMinor).toBe(18_000_000);
     const bg = vm.edges.find((x) => x.id === "TX-0001")!;
     expect(bg.allocatedMinor).toBeUndefined();
   });

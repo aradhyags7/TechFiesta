@@ -50,7 +50,7 @@ test("the same ID opens the same thing from the queue, the graph and the table",
   await page.goto("/");
   await page.getByRole("button", { name: "Open in Network Explorer" }).first().click();
   await expect(page).toHaveURL(/\/explorer\?case_id=CASE-001$/);
-  await expect(drawer(page).getByRole("button")).toHaveCount(3);
+  await expect(drawer(page).getByRole("button")).toHaveCount(4); // EV-001 to EV-003 and the 10:40 run's SYN-EV-201
   const fromCommandCenter = await detail(page, "CASE-001");
   await page.goto("/investigations");
   await page.getByRole("table", { name: "Cases" }).getByRole("row", { name: /^CASE-001/ }).click();

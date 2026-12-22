@@ -11,6 +11,8 @@ export const caseQuery = (caseId: string) =>
 export const candidateRingsQuery = (snapshotId?: string) =>
   queryOptions({ queryKey: qk.rings(snapshotId), queryFn: () => src().listCandidateRings(snapshotId) });
 export const snapshotsQuery = () => queryOptions({ queryKey: qk.snapshots(), queryFn: () => src().listSnapshots() });
+export const afceQuery = (runId: string) =>
+  queryOptions({ queryKey: qk.afce(runId), queryFn: async () => (await src().getAfceResult(runId)) ?? null });
 export const evidenceQuery = (ids: string[]) =>
   queryOptions({ queryKey: qk.evidence(ids), queryFn: () => src().listEvidence(ids) });
 
@@ -36,7 +38,7 @@ export const useAccountRoles = (ringId: string | null, snapshotId: string | null
     enabled: !!ringId && !!snapshotId,
   });
 export const useAfceResult = (runId: string | null) =>
-  useQuery({ queryKey: qk.afce(runId ?? ""), queryFn: () => src().getAfceResult(runId!), enabled: !!runId });
+  useQuery({ ...afceQuery(runId ?? ""), enabled: !!runId });
 export const useFlowAllocations = (runId: string | null) =>
   useQuery({ queryKey: qk.allocations(runId ?? ""), queryFn: () => src().listFlowAllocations(runId!), enabled: !!runId });
 export const useSearchMetrics = (runId: string | null) =>

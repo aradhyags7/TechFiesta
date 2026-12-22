@@ -124,26 +124,40 @@ export const riskScores: RiskScore[] = (
 );
 
 export const cases: Case[] = [
-  { schema_version: V, case_id: "CASE-001", ring_ids: ["SYN-C1"], evidence_ids: ["EV-001", "EV-002", "EV-003"], status: "open" },
+  { schema_version: V, case_id: "CASE-001", ring_ids: ["SYN-C1"], evidence_ids: ["EV-001", "EV-002", "EV-003", "SYN-EV-201"], status: "open" },
   { schema_version: V, case_id: "CASE-002", ring_ids: ["SYN-C2"], evidence_ids: ["EV-004", "EV-005"], status: "triage" },
 ];
 
+/**
+ * Roles at 11:00 (S3) and SYNTHETIC earlier ones at 10:40 (S2), for the accounts
+ * active by then. No model produced either.
+ */
 export const accountRoles: AccountRole[] = (
   [
-    ["B", "distributor", 0.82], ["C", "pass_through", 0.74], ["D", "pass_through", 0.71],
-    ["E", "consolidator", 0.79], ["F", "exit", 0.68], ["M", "bystander", 0.55],
-    ["A", "unknown", 0.2],
+    ["S2", [["B", "distributor", 0.64], ["C", "pass_through", 0.52], ["D", "pass_through", 0.5], ["E", "consolidator", 0.47], ["M", "bystander", 0.41], ["A", "unknown", 0.15]]],
+    ["S3", [["B", "distributor", 0.82], ["C", "pass_through", 0.74], ["D", "pass_through", 0.71], ["E", "consolidator", 0.79], ["F", "exit", 0.68], ["M", "bystander", 0.55], ["A", "unknown", 0.2]]],
   ] as const
-).map(([account_id, role, confidence]) => ({
-  schema_version: V,
-  account_id,
-  ring_id: "SYN-C1",
-  snapshot_id: "S3",
-  role,
-  confidence,
-}));
+).flatMap(([snapshot_id, roles]) =>
+  roles.map(([account_id, role, confidence]) => ({
+    schema_version: V,
+    account_id,
+    ring_id: "SYN-C1",
+    snapshot_id,
+    role,
+    confidence,
+  })),
+);
 
 export const afceResults: AfceResult[] = [
+  // SYNTHETIC earlier run on the 10:40 snapshot. It can only use transfers up to 10:40.
+  {
+    schema_version: V,
+    run_id: "SYN-R-002",
+    snapshot_id: "S2",
+    allocation_ids: ["SYN-AL-201", "SYN-AL-202", "SYN-AL-203", "SYN-AL-204", "SYN-AL-205"],
+    evidence_ids: ["SYN-EV-201"],
+    budget_exhausted: false,
+  },
   {
     schema_version: V,
     run_id: "R-001",
@@ -154,30 +168,42 @@ export const afceResults: AfceResult[] = [
   },
 ];
 
-const al = (id: string, txId: string, rupees: number): FlowAllocation => ({
+const al = (id: string, txId: string, rupees: number, run_id = "R-001"): FlowAllocation => ({
   schema_version: V,
   allocation_id: id,
-  run_id: "R-001",
+  run_id,
   transaction_id: txId,
   amount_minor: rs(rupees),
   currency: INR,
 });
-/** Attributed amounts. Deliberately different from observed amounts. */
+/**
+ * Attributed amounts. Some equal the observed amount and some are lower; none is
+ * higher, and no account passes on more attributed money than it received
+ * (A is the source). tests/unit/afce.test.tsx checks both.
+ */
 export const flowAllocations: FlowAllocation[] = [
-  al("AL-001", "TX-0003", 500_000),
-  al("AL-002", "TX-0005", 240_000),
+  al("AL-001", "TX-0003", 440_000),
+  al("AL-002", "TX-0005", 190_000),
   al("AL-003", "TX-0006", 240_000),
   al("AL-004", "TX-0008", 2_000),
-  al("AL-005", "TX-0011", 235_000),
+  al("AL-005", "TX-0011", 180_000),
   al("AL-006", "TX-0012", 236_000),
-  al("AL-007", "TX-0015", 460_000),
+  al("AL-007", "TX-0015", 400_000),
+  // SYNTHETIC: the 10:40 run attributed less, with fewer transfers known.
+  al("SYN-AL-201", "TX-0003", 420_000, "SYN-R-002"),
+  al("SYN-AL-202", "TX-0005", 180_000, "SYN-R-002"),
+  al("SYN-AL-203", "TX-0006", 230_000, "SYN-R-002"),
+  al("SYN-AL-204", "TX-0011", 170_000, "SYN-R-002"),
+  al("SYN-AL-205", "TX-0012", 225_000, "SYN-R-002"),
 ];
 
 export const searchMetrics: SearchMetrics[] = [
+  { schema_version: V, run_id: "SYN-R-002", explored: 612, pruned: 540, elapsed_ms: 19 },
   { schema_version: V, run_id: "R-001", explored: 1_284, pruned: 1_101, elapsed_ms: 42 },
 ];
 
 export const evidence: Evidence[] = [
+  { schema_version: V, evidence_id: "SYN-EV-201", run_id: "SYN-R-002", transaction_ids: ["TX-0003", "TX-0005", "TX-0006", "TX-0011", "TX-0012"], observed_at: "2026-01-01T10:40:00Z" },
   { schema_version: V, evidence_id: "EV-001", run_id: "R-001", transaction_ids: ["TX-0003", "TX-0005", "TX-0006"], observed_at: "2026-01-01T10:14:00Z" },
   { schema_version: V, evidence_id: "EV-002", run_id: "R-001", transaction_ids: ["TX-0011", "TX-0012"], observed_at: "2026-01-01T10:33:00Z" },
   { schema_version: V, evidence_id: "EV-003", run_id: "R-001", transaction_ids: ["TX-0015"], observed_at: "2026-01-01T10:52:00Z" },

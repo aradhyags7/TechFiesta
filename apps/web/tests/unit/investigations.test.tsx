@@ -118,12 +118,17 @@ describe("a case during a replay", () => {
     expect(await inspector().findByText("AL-005")).toBeTruthy();
     expect(await screen.findByText("Ring SYN-C1 · snapshot S3")).toBeTruthy();
 
-    seek("10:40");
-    expect(await screen.findByText("Ring SYN-C1 · snapshot S2")).toBeTruthy();
+    seek("10:35");
+    expect(await screen.findByText("Ring SYN-C1 has no record up to 10:35:00 UTC")).toBeTruthy();
     expect(inspector().queryByText("AL-005")).toBeNull(); // the run analysed the 11:00 snapshot
     expect(inspector().getByText("Run is after the replay time")).toBeTruthy();
+
+    seek("10:40"); // the synthetic run and roles on the 10:40 snapshot
+    expect(await screen.findByText("Ring SYN-C1 · snapshot S2")).toBeTruthy();
+    expect(await inspector().findByText("SYN-AL-204")).toBeTruthy();
+    expect(inspector().queryByText("AL-005")).toBeNull();
     act(() => store().select({ kind: "account", id: "B" }));
-    expect(inspector().queryByText(/Distributor/)).toBeNull(); // so did the role model
+    expect(await inspector().findByText("0.64")).toBeTruthy(); // the 10:40 role confidence, not 0.82
     act(() => store().select({ kind: "transaction", id: "TX-0015" }));
     expect(inspector().getByText("Transaction TX-0015 is after the replay time")).toBeTruthy();
     act(() => store().select({ kind: "case", id: "CASE-001" }));
