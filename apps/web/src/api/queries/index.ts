@@ -19,6 +19,18 @@ export const rolesQuery = (ringId: string, snapshotId: string) =>
   queryOptions({ queryKey: qk.roles(ringId, snapshotId), queryFn: () => src().listAccountRoles(ringId, snapshotId) });
 export const evidenceQuery = (ids: string[]) =>
   queryOptions({ queryKey: qk.evidence(ids), queryFn: () => src().listEvidence(ids) });
+/**
+ * Withheld planted truth, for the Lab's evaluation mode ONLY. Never kept once
+ * nothing shows it (gcTime 0), so hiding it also drops it from the cache.
+ * tests/unit/lab.test.tsx fails if any other view uses it.
+ */
+export const groundTruthQuery = (scenarioId: string) =>
+  queryOptions({
+    queryKey: qk.groundTruth(scenarioId),
+    queryFn: async () => (await src().getGroundTruth(scenarioId)) ?? null,
+    gcTime: 0,
+    staleTime: 0,
+  });
 
 export const useScenario = () => useQuery({ queryKey: qk.scenario(), queryFn: () => src().getScenario() });
 export const useSnapshots = () => useQuery(snapshotsQuery());

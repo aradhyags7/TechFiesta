@@ -24,10 +24,13 @@ import type {
   AuditEvent,
   Fingerprint,
   FlowAllocation,
+  GroundTruth,
   NetworkLink,
   RiskScore,
   Scenario,
   SearchMetrics,
+  SimulationConfiguration,
+  SimulationResult,
   Snapshot,
   Timeline,
   Transaction,
@@ -59,6 +62,21 @@ export interface DataSource {
   getEmergence(ringId: string): Promise<Emergence | undefined>;
   listFingerprints(): Promise<Fingerprint[]>;
   listNetworkLinks(): Promise<NetworkLink[]>;
-  submitCounterfactual(req: CounterfactualRequest): Promise<CounterfactualResult>;
+  /**
+   * Prism. Resolves to undefined when there is no result for this run and set of
+   * excluded accounts. No route is planned yet, nor a way to say "no result"
+   * (awaiting Aradhya and Shrikar, H-012).
+   */
+  submitCounterfactual(req: CounterfactualRequest): Promise<CounterfactualResult | undefined>;
   submitFeedback(feedback: Feedback): Promise<AuditEvent>;
+  /**
+   * Lab. POST /simulations is planned (202 with a scenario_id); no job status
+   * route is (awaiting Mayur and Shrikar, H-013). Undefined: no result.
+   */
+  submitSimulation(configuration: SimulationConfiguration): Promise<SimulationResult | undefined>;
+  /**
+   * Withheld planted truth. Only the Lab's evaluation mode may call this, and
+   * only after detection output is captured (tests/unit/lab.test.tsx checks).
+   */
+  getGroundTruth(scenarioId: string): Promise<GroundTruth | undefined>;
 }

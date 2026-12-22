@@ -24,6 +24,8 @@ import type {
   RiskScore,
   Scenario,
   SearchMetrics,
+  SimulationConfiguration,
+  SimulationResult,
   Snapshot,
   Timeline,
   Transaction,
@@ -197,6 +199,77 @@ export const flowAllocations: FlowAllocation[] = [
   al("SYN-AL-205", "TX-0012", 225_000, "SYN-R-002"),
 ];
 
+/**
+ * SYNTHETIC simulated runs for Prism. No engine produced them: they stand for
+ * what a run on S3 with some accounts excluded might return. Transfers to or
+ * from an excluded account get no allocation, and the same two rules as above
+ * hold (tests/unit/prism.test.tsx checks). They are kept apart from
+ * `afceResults` so that no case, and no detection view, ever finds them.
+ */
+export const counterfactualRuns: AfceResult[] = [
+  // R-001 with M excluded: only B's attributed transfer to M goes.
+  {
+    schema_version: V,
+    run_id: "SYN-R-901",
+    snapshot_id: "S3",
+    allocation_ids: ["SYN-AL-901", "SYN-AL-902", "SYN-AL-903", "SYN-AL-905", "SYN-AL-906", "SYN-AL-907"],
+    evidence_ids: [],
+    budget_exhausted: false,
+  },
+  // R-001 with C excluded: the money reaches E through D only, so less reaches F.
+  {
+    schema_version: V,
+    run_id: "SYN-R-902",
+    snapshot_id: "S3",
+    allocation_ids: ["SYN-AL-911", "SYN-AL-913", "SYN-AL-914", "SYN-AL-916", "SYN-AL-917"],
+    evidence_ids: [],
+    budget_exhausted: false,
+  },
+];
+
+export const counterfactualAllocations: FlowAllocation[] = [
+  al("SYN-AL-901", "TX-0003", 440_000, "SYN-R-901"),
+  al("SYN-AL-902", "TX-0005", 190_000, "SYN-R-901"),
+  al("SYN-AL-903", "TX-0006", 240_000, "SYN-R-901"),
+  al("SYN-AL-905", "TX-0011", 180_000, "SYN-R-901"),
+  al("SYN-AL-906", "TX-0012", 236_000, "SYN-R-901"),
+  al("SYN-AL-907", "TX-0015", 400_000, "SYN-R-901"),
+  al("SYN-AL-911", "TX-0003", 440_000, "SYN-R-902"),
+  al("SYN-AL-913", "TX-0006", 240_000, "SYN-R-902"),
+  al("SYN-AL-914", "TX-0008", 2_000, "SYN-R-902"),
+  al("SYN-AL-916", "TX-0012", 236_000, "SYN-R-902"),
+  al("SYN-AL-917", "TX-0015", 230_000, "SYN-R-902"),
+];
+
+/**
+ * SYNTHETIC counterfactual results, found by baseline run and the set of
+ * excluded accounts, in any order. The data source copies the request's
+ * scenario_id into the result. Nothing else has a result: there is none for
+ * SYN-R-002, the 10:40 run, at all.
+ */
+export interface CounterfactualFixture {
+  run_id: string;
+  excluded_account_ids: string[];
+  simulated_run_id: string;
+  affected_account_ids: string[];
+}
+export const counterfactualResults: CounterfactualFixture[] = [
+  { run_id: "R-001", excluded_account_ids: ["M"], simulated_run_id: "SYN-R-901", affected_account_ids: ["B", "M"] },
+  { run_id: "R-001", excluded_account_ids: ["C"], simulated_run_id: "SYN-R-902", affected_account_ids: ["B", "C", "E", "F"] },
+];
+
+/**
+ * SYNTHETIC simulation for the Lab: the one configuration the fixture answers.
+ * Its result is this file's own scenario and dataset, so the Lab can replay and
+ * evaluate what is loaded. Any other configuration has no result.
+ */
+export const simulationRuns: { configuration: SimulationConfiguration; result: SimulationResult }[] = [
+  {
+    configuration: { schema_version: V, scenario_id: "SCN-layered-01", seed: 7, event_count: 17 },
+    result: { schema_version: V, scenario_id: "SCN-layered-01", dataset_id: DATASET_ID, event_count: 17, synthetic: true },
+  },
+];
+
 export const searchMetrics: SearchMetrics[] = [
   { schema_version: V, run_id: "SYN-R-002", explored: 612, pruned: 540, elapsed_ms: 19 },
   { schema_version: V, run_id: "R-001", explored: 1_284, pruned: 1_101, elapsed_ms: 42 },
@@ -251,7 +324,7 @@ export const networkLinks: NetworkLink[] = [
   { schema_version: V, source_ring_id: "SYN-C1", target_ring_id: "SYN-C2", kind: "similarity", evidence_ids: [] },
 ];
 
-/** Withheld truth. Never read this from detection views. */
+/** Withheld truth. Only the Lab's evaluation mode loads it, through DataSource.getGroundTruth. */
 export const groundTruth: GroundTruth = {
   schema_version: V,
   scenario_id: "SCN-layered-01",

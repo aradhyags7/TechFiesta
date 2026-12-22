@@ -59,6 +59,7 @@ export interface InvestigationState {
   ringId: string | null;
   snapshotId: string | null;
   runId: string | null;
+  /** Prism: the counterfactual scenario shown next to the baseline. Cleared when another case opens. */
   scenarioId: string | null;
   selection: Selection;
   hovered: Selection;
@@ -70,8 +71,9 @@ export interface InvestigationState {
 
   /**
    * Replaces the whole case context. Anything not supplied becomes null, so a
-   * new case never inherits the previous case's run or snapshot. Filters and
-   * expanded accounts also start fresh, unless the same case is opened again.
+   * new case never inherits the previous case's run or snapshot. Filters,
+   * expanded accounts and the Prism scenario also start fresh, unless the same
+   * case is opened again.
    */
   openCase: (c: {
     caseId: string;
@@ -119,7 +121,7 @@ export const useInvestigation = create<InvestigationState>()((set) => ({
       snapshotId,
       selection: { kind: "case", id: caseId },
       inspectorOpen: openInspector ? true : s.inspectorOpen,
-      ...(caseId === s.caseId ? {} : { filters: NO_FILTERS, expansion: {} }),
+      ...(caseId === s.caseId ? {} : { filters: NO_FILTERS, expansion: {}, scenarioId: null }),
     })),
   setSnapshot: (snapshotId) => set({ snapshotId }),
   setRun: (runId) => set({ runId }),

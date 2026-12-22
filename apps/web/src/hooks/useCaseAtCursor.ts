@@ -4,12 +4,31 @@
  * the newest of the case's runs whose analysed snapshot the replay has reached.
  * Without a replay it is the snapshot and run that are open.
  */
+import type { QueryClient } from "@tanstack/react-query";
+import type { Baseline } from "@/api/mutations";
 import { useCandidateRings, useSnapshots } from "@/api/queries";
-import { newestRun, useCaseContext } from "@/api/queries/caseContext";
+import { newestRun, useCaseContext, type CaseContext, type CaseRun } from "@/api/queries/caseContext";
+import { qk } from "@/api/queryKeys";
 import { useReplayCursor } from "@/hooks/useVisibleTransactions";
 import { useInvestigation } from "@/stores/investigation";
 import { isReplaying, usePlayback } from "@/stores/playback";
 import { LATEST, ringAsOf } from "@/utils/rings";
+
+/** The open run, or during a replay the newest run reached. An unknown replay time (no events yet) reaches none. */
+export function runAtCursor({ replaying, asOf, openRun, runs }: { replaying: boolean; asOf: string | null; openRun: string | null; runs: CaseRun[] }) {
+  return !replaying ? openRun : asOf ? newestRun(runs, asOf) : null;
+}
+
+/**
+ * The open case and the run its views compare against, read from the stores
+ * rather than a render, so it is right even when the view that asked has gone.
+ */
+export function currentBaseline(qc: QueryClient): Baseline {
+  const { caseId, runId: openRun } = useInvestigation.getState();
+  const { status, asOf } = usePlayback.getState();
+  const runs = caseId ? (qc.getQueryData<CaseContext | null>(qk.caseContext(caseId))?.runs ?? []) : [];
+  return { caseId, runId: runAtCursor({ replaying: isReplaying({ status, asOf }), asOf, openRun, runs }) };
+}
 
 export function useCaseAtCursor() {
   const caseId = useInvestigation((s) => s.caseId);
@@ -31,8 +50,7 @@ export function useCaseAtCursor() {
       ? own.find((r) => r.ring_id === ringId && r.snapshot_id === openSnapshot)
       : ringAsOf([ringId], own, snapshots, replaying ? { status, asOf } : LATEST);
 
-  // An unknown replay time (no events yet) reaches no snapshot.
-  const runId = !replaying ? openRun : asOf ? newestRun(runs, asOf) : null;
+  const runId = runAtCursor({ replaying, asOf, openRun, runs });
   return {
     ringId,
     ring,
