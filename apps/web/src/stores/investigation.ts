@@ -128,7 +128,13 @@ export const useInvestigation = create<InvestigationState>()((set) => ({
   setScenario: (scenarioId) => set({ scenarioId }),
   // Clearing the selection leaves the inspector as it is.
   select: (selection, { open = true } = {}) =>
-    set((s) => ({ selection, inspectorOpen: open && selection.kind !== "none" ? true : s.inspectorOpen })),
+    set((s) => {
+      const inspectorOpen = open && selection.kind !== "none" ? true : s.inspectorOpen;
+      // The same item again changes nothing, so nothing re-renders or redraws. On a graph, the
+      // first click of a double click on a selected account then leaves the second one on time.
+      if (sameSelection(s.selection, selection) && inspectorOpen === s.inspectorOpen) return s;
+      return { selection, inspectorOpen };
+    }),
   hover: (hovered) => set({ hovered }),
   setMode: (mode) => set({ mode }),
   setFilters: (f) => set((s) => ({ filters: { ...s.filters, ...f } })),
@@ -139,3 +145,6 @@ export const useInvestigation = create<InvestigationState>()((set) => ({
 
 export const isSelected = (sel: Selection, kind: Selection["kind"], id: string) =>
   sel.kind === kind && "id" in sel && sel.id === id;
+
+const sameSelection = (a: Selection, b: Selection) =>
+  a.kind === b.kind && ("id" in a ? "id" in b && a.id === b.id : true);

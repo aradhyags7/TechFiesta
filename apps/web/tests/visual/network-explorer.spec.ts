@@ -171,6 +171,13 @@ test("neighbourhoods expand and collapse from loaded data and say what is missin
   const badge = page.getByText(/^Incomplete: loaded data only/);
   await expect(badge).toHaveText("Incomplete: loaded data only · 2 loaded transfers not shown");
   await expect(accountMark(page, "X6")).toHaveCount(0);
+  // G counts a double click only when its second click comes within 200 ms of the first.
+  // On an unselected account the first click selects it and redraws the graph, which can
+  // take longer on a busy machine. So select M first, and wait until it shows as selected:
+  // selecting it again then changes nothing, and both clicks land together.
+  await clickAccount(page, "M");
+  await expect(accountMark(page, "M")).toHaveAttribute("aria-pressed", "true");
+  await detail(page, "Account M");
   const { x, y } = await centre(page, "M");
   await page.mouse.dblclick(x, y);
   await expect(accountMark(page, "X6")).toHaveCount(1);

@@ -40,6 +40,22 @@ describe("investigation store", () => {
     expect(store().inspectorOpen).toBe(false);
   });
 
+  it("selecting what is already selected changes nothing, so nothing redraws", () => {
+    store().select({ kind: "account", id: "M" });
+    const before = store();
+    store().select({ kind: "account", id: "M" });
+    expect(store()).toBe(before);
+    store().select({ kind: "transaction", id: "M" });
+    expect(store().selection).toEqual({ kind: "transaction", id: "M" });
+  });
+
+  it("selecting the same item again still reopens a closed inspector", () => {
+    store().select({ kind: "account", id: "M" });
+    store().setInspectorOpen(false);
+    store().select({ kind: "account", id: "M" });
+    expect(store()).toMatchObject({ inspectorOpen: true, selection: { kind: "account", id: "M" } });
+  });
+
   it("reset clears the case, selection, encoding and filters", () => {
     store().openCase({ caseId: "CASE-001", ringId: "C1", runId: "R-001", snapshotId: "S3" });
     store().select({ kind: "account", id: "B" });
