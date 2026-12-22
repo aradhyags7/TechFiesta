@@ -8,6 +8,7 @@ from stratum_ml.graphs.account_graph import build_account_graph
 from stratum_ml.models.graphsage import DirectedGraphSAGE
 from stratum_ml.training.graphsage import (
     GraphSAGEConfig,
+    InputStandardizer,
     _graph_tensors,
     score_graphsage,
     train_feature_only_control,
@@ -291,6 +292,52 @@ class GraphSAGETrainingTest(unittest.TestCase):
         for layer_name in ("hidden", "encoder"):
             for direction in ("incoming", "outgoing"):
                 self.assertAlmostEqual(fresh.gate_values()[layer_name][direction], 0.10, places=6)
+
+    def test_input_standardization_is_train_only_safe_and_serializable(self):
+        base_model = self.train(config=SMOKE_CONFIG)
+        self.assertIsNone(base_model.input_standardizer)
+
+        std_cfg = replace(SMOKE_CONFIG, standardize_inputs=True)
+        std_model = self.train(config=std_cfg)
+        std = std_model.input_standardizer
+        self.assertIsNotNone(std)
+        self.assertEqual(std.sample_count, 2)  # 1 pos + 1 neg confirmed in fixture train
+
+        # Validation/test changes cannot affect fitted statistics, loss, or hash.
+        train_only = replace(self.split, validation=SplitPartition(()), test=SplitPartition(()))
+        train_only_model = self.train(split=train_only, config=std_cfg)
+        self.assertEqual(std.to_dict(), train_only_model.input_standardizer.to_dict())
+        self.assertEqual(std.sha256(), train_only_model.input_standardizer.sha256())
+        self.assertEqual(std_model.training_loss, train_only_model.training_loss)
+
+        # Constant channels have mean=0, std=0, active_mask=False, and stay exact 0.0.
+        x_val, fwd, rev = _graph_tensors(self.graphs[1], std_cfg, std)
+        self.assertTrue(torch.isfinite(x_val).all())
+        for j, active in enumerate(std.active_mask):
+            if not active:
+                self.assertEqual(std.mean[j], 0.0)
+                self.assertEqual(std.std[j], 0.0)
+                self.assertTrue(torch.equal(x_val[:, j], torch.zeros_like(x_val[:, j])))
+        # Missing entries in active channels stay exact 0.0; missingness flags preserved.
+        raw_x, raw_fwd, raw_rev = _graph_tensors(self.graphs[1], SMOKE_CONFIG)
+        self.assertTrue(torch.equal(x_val[:, 12:], raw_x[:, 12:]))
+        self.assertTrue(torch.equal(fwd, raw_fwd))
+        self.assertTrue(torch.equal(rev, raw_rev))
+        self.assertTrue((x_val[:, :12][raw_x[:, 12:] == 1.0] == 0.0).all())
+
+        # Serialization round-trip preserves exact transformation and SHA-256.
+        reloaded = InputStandardizer.from_dict(std.to_dict())
+        self.assertEqual(reloaded.sha256(), std.sha256())
+        x_reloaded, _, _ = _graph_tensors(self.graphs[1], std_cfg, reloaded)
+        self.assertTrue(torch.equal(x_val, x_reloaded))
+
+        # Independent scoring uses training-fitted statistics (not test batch stats).
+        scored_orig = score_graphsage(std_model, self.graphs[1])
+        scored_reloaded = score_graphsage(replace(std_model, input_standardizer=reloaded), self.graphs[1])
+        self.assertEqual(scored_orig, scored_reloaded)
+
+        with self.assertRaisesRegex(ValueError, "standardize_inputs"):
+            replace(SMOKE_CONFIG, standardize_inputs=1)
 
     def test_scoring_rejects_earlier_or_incompatible_graphs(self):
         model = self.train()
