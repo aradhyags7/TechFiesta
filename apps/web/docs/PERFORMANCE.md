@@ -54,6 +54,19 @@ A quick stress check, not a benchmark: **one run**, on the development build, in
 
 A case of this size is usable but not smooth: each selection, filter or layout change redraws the whole graph. Not tested: larger cases, and a replay on a case this large.
 
+## AFCE flow diagram
+
+Also a quick check, not a benchmark: **one run per size**, development build, headless Chromium at 1920x1080, after one page load to warm up the dev server. The transfers and allocations were generated and injected for the check, and are not in the app.
+
+| Transfers drawn | Time until drawn | Longest main-thread task while loading | Selecting an allocation |
+|---|---|---|---|
+| 157 | 2.5 s | 120 ms | 161 ms |
+| 400 | 4.3 s | 318 ms | 135 ms |
+
+ELK runs in the layout worker, so the page stays responsive while it works. The longest tasks are React drawing the bands. Run in Node, the layout alone took about 0.3 s for 150 transfers and 2.4 s for 400.
+
+The view draws at most 400 transfers. Above that it says so and shows only the allocation table. At 400 the diagram is complete but too dense to read without zooming in.
+
 ## Run it again
 
 ```bash

@@ -38,6 +38,7 @@ Requires Node 22+ and pnpm 10+.
 | Live Intelligence (activity charts) | `src/features/live-intelligence/View.tsx` | Working (ECharts) |
 | Network Explorer (case graph, filters, neighbourhoods, path focus, evidence) | `src/features/network-explorer/View.tsx` | Working (AntV G6; SVG fallback) |
 | Investigations (case queue, evidence, reviewer decision) | `src/features/investigations/View.tsx` | Working; decision values awaiting Shrikar (H-005) |
+| AFCE reconstruction (time-expanded flow, run status, allocations) | `src/features/afce/View.tsx` | Working (D3, d3-sankey, ELK in a worker); no search replay until H-007 |
 | Every other view | `src/features/*/View.tsx` | Placeholder listing purpose, renderer, contracts and gaps |
 | Design tokens | `src/styles/globals.css`, `src/styles/tokens.ts` | Working |
 | Tests | `tests/unit/`, `tests/visual/` | Run `pnpm test` and `pnpm test:e2e` |
@@ -53,4 +54,4 @@ Requires Node 22+ and pnpm 10+.
 
 ## Not done yet (next milestones)
 
-ELK + d3-sankey AFCE view, Chronos timeline, Prism, Lab, Genome, Nexus, telemetry, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.
+Chronos timeline, Prism, Lab, Genome, Nexus, telemetry, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.

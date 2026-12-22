@@ -52,7 +52,7 @@ Invalid example (an empty string is not a run ID):
 }
 ```
 
-**Until then.** `src/api/queries/caseContext.ts` reads `run_id` from the case's evidence. If the evidence names no run, or more than one, the run shows as "Unavailable".
+**Until then.** `src/api/queries/caseContext.ts` reads the runs from the case's evidence and uses the one on the newest snapshot. During a replay it uses the newest one whose snapshot the replay has reached. If the evidence names no run, or two runs share that snapshot, the run shows as "Unavailable".
 
 ## H-002: event stream format and connection status
 
@@ -245,3 +245,126 @@ Missing-data example (valid: the last page has no `next_cursor`, and an empty qu
 ```
 
 **Until then.** The queue shows the cases in the fixture and states how many are loaded. There is no history view.
+
+## H-007: AFCE search trace events
+
+- **Owner:** Aradhya (AFCE engine) and Shrikar (event transport)
+- **Status:** open
+- **Contract:** `contracts/events/README.md` plans four channels; none carries search steps
+
+**Problem.** The AFCE view can show a run's result and its totals (`explored`, `pruned`, `elapsed_ms`), but not how the search got there. A step-by-step animation would need events from the engine, and none exist. The view does not animate the search, and it will not fake one.
+
+**What we need.**
+
+1. A channel for search steps, named by you, using the envelope the README already sets out (`event_id`, `schema_version`, `subject`, `occurred_at`, `run_id`, `payload`).
+2. A payload schema: a step number that only goes up, what happened (for example explored, pruned or accepted) and the transfer or state it is about.
+3. How they are delivered (with the replay stream from H-002, or fetched after the run), and whether a run can have too many to send.
+
+Valid example (the payload fields are suggestions):
+
+```json
+{
+  "event_id": "EVT-000412",
+  "schema_version": "1.0.0",
+  "subject": "R-001",
+  "occurred_at": "2026-01-01T11:00:00Z",
+  "run_id": "R-001",
+  "payload": { "step": 41, "action": "pruned", "transaction_id": "TX-0008", "reason": "budget" }
+}
+```
+
+Missing-data example (valid: a step about a state with no single transfer leaves `transaction_id` out):
+
+```json
+{
+  "event_id": "EVT-000413",
+  "schema_version": "1.0.0",
+  "subject": "R-001",
+  "occurred_at": "2026-01-01T11:00:00Z",
+  "run_id": "R-001",
+  "payload": { "step": 42, "action": "explored" }
+}
+```
+
+**Until then.** The view says that there is no step-by-step search replay and why.
+
+## H-008: alternative hypotheses in AFCE allocations
+
+- **Owner:** Aradhya (AFCE engine)
+- **Status:** open
+- **Schema:** `contracts/schemas/v1/engine/flow-allocation.schema.json`
+
+**Problem.** `contracts/interfaces/engine-to-intelligence.md` says to keep alternative hypotheses apart and never add up overlapping attributed amounts, but `flow-allocation` has no field that says which hypothesis an allocation belongs to. When two allocations of one run name the same transfer, the workstation cannot tell parts of one hypothesis from two alternatives. It also cannot tell which allocation feeds which, so the flow diagram can only join transfers at the accounts they share.
+
+**What we need.**
+
+1. An optional `hypothesis_id` on `flow-allocation`. Allocations with the same value belong together and may be added up within that hypothesis only.
+2. Optionally, `parent_allocation_ids`: the allocations whose money this one passes on.
+
+Valid example (`1.1.0` only as a suggestion, as in H-001):
+
+```json
+{
+  "schema_version": "1.1.0",
+  "allocation_id": "AL-002",
+  "run_id": "R-001",
+  "transaction_id": "TX-0005",
+  "amount_minor": 19000000,
+  "currency": "INR",
+  "hypothesis_id": "H1",
+  "parent_allocation_ids": ["AL-001"]
+}
+```
+
+Missing-data example (valid: a run with a single hypothesis leaves both fields out):
+
+```json
+{
+  "schema_version": "1.1.0",
+  "allocation_id": "AL-001",
+  "run_id": "R-001",
+  "transaction_id": "TX-0003",
+  "amount_minor": 44000000,
+  "currency": "INR"
+}
+```
+
+**Until then.** Allocations are never added up. A transfer shows an attributed amount only if exactly one allocation names it. Otherwise each allocation is listed on its own, marked "not combined". This applies in the AFCE view, the Network Explorer and the inspector.
+
+## H-009: state of an AFCE run that is not finished
+
+- **Owner:** Shrikar (backend APIs), with Aradhya
+- **Status:** open
+- **Contract:** `contracts/api/README.md`, `GET /analysis/afce/{run_id}`
+
+**Problem.** The planned route returns `engine/afce-result` only once a run is complete. The workstation cannot show that a run is queued, still running or failed, and it cannot tell a missing run from one that is not finished. `budget_exhausted` is the only sign of a partial result.
+
+**What we need.**
+
+1. What the route returns before a run completes (for example `202` with a status), and the status values.
+2. How a failed run is reported, using `common/error` (every field of it is required).
+3. Whether a run that ran out of budget can also have failed, or only be partial.
+
+Valid example of a status response (field names are suggestions):
+
+```json
+{ "schema_version": "1.0.0", "run_id": "R-003", "status": "running" }
+```
+
+Missing-data example (valid: a failed run with no result has no `allocation_ids`, only the error):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "run_id": "R-004",
+  "status": "failed",
+  "error": {
+    "schema_version": "1.0.0",
+    "code": "engine_timeout",
+    "message": "The run stopped before it finished.",
+    "request_id": "REQ-77"
+  }
+}
+```
+
+**Until then.** A run is shown only once its result exists. A result with `budget_exhausted: true` is labelled "Partial run: search budget exhausted", in the status panel, above the diagram and with a dashed frame around it.
