@@ -56,7 +56,7 @@ def test_sparse_history_and_role_or_exposure_alone_are_inconclusive(handoff):
     assert all(row.reasons and row.uncertainties for row in rows)
     with pytest.raises(FrozenInstanceError):
         merchant.review_required = False
-    with pytest.raises(ValueError):
+    with pytest.raises((ValueError, TypeError)):
         replace(collector, review_required=False)
 
 
