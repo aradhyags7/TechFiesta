@@ -1,4 +1,4 @@
-"""Job storage subpackage."""
+"""Job and result storage subpackage."""
 
 from .job_store import (
     InMemoryJobStore,
@@ -7,11 +7,21 @@ from .job_store import (
     JobStore,
     JobStoreError,
 )
+from .result_store import (
+    InMemoryResultStore,
+    ResultConflictError,
+    ResultStore,
+    ResultStoreError,
+)
 
 __all__ = [
     "InMemoryJobStore",
+    "InMemoryResultStore",
     "JobConflictError",
     "JobNotFoundError",
     "JobStore",
     "JobStoreError",
+    "ResultConflictError",
+    "ResultStore",
+    "ResultStoreError",
 ]

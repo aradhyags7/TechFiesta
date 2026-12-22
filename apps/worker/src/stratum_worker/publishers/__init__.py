@@ -1,1 +1,5 @@
-"""Event publishers subpackage (intentionally empty until event contracts are approved)."""
+"""Event publishers subpackage."""
+
+from .base import EventPublisher
+
+__all__ = ["EventPublisher"]
