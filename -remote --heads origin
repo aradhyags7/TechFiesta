@@ -1,8 +1,0 @@
-[33me5cd422[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mcodex/amlsim-label-sidecar[m[33m)[m Tune GraphSAGE and evaluate a fresh AMLSim holdout
-[33m3ccc999[m Evaluate the top-100 GraphSAGE selection on frozen AMLSim test data
-[33m494d9a3[m Compare GraphSAGE rankings at top 100 on AMLSim validation
-[33m91833e2[m Verify the selected GraphSAGE model on frozen AMLSim test data
-[33mceb9d62[m[33m ([m[1;31morigin/codex/amlsim-label-sidecar[m[33m)[m Tune GraphSAGE class weights and message history on AMLSim validation
-[33md85ef8b[m Run the frozen AMLSim 24K model benchmark
-[33m6a770eb[m Build AMLSim point-in-time features and graph inputs
-[33m790c4c4[m Add AMLSim account outcome labels and chronological split plan
