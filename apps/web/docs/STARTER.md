@@ -28,6 +28,8 @@ Fixture mode is the default and needs no server. To try the backend on `origin/b
 
 Live mode uses only the routes the backend implements (`src/api/httpSource.ts`). Anything else, or any answer missing a required schema field, shows "Unavailable" with the reason. It never falls back to fixture data.
 
+Risk scores are asked for as of the replay time while a replay is loaded, and as of now only when none is. `/snapshots` is asked once per source: a failed or unusable answer is kept until **Try again**, a stream reconnect or a mode switch.
+
 > `pnpm install` creates `apps/web/pnpm-lock.yaml`. Lockfiles are a **shared path** under `docs/development/module-boundaries.md`. Agree with the team before committing it.
 
 ## What is already working

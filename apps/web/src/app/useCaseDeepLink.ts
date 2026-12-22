@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
+import { getSource } from "@/api/client";
 import { useCaseContext } from "@/api/queries/caseContext";
 import { useInvestigation } from "@/stores/investigation";
 import { caseSearch, readCaseId, type OpenCaseState } from "./deepLink";
@@ -59,7 +60,10 @@ export function useCaseDeepLink() {
     linkCaseId: status === "opening" ? requested : caseId,
     /** Why the case failed to open, when it did. */
     error: context.error,
-    retry: () => void context.refetch(),
+    retry: () => {
+      getSource().refresh?.();
+      void context.refetch();
+    },
     /** Drops the failed link and goes back to the open case, if there is one. */
     dismiss: () => setParams(caseSearch(caseId), { replace: true }),
   };

@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Pause, Play, RotateCcw, SkipBack } from "lucide-react";
 import { showsPause, usePlayback } from "@/stores/playback";
 import { useTransactions } from "@/api/queries";
-import { useSourceMode } from "@/api/client";
+import { getSource, useSourceMode } from "@/api/client";
 import { useSeek } from "@/hooks/useSeek";
 import { createFixtureReplay } from "@/visualization/simulation/fixtureReplay";
 import { watchReplay } from "@/visualization/simulation/replayWatch";
@@ -40,10 +40,17 @@ export function PlaybackBar() {
   useEffect(() => {
     if (!liveRunning) return;
     let refresh: ReturnType<typeof setTimeout> | null = null;
+    // A reconnect or a restarted stream also asks again for answers the source
+    // keeps (live: /snapshots, even a failed one), then reloads the records shown.
+    const reload = () => {
+      getSource().refresh?.();
+      void qc.invalidateQueries();
+    };
     const driver = createLiveReplay({
       serverGeneration: liveConfig.serverGeneration,
       // The server could not resume: the stream restarted, so reload the records shown.
-      onReplaced: () => void qc.invalidateQueries(),
+      onReplaced: reload,
+      onReconnected: reload,
       // Cases, rings or results changed on the server: reload, at most once a second.
       onEvent: () => {
         refresh ??= setTimeout(() => {

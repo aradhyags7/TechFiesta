@@ -90,6 +90,16 @@ describe("error and stream states", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
+  it("Try again asks the source to forget the answers it keeps, then retries", () => {
+    const refresh = vi.fn();
+    const onRetry = vi.fn();
+    setSource({ ...mockSource, mode: "live", label: "Live API", refresh });
+    render(<ErrorState what="snapshots" onRetry={onRetry} error={new ApiProblem(503, "internal", "boom", "req-1", null)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it("reports a stale stream, and a stopped one with the server's error", async () => {
     setSource({ ...mockSource, mode: "live", label: "Live API" });
     render(<StreamNotice />);
@@ -99,6 +109,28 @@ describe("error and stream states", () => {
     expect(screen.getByText("Event stream disconnected.")).toBeTruthy();
     expect(screen.getByText("HTTP 401 · unauthorized")).toBeTruthy();
   });
+});
+
+describe("snapshots in live mode", () => {
+  it("asks /snapshots once across views after a failed answer, and again after a mode switch", async () => {
+    const snapshots = () => fetchMock.mock.calls.filter(([u]) => new URL(String(u), "http://localhost").pathname === "/api/v1/snapshots").length;
+    const router = createMemoryRouter(routes, { initialEntries: ["/"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    const group = await screen.findByRole("group", { name: "Data source" }, { timeout: 10_000 });
+    fireEvent.click(within(group).getByRole("radio", { name: "Live API" }));
+    // The mocked API answers /snapshots with a 404 (an API error, not retried).
+    await waitFor(() => expect(snapshots()).toBe(1), { timeout: 10_000 });
+    for (const path of ["/explorer", "/chronos", "/live", "/"]) {
+      await act(async () => {
+        await router.navigate(path);
+        await new Promise((r) => setTimeout(r, 600));
+      });
+    }
+    expect(snapshots()).toBe(1);
+    fireEvent.click(within(group).getByRole("radio", { name: "Fixture" }));
+    fireEvent.click(within(group).getByRole("radio", { name: "Live API" }));
+    await waitFor(() => expect(snapshots()).toBe(2), { timeout: 10_000 });
+  }, 30_000);
 });
 
 describe("feedback in live mode", () => {

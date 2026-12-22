@@ -91,4 +91,10 @@ export interface DataSource {
    * only after detection output is captured (tests/unit/lab.test.tsx checks).
    */
   getGroundTruth(scenarioId: string): Promise<GroundTruth | undefined>;
+  /**
+   * Forgets answers the source keeps between calls (live: the /snapshots answer,
+   * failed and unusable ones included). Called on Try again and when the live
+   * stream reconnects; a mode switch makes a new source.
+   */
+  refresh?(): void;
 }

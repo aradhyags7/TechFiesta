@@ -53,8 +53,7 @@ const chunks = <T,>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.len
  * never shown as snapshots; only their IDs and dataset are read, to ask for rings
  * per snapshot and for risk scores (both routes require them).
  */
-async function snapshotRows(): Promise<{ snapshot_id: string; dataset_id: string }[]> {
-  const rows = await list("Snapshots", "/snapshots");
+function snapshotRows(rows: unknown[]): { snapshot_id: string; dataset_id: string }[] {
   const ok = rows.filter(
     (r): r is { snapshot_id: string; dataset_id: string } =>
       typeof r === "object" && r !== null && typeof (r as Record<string, unknown>).snapshot_id === "string" && typeof (r as Record<string, unknown>).dataset_id === "string",
@@ -80,14 +79,26 @@ async function afceWrapper(runId: string): Promise<AfceWrapper | null> {
 }
 
 export function createHttpSource(): DataSource {
+  // One /snapshots answer per source, shared by the snapshot list, rings per
+  // snapshot and the risk-score dataset. A failed or unusable answer is kept as
+  // well, so refetches and remounts do not ask again. It is asked again only
+  // after refresh() (Try again, a stream reconnect) or a mode switch (a new source).
+  let snapshots: Promise<unknown[]> | null = null;
+  const rawSnapshots = () => (snapshots ??= list("Snapshots", "/snapshots"));
+  const rows = async () => snapshotRows(await rawSnapshots());
+
   return {
     mode: "live",
     label: "Live API (dev proxy)",
 
+    refresh() {
+      snapshots = null;
+    },
+
     getScenario: () => Promise.reject(notServed("Scenario")),
 
     async listSnapshots(): Promise<Snapshot[]> {
-      return checkAll("snapshot", "Snapshots", await list("Snapshots", "/snapshots"));
+      return checkAll("snapshot", "Snapshots", await rawSnapshots());
     },
 
     // GET /transactions answers an empty page for every as_of; it is not served.
@@ -112,14 +123,14 @@ export function createHttpSource(): DataSource {
     },
 
     async listCandidateRings(snapshotId) {
-      const ids = snapshotId ? [snapshotId] : (await snapshotRows()).map((r) => r.snapshot_id);
+      const ids = snapshotId ? [snapshotId] : (await rows()).map((r) => r.snapshot_id);
       const pages = await Promise.all(ids.map((id) => list("Candidate rings", "/rings", { snapshot_id: id })));
       return checkAll("candidateRing", "Candidate rings", pages.flat());
     },
 
     async listRiskScores(accountIds, asOf) {
       if (accountIds.length === 0) return [];
-      const datasets = [...new Set((await snapshotRows()).map((r) => r.dataset_id))];
+      const datasets = [...new Set((await rows()).map((r) => r.dataset_id))];
       if (datasets.length !== 1) {
         throw new Unavailable("Risk scores", `the route needs one dataset_id and the snapshots name ${datasets.length}`);
       }

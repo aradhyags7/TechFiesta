@@ -4,6 +4,7 @@
  */
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getSource } from "@/api/client";
 import { isApiProblem, isUnavailable } from "@/api/http";
 import { useStreamState } from "@/hooks/useStreamState";
 import { usePlayback } from "@/stores/playback";
@@ -57,7 +58,8 @@ export function ErrorState({ what, onRetry, error }: { what: string; onRetry: ()
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
       <p className="text-sm text-fg">Couldn't load {what}</p>
       {isApiProblem(error) && <p className="max-w-md break-words font-mono text-xs text-fg-muted">{error.message}</p>}
-      <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>
+      {/* Try again also asks again for answers the source keeps (live: /snapshots). */}
+      <Button size="sm" variant="outline" onClick={() => { getSource().refresh?.(); onRetry(); }}>Try again</Button>
     </div>
   );
 }

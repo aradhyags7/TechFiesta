@@ -11,9 +11,10 @@
  *   are applied as they arrive and never re-sorted by occurred_at.
  * - Stale events: frames from another server generation, or arriving after the
  *   client generation changed (seek, reset), are dropped.
- * - Reconnect: resume with Last-Event-ID from the store's cursor, backing off. If
- *   the server cannot resume from it, start a new generation from the beginning
- *   of the stream and replace the loaded records (`onReplaced`).
+ * - Reconnect: resume with Last-Event-ID from the store's cursor, backing off,
+ *   and report the stream open again (`onReconnected`). If the server cannot
+ *   resume from it, start a new generation from the beginning of the stream and
+ *   replace the loaded records (`onReplaced`).
  * - A stream that is open but silent past `staleMs` is marked stale; past twice
  *   that it is dropped and reopened.
  */
@@ -34,6 +35,8 @@ export interface LiveReplayOptions {
   serverGeneration: number | null;
   /** The server could not resume, and the stream restarted: reload what is shown. */
   onReplaced?: () => void;
+  /** The stream is open again after a dropped, failed or stale connection. Not called on the first one. */
+  onReconnected?: () => void;
   /** An event that is not a transaction arrived (no payload schema yet), e.g. to refresh cases. */
   onEvent?: (eventType: string) => void;
   staleMs?: number;
@@ -153,8 +156,10 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
     if (!type.includes("text/event-stream") || !res.body) {
       return usePlayback.getState().failStream(gen, { status: res.status, code: null, message: `The events route answered ${type || "with no content type"}, not an event stream.` });
     }
+    const recovered = attempt > 0;
     attempt = 0;
     heard(gen, mine);
+    if (recovered) opts.onReconnected?.();
     try {
       for await (const frame of readSse(res.body)) {
         if (!current(gen) || mine !== conn) return;

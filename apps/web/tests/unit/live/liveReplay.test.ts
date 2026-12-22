@@ -85,10 +85,13 @@ describe("live replay driver", () => {
     d.stop();
   });
 
-  it("resumes from Last-Event-ID after the stream drops", async () => {
-    const d = createLiveReplay({ serverGeneration: 1, ...fast });
+  it("resumes from Last-Event-ID after the stream drops, and reports the reconnect", async () => {
+    const onReconnected = vi.fn();
+    const d = createLiveReplay({ serverGeneration: 1, onReconnected, ...fast });
     d.start();
     await vi.waitFor(() => expect(conns).toHaveLength(1));
+    // The first connection is not a reconnect.
+    expect(onReconnected).not.toHaveBeenCalled();
     conns[0]!.push(tx("e1", "2026-01-01T10:00:00Z"));
     await vi.waitFor(() => expect(usePlayback.getState().streamCursor).toBe("e1"));
     const statuses: string[] = [];
@@ -97,6 +100,7 @@ describe("live replay driver", () => {
     await vi.waitFor(() => expect(conns).toHaveLength(2));
     expect(statuses).toContain("reconnecting");
     expect(conns[1]!.headers["Last-Event-ID"]).toBe("e1");
+    await vi.waitFor(() => expect(onReconnected).toHaveBeenCalledTimes(1));
     conns[1]!.push(tx("e2", "2026-01-01T10:01:00Z"));
     await vi.waitFor(() => expect(usePlayback.getState().events.map((e) => e.event_id)).toEqual(["e1", "e2"]));
     expect(usePlayback.getState().status).toBe("playing");

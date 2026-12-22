@@ -9,7 +9,10 @@ type Route = (url: URL, init?: RequestInit) => Response | Promise<Response>;
 let routes: Record<string, Route>;
 let calls: { url: URL; init?: RequestInit }[];
 
+// A new source per test: each keeps its own /snapshots answer.
+let src = createHttpSource();
 beforeEach(() => {
+  src = createHttpSource();
   calls = [];
   routes = {};
   vi.stubGlobal(
@@ -24,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const src = createHttpSource();
+const snapshotCalls = () => calls.filter((c) => c.url.pathname === "/api/v1/snapshots").length;
 const reason = async (p: Promise<unknown>) => {
   const e = await p.then(() => null, (err: unknown) => err);
   expect(e).toBeInstanceOf(Unavailable);
@@ -142,6 +145,49 @@ describe("live source on the backend's real shapes", () => {
     expect(retryOnce(0, new ApiProblem(401, "unauthorized", "m", null, null))).toBe(false);
     expect(retryOnce(0, new ApiProblem(502, null, null, null, null))).toBe(true);
     expect(retryOnce(0, new ApiProblem(null, null, null, null, null))).toBe(true);
+  });
+});
+
+describe("the /snapshots answer", () => {
+  it("is asked once for the snapshot list, the rings and the risk scores", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([B.snapshotRow("SYN-S1")]));
+    routes["/api/v1/rings"] = () => B.json(B.page([B.ringRow("SYN-R1", "SYN-S1")]));
+    routes["/api/v1/risk-scores"] = () => B.json(B.page([B.scorePresent("SYN-A1")]));
+    // Unusable as snapshots (no schema_version, graph_id), usable for IDs and the dataset.
+    await reason(src.listSnapshots());
+    await reason(src.listSnapshots());
+    await src.listCandidateRings();
+    await src.listRiskScores(["SYN-A1"], "2026-01-01T10:00:00Z");
+    await src.listRiskScores(["SYN-A1"], "2026-01-01T10:01:00Z");
+    expect(snapshotCalls()).toBe(1);
+    src.refresh!();
+    await reason(src.listSnapshots());
+    expect(snapshotCalls()).toBe(2);
+  });
+
+  it("keeps a failed answer until refresh, then asks again", async () => {
+    let up = false;
+    routes["/api/v1/snapshots"] = () => (up ? B.json(B.page([B.snapshotRow("SYN-S1")])) : B.json(B.apiError("internal", "boom"), 503));
+    routes["/api/v1/rings"] = () => B.json(B.page([B.ringRow("SYN-R1", "SYN-S1")]));
+    for (const ask of [() => src.listSnapshots(), () => src.listCandidateRings(), () => src.listRiskScores(["SYN-A1"]), () => src.listSnapshots()]) {
+      expect(await ask().catch((e: unknown) => e)).toBeInstanceOf(ApiProblem);
+    }
+    expect(snapshotCalls()).toBe(1);
+    up = true;
+    expect(await src.listCandidateRings().catch((e: unknown) => e)).toBeInstanceOf(ApiProblem);
+    expect(snapshotCalls()).toBe(1);
+    src.refresh!();
+    expect((await src.listCandidateRings()).map((r) => r.ring_id)).toEqual(["SYN-R1"]);
+    expect(snapshotCalls()).toBe(2);
+  });
+
+  it("keeps an unusable answer, and a new source (mode switch) asks again", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([{ snapshot_id: "SYN-S1" }]));
+    expect(await reason(src.listRiskScores(["SYN-A1"]))).toBe("1 of 1 rows have no snapshot_id or dataset_id");
+    expect(await reason(src.listRiskScores(["SYN-A1"]))).toBe("1 of 1 rows have no snapshot_id or dataset_id");
+    expect(snapshotCalls()).toBe(1);
+    await reason(createHttpSource().listRiskScores(["SYN-A1"]));
+    expect(snapshotCalls()).toBe(2);
   });
 });
 
