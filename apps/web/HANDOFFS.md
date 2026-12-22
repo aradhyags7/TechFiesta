@@ -580,3 +580,190 @@ Missing-data example (valid: a running job has no result yet, which the Lab show
 - The Lab says "Fixture demo: no backend job was started". Its lifecycle is three static steps: configuration checked, handled by the fixture, then the synthetic result or "Unavailable". The fixture answers one configuration: SCN-layered-01, seed 7, 17 events.
 - Ground truth is loaded only in the Lab's evaluation mode, after detection output is captured and the toggle is turned on. It is hidden and dropped from the cache when the case or dataset changes, when output is captured again, and when the Lab is left. A unit test fails if any other module uses it.
 - The comparison lists both sides with "also in the other list" markers and computes no precision, recall or score.
+
+## H-014: descriptor feature names, link timing and evidence, and operations
+
+- **Owner:** Mayur (fingerprints, links, chronology)
+- **Status:** open
+- **Contract:** `intelligence/fingerprint`, `intelligence/network-link`, `intelligence/operation`, `contracts/api/README.md`
+
+**Problem.**
+
+- `intelligence/fingerprint` has a `descriptor_version` and a `vector`, but nothing names what each position measures, its unit or its scale. Genome labels them "feature 1 (unlabelled)" and so on, and says the scale is not supplied.
+- `intelligence/network-link` has no time, so a replay cannot tell when a link became known. Nexus shows a link once both of its rings have a record at the replay time.
+- Nothing says what a `shared_identifier` link's `evidence_ids` point to. The legend calls it "Shared identifier (verified)", from the design tokens, not from a contract.
+- `intelligence/operation` exists, but no route serves it and no fixture has one. Nexus never groups rings itself.
+
+**What we need.**
+
+1. Approved feature metadata per `descriptor_version`: a name, a unit and the expected range for each position, in vector order. Genome will show these names only from this metadata.
+2. An optional time on a network link, either the `snapshot_id` it was found in or an `observed_at` time.
+3. What a `shared_identifier` link's evidence is, and whether "verified" is the right word.
+4. Who serves `intelligence/operation`, and on which route.
+
+Field names below are suggestions.
+
+Valid example (descriptor metadata):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "descriptor_version": "fixture-desc-0",
+  "features": [
+    { "name": "fan_out_ratio", "unit": "ratio", "min": 0, "max": 1 },
+    { "name": "median_hold_minutes", "unit": "minutes", "min": 0, "max": null }
+  ]
+}
+```
+
+Missing-data example (valid: no approved names yet, which Genome shows as "feature n (unlabelled)", never as a guessed name):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "descriptor_version": "fixture-desc-1",
+  "features": []
+}
+```
+
+Valid example (a link with the snapshot it was found in):
+
+```json
+{
+  "schema_version": "1.1.0",
+  "source_ring_id": "SYN-C2",
+  "target_ring_id": "SYN-C1",
+  "kind": "observed_transfer",
+  "evidence_ids": ["EV-004"],
+  "snapshot_id": "S3"
+}
+```
+
+**Until then.**
+
+- Genome draws the vectors exactly as supplied, with zero always on the axis, and compares only fingerprints with the same `descriptor_version` and length. Supplied similarity links are listed as leads; no similarity is computed.
+- Nexus draws only supplied rings and links, observed transfers and shared identifiers solid and similarity dashed, and says operations are "Unavailable".
+
+## H-015: engine stream telemetry
+
+- **Owner:** Shrikar (backend APIs, replay transport)
+- **Status:** open
+- **Contract:** none yet; `contracts/events/README.md` has no telemetry event
+
+**Problem.** The Telemetry view can measure this browser, but nothing reports the engine stream's latency or throughput, so that panel says "Unavailable (awaiting Shrikar, H-015)".
+
+**What we need.** A telemetry payload, as an event on the replay stream or a route, with the measuring window and who measured it. Integer milliseconds and counts. Field names below are suggestions.
+
+Valid example:
+
+```json
+{
+  "schema_version": "1.0.0",
+  "measured_by": "replay-service",
+  "window_start": "2026-01-01T11:00:00Z",
+  "window_end": "2026-01-01T11:01:00Z",
+  "events_sent": 1800,
+  "latency_ms_p50": 12,
+  "latency_ms_p95": 41
+}
+```
+
+Missing-data example (valid: latency was not measured in this window, so the panel shows "Unavailable", never 0):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "measured_by": "replay-service",
+  "window_start": "2026-01-01T11:01:00Z",
+  "window_end": "2026-01-01T11:02:00Z",
+  "events_sent": 0
+}
+```
+
+**Until then.** Telemetry shows only what this browser measured, labelled "Measured in this browser", and the engine panel is "Unavailable".
+
+## H-016: ML benchmark results and AFCE run context
+
+- **Owner:** Harsh (models), with Aradhya (AFCE engine)
+- **Status:** open
+- **Contract:** `engine/search-metrics` (explored, pruned, elapsed_ms only); nothing for ML results
+
+**Problem.**
+
+- No contract carries ML benchmark results, so Benchmarks cannot show any model metric.
+- `engine/search-metrics` has no run context: hardware, build, search budget or settings. A reader cannot tell whether two runs are comparable.
+
+**What we need.**
+
+1. An ML benchmark payload: dataset, split, model and version, baseline, metric name and value, and how many runs or seeds it covers.
+2. Optional run context on search metrics or the AFCE result: budget, settings, hardware and build.
+
+Field names below are suggestions.
+
+Valid example (one ML result):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "benchmark_id": "SYN-BM-1",
+  "dataset_id": "synthetic-demo-01",
+  "split": "test",
+  "model": "ring-detector",
+  "model_version": "0.1.0",
+  "baseline": "degree-heuristic",
+  "metric": "average_precision",
+  "value": 0.71,
+  "runs": 5
+}
+```
+
+Missing-data example (valid: no baseline was run, so Benchmarks shows the baseline as "Unavailable" and no comparison):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "benchmark_id": "SYN-BM-2",
+  "dataset_id": "synthetic-demo-01",
+  "split": "test",
+  "model": "ring-detector",
+  "model_version": "0.1.0",
+  "metric": "average_precision",
+  "value": 0.68,
+  "runs": 1
+}
+```
+
+**Until then.** Benchmarks charts only the supplied search metrics, per run the replay has reached, and shows ML results and run context as "Unavailable".
+
+## H-017: mounting the report view
+
+- **Owner:** Samruddhi (reports, validation, presentation)
+- **Status:** open
+- **Contract:** `investigation/report`; `src/features/reports/CONTRACT.md`
+
+**Problem.** `src/features/reports/` has no component yet. The workstation must not guess its path, export or props, and must not render the report itself.
+
+**What we need.**
+
+1. The component's path and export, for example `src/features/reports/components/ReportView.tsx`, exporting `ReportView`.
+2. Agreement on its props. Proposed: `{ caseId: string; report: Report }`, where `report` has already passed the workstation's `investigation/report` check (`src/utils/report.ts`).
+3. Who resolves `evidence_ids` into evidence records: her view, or the workstation passing them in.
+
+Valid example (what the workstation would pass):
+
+```json
+{
+  "caseId": "CASE-001",
+  "report": {
+    "schema_version": "1.0.0",
+    "case_id": "CASE-001",
+    "evidence_ids": ["EV-001", "EV-002", "EV-003", "SYN-EV-201"],
+    "summary": "SYNTHETIC fixture report, not produced by the report pipeline",
+    "generated_at": "2026-01-01T11:05:00Z"
+  }
+}
+```
+
+Missing-data example: CASE-002 has no report, so nothing is passed and the route says "No report supplied for CASE-002.".
+
+**Until then.** `src/app/ReportMount.tsx` fetches the active case's report (fixture only; the route `GET /cases/{case_id}/report` comes in M8), checks it, and says whether a valid report is ready, names every problem with an invalid one, or says there is none. It never renders the summary or evidence.

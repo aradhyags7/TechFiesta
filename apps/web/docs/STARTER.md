@@ -45,6 +45,11 @@ Requires Node 22+ and pnpm 10+.
 | Aegis (exposure layer and panel, reviewer decision) | `src/features/aegis/View.tsx` | Working (AntV G6); bystander review values awaiting Shrikar (H-010) |
 | Prism (baseline and hypothetical graphs, scenario review, results tied to their run) | `src/features/prism/View.tsx` | Working on synthetic results (AntV G6 ×2); route, scenario IDs and deltas awaiting Aradhya and Shrikar (H-012) |
 | Stratum Lab (checked configuration, fixture-demo lifecycle, replay controls, evaluation mode) | `src/features/laboratory/View.tsx` | Working as a fixture demo; job status and ground-truth release awaiting Mayur and Shrikar (H-013) |
+| Genome (supplied fingerprint vectors on aligned bars, similarity leads) | `src/features/genome/View.tsx` | Working (D3); feature names and scales awaiting Mayur (H-014) |
+| Nexus (ring meta-graph, solid and dashed supplied links, link evidence) | `src/features/nexus/View.tsx` | Working (cosmos.gl; SVG fallback); link timing and operations awaiting Mayur (H-014) |
+| Benchmarks (supplied AFCE search metrics per run) | `src/features/benchmarks/View.tsx` | Working (ECharts); ML results and run context awaiting Harsh and Aradhya (H-016) |
+| Telemetry (measured browser frame rate, long tasks, heap, replay buffer) | `src/features/telemetry/View.tsx`, `src/hooks/useBrowserTelemetry.ts` | Working (ECharts); engine stream telemetry awaiting Shrikar (H-015) |
+| Report route (fetches and checks the active case's report) | `src/app/ReportMount.tsx` | Checks the report; the view itself awaiting Samruddhi (H-017) |
 | Every other view | `src/features/*/View.tsx` | Placeholder listing purpose, renderer, contracts and gaps |
 | Design tokens | `src/styles/globals.css`, `src/styles/tokens.ts` | Working |
 | Tests | `tests/unit/`, `tests/visual/` | Run `pnpm test` and `pnpm test:e2e` |
@@ -60,4 +65,4 @@ Requires Node 22+ and pnpm 10+.
 
 ## Not done yet (next milestones)
 
-Genome, Nexus, telemetry, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.
+HTTP/WebSocket `DataSource`, including the report route (M8). See the Claude Code prompt for the order.

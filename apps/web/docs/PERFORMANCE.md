@@ -67,6 +67,15 @@ ELK runs in the layout worker, so the page stays responsive while it works. The 
 
 The view draws at most 400 transfers. Above that it says so and shows only the allocation table. At 400 the diagram is complete but too dense to read without zooming in.
 
+## Telemetry view
+
+The Telemetry view (`src/hooks/useBrowserTelemetry.ts`) shows live measurements of the browser it runs in. It is a monitor, not a benchmark, and its numbers are not the ones above.
+
+- Once a second while the view is open: frame rate from `requestAnimationFrame`, time spent in long tasks from `PerformanceObserver`, used JS heap from `performance.memory`, the replay display buffer's size and the replay events applied in the last second. The last 120 samples are kept.
+- Long tasks and the JS heap are reported by Chromium-based browsers only. Elsewhere those panels say "Unavailable in this browser".
+- Sampling stops when the view closes or the tab is hidden, and starts afresh when it shows again. The view only reads the replay store, and sends nothing anywhere.
+- Opening the view adds a frame loop of its own, so it slightly changes what it measures.
+
 ## Run it again
 
 ```bash
