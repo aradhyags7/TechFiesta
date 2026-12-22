@@ -22,10 +22,14 @@ interface Props {
   /** Held by the view so it survives a change of case. Kept in memory only, never in the URL or storage. */
   reviewerId: string;
   onReviewerId: (id: string) => void;
+  /** What the decision is NOT about, e.g. "bystander account M": investigation/feedback can only name a case. */
+  notOn?: string;
+  /** Which values are awaited, and from whom. */
+  awaiting?: string;
 }
 
 /** Give it `key={caseId}`: a decision or acknowledgement must never carry over to another case. */
-export function FeedbackForm({ caseId, reviewerId, onReviewerId }: Props) {
+export function FeedbackForm({ caseId, reviewerId, onReviewerId, notOn, awaiting = "Decision values are awaiting Shrikar (H-005)." }: Props) {
   const [decision, setDecision] = useState<string | null>(null);
   const submit = useSubmitFeedback();
   const id = useId();
@@ -49,7 +53,8 @@ export function FeedbackForm({ caseId, reviewerId, onReviewerId }: Props) {
       }}
     >
       <p id={`${id}-note`} className="text-xs text-fg-muted">
-        Reviewer decision only. <strong className="text-fg">No account action is taken.</strong> Decision values are awaiting Shrikar (H-005).
+        {notOn ? <>This is a decision on case {caseId}, not on {notOn}. </> : "Reviewer decision only. "}
+        <strong className="text-fg">No account action is taken.</strong> {awaiting}
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <fieldset aria-describedby={`${id}-note`} className="flex items-center gap-4">

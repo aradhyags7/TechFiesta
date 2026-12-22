@@ -32,7 +32,18 @@ export interface CaseGraphProps {
   fitKey: string;
   onToggleExpand: (accountId: string) => void;
   label: string;
+  /** Extra marks on some accounts, such as Aegis exposure. Never colour alone: a text badge and the button's name. */
+  marks?: ReadonlyMap<string, AccountMark>;
 }
+
+export interface AccountMark {
+  /** Short text drawn next to the account. */
+  badge: string;
+  /** Added to the account's accessible name. */
+  label: string;
+}
+
+const NO_MARKS: ReadonlyMap<string, AccountMark> = new Map();
 
 /** Up to this many transfers, label them all with their ID. Above it, only the highlighted ones. */
 const LABEL_ALL_BELOW = 40;
@@ -42,7 +53,7 @@ const PADDING = 48;
 const FAR_ZOOM = 0.6;
 
 export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void }) {
-  const { graph, positions, mode, highlight, ringAccounts, hidden, fitKey, label } = props;
+  const { graph, positions, mode, highlight, ringAccounts, hidden, fitKey, label, marks = NO_MARKS } = props;
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const g6 = useRef<Graph | null>(null);
@@ -51,8 +62,8 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
   const select = useInvestigation((s) => s.select);
 
   const data = useMemo(
-    () => toG6({ graph, positions, mode, highlight, ringAccounts, hidden }, selection),
-    [graph, positions, mode, highlight, ringAccounts, hidden, selection],
+    () => toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks }, selection),
+    [graph, positions, mode, highlight, ringAccounts, hidden, marks, selection],
   );
   const latest = useRef({ data, fitKey, props });
   const redraw = useRef(() => {});
@@ -183,7 +194,7 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
             key={n.id}
             type="button"
             data-account={n.id}
-            aria-label={`Account ${n.id}`}
+            aria-label={`Account ${n.id}${marks.get(n.id) ? `, ${marks.get(n.id)!.label}` : ""}`}
             aria-pressed={isSelected(selection, "account", n.id)}
             className="absolute top-0 left-0 size-9 rounded-full border-accent group-data-far:aria-pressed:border-2"
             style={{ transform: "translate(-999px, -999px)" }}
@@ -201,9 +212,11 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
   );
 }
 
-type Drawn = Pick<CaseGraphProps, "graph" | "positions" | "mode" | "highlight" | "ringAccounts" | "hidden">;
+type Drawn = Pick<CaseGraphProps, "graph" | "positions" | "mode" | "highlight" | "ringAccounts" | "hidden"> & {
+  marks: ReadonlyMap<string, AccountMark>;
+};
 
-function toG6({ graph, positions, mode, highlight, ringAccounts, hidden }: Drawn, selection: Selection): GraphData {
+function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks }: Drawn, selection: Selection): GraphData {
   const width = edgeWidthScale(graph.edges);
   const curve = parallelCurves(graph.edges);
   const nodes = graph.nodes.flatMap((n): NodeData[] => {
@@ -211,6 +224,11 @@ function toG6({ graph, positions, mode, highlight, ringAccounts, hidden }: Drawn
     if (!p) return [];
     const selected = isSelected(selection, "account", n.id);
     const more = hidden.get(n.id);
+    const mark = marks.get(n.id);
+    const badges = [
+      ...(more === undefined ? [] : [{ text: `+${more}`, placement: "right-top" as const }]),
+      ...(mark ? [{ text: mark.badge, placement: "top" as const, backgroundFill: color.bystander }] : []),
+    ];
     return [
       {
         id: n.id,
@@ -236,8 +254,8 @@ function toG6({ graph, positions, mode, highlight, ringAccounts, hidden }: Drawn
           labelBackground: true,
           labelBackgroundFill: color.surface,
           labelBackgroundOpacity: 0.8,
-          badge: more !== undefined,
-          badges: more === undefined ? [] : [{ text: `+${more}`, placement: "right-top" }],
+          badge: badges.length > 0,
+          badges,
           badgeFontSize: 10,
           badgeFontFamily: FONT,
           badgeFill: color.canvas,

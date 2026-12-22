@@ -99,7 +99,7 @@ function AccountDetail({ id }: { id: string }) {
           <p className="mb-1 text-xs text-bystander">Aegis: review required</p>
           <Row k="Exposure" v={formatMinor(bystander.exposure_minor, bystander.currency)} />
           <EvidenceList ids={bystander.evidence_ids} />
-          <p className="mt-1 text-[11px] text-fg-muted">Exposure is not a score of involvement.</p>
+          <p className="mt-1 text-[11px] text-fg-muted">Exposure is not involvement. It does not show that this account took part.</p>
         </div>
       )}
     </div>

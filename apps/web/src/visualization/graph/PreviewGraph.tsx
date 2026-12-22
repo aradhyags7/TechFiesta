@@ -21,6 +21,8 @@ interface Props {
   /** Edge IDs to emphasize (e.g. newly replayed events). */
   pulseEdgeIds?: ReadonlySet<string>;
   label?: string;
+  /** Extra text on some accounts, such as Aegis exposure. */
+  marks?: ReadonlyMap<string, { badge: string; label: string }>;
 }
 
 interface Pos { x: number; y: number }
@@ -46,7 +48,7 @@ function useLayout(graph: GraphVM, width: number, height: number) {
   }, [key, width, height]);
 }
 
-export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, pulseEdgeIds, label = "Account network" }: Props) {
+export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, pulseEdgeIds, label = "Account network", marks }: Props) {
   const pos = useLayout(graph, width, height);
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
@@ -110,7 +112,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
             className="cursor-pointer outline-none"
             tabIndex={0}
             role="button"
-            aria-label={`Account ${n.id}`}
+            aria-label={`Account ${n.id}${marks?.get(n.id) ? `, ${marks.get(n.id)!.label}` : ""}`}
             onClick={() => select({ kind: "account", id: n.id })}
             onKeyDown={(ev) => (ev.key === "Enter" || ev.key === " ") && select({ kind: "account", id: n.id })}
           >
@@ -124,6 +126,11 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
             <text y={r + 13} textAnchor="middle" fontSize={11} fill={color.fg} className="font-mono">
               {n.id}
             </text>
+            {marks?.get(n.id) && (
+              <text y={-r - 6} textAnchor="middle" fontSize={10} fill={color.bystander}>
+                {marks.get(n.id)!.badge}
+              </text>
+            )}
           </g>
         );
       })}
