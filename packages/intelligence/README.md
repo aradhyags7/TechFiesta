@@ -242,8 +242,13 @@ With the Spectra prerequisites above, run this from the repository root.
 
 ```powershell
 $env:PYTHONPATH = "packages/intelligence/src"
-python -m stratum_intelligence.aegis.pipeline packages/intelligence/tests/fixtures/spectra-aegis-inputs.json
+python -m stratum_intelligence.aegis.pipeline packages/intelligence/tests/fixtures/spectra-aegis-inputs.json --evidence packages/intelligence/tests/fixtures/aegis-evidence.json
 ```
+
+The `--evidence` file contains the original run's array of [v1 investigation
+evidence records](../../contracts/schemas/v1/investigation/evidence.schema.json).
+The fixture uses [synthetic evidence](tests/fixtures/aegis-evidence.json).
+The file is optional when the assessments cite no evidence IDs.
 
 The [expected output](tests/fixtures/aegis-assessments.json) contains one
 record per assessment in run, account and currency order. In run `run-03`,
@@ -256,13 +261,16 @@ from stratum_intelligence.aegis.pipeline import run_aegis
 from stratum_intelligence.spectra.pipeline import run_spectra
 
 result = run_aegis(run_spectra(payload))
-records = result.bystander_assessments()
+records = result.bystander_assessments(evidence=evidence_records)
 ```
 
 The exporter checks every record against the shared
 [v1 schema](../../contracts/schemas/v1/intelligence/bystander-assessment.schema.json)
-before releasing the array. If the total exceeds the schema limit, export
-fails without rounding, splitting or printing partial results.
+and resolves every cited evidence ID before releasing the array. The evidence
+must belong to the same AFCE run, have an observation time at or before the
+snapshot cutoff, and cite transactions in the graph that occurred by that time.
+Unresolved citations, invalid evidence, and totals above the schema limit
+cause the entire export to fail.
 
 The v1 records carry the schema version, account ID, run ID, AFCE evidence IDs,
 exposure in minor units, currency and mandatory review flag. Keep the result

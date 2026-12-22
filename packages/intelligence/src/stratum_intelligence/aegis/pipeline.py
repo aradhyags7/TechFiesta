@@ -2,13 +2,49 @@
 
 import argparse
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from jsonschema import ValidationError
 
+from ..spectra.inputs import Record, SpectraInputs, _timestamp_key
 from ..spectra.pipeline import SpectraResult, _validator, run_spectra
 from .assessment import Assessment, assess_accounts
+
+
+def _validate_evidence_refs(
+    inputs: SpectraInputs, references: set[tuple[str, str]], evidence: Iterable[Record],
+) -> None:
+    if not references:
+        return
+
+    validate = _validator("investigation/evidence").validate
+    evidence_by_id = {}
+    for record in evidence:
+        validate(record)
+        evidence_id = record["evidence_id"]
+        if evidence_id in evidence_by_id:
+            raise ValueError(f"duplicate evidence ID: {evidence_id}")
+        evidence_by_id[evidence_id] = record
+
+    cutoff = _timestamp_key(inputs.as_of)
+    transfers = {transfer.transaction_id: transfer for transfer in inputs.observed_transfers}
+    for run_id, evidence_id in sorted(references):
+        record = evidence_by_id.get(evidence_id)
+        if record is None:
+            raise ValueError(f"missing evidence {evidence_id} for AFCE run {run_id}")
+        if record["run_id"] != run_id:
+            raise ValueError(f"evidence {evidence_id} belongs to AFCE run {record['run_id']}, expected {run_id}")
+        observed_at = _timestamp_key(record["observed_at"])
+        if observed_at > cutoff:
+            raise ValueError(f"evidence {evidence_id} is after the selected snapshot cutoff")
+        for transaction_id in record["transaction_ids"]:
+            transfer = transfers.get(transaction_id)
+            if transfer is None:
+                raise ValueError(f"evidence {evidence_id} references a transaction outside the selected graph")
+            if observed_at < _timestamp_key(transfer.timestamp):
+                raise ValueError(f"evidence {evidence_id} predates transaction {transaction_id}")
 
 
 @dataclass(frozen=True)
@@ -18,10 +54,11 @@ class AegisResult:
     spectra: SpectraResult
     assessments: tuple[Assessment, ...]
 
-    def bystander_assessments(self) -> list[dict[str, object]]:
-        """Validate the entire handoff before returning any records."""
+    def bystander_assessments(self, *, evidence: Iterable[Record] = ()) -> list[dict[str, object]]:
+        """Validate the records and resolve their evidence before exporting the batch."""
         validator = _validator("intelligence/bystander-assessment")
         records = []
+        references = set()
         for assessment in self.assessments:
             exposure = assessment.exposure
             record = {
@@ -34,7 +71,9 @@ class AegisResult:
                 "review_required": assessment.review_required,
             }
             validator.validate(record)
+            references.update((exposure.run_id, evidence_id) for evidence_id in exposure.evidence_ids)
             records.append(record)
+        _validate_evidence_refs(self.spectra.inputs, references, evidence)
         return records
 
 
@@ -46,11 +85,15 @@ def run_aegis(spectra: SpectraResult) -> AegisResult:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", type=Path, help="path to a Spectra input fixture")
+    parser.add_argument("--evidence", type=Path, help="path to a JSON array of v1 investigation evidence")
     args = parser.parse_args()
     try:
         payload = json.loads(args.fixture.read_bytes())
+        evidence = [] if args.evidence is None else json.loads(args.evidence.read_bytes())
+        if not isinstance(evidence, list):
+            raise ValueError("Aegis evidence file must contain a JSON array")
         result = run_aegis(run_spectra(payload))
-        print(json.dumps(result.bystander_assessments(), indent=2, allow_nan=False))
+        print(json.dumps(result.bystander_assessments(evidence=evidence), indent=2, allow_nan=False))
     except (ValueError, OSError, ValidationError) as exc:
         parser.error(str(exc))
 

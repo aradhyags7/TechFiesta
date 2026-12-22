@@ -14,9 +14,10 @@ from stratum_intelligence.spectra.temporal import HoldingLink
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 HANDOFF = FIXTURES / "spectra-aegis-inputs.json"
+EVIDENCE = FIXTURES / "aegis-evidence.json"
 EXPECTED = FIXTURES / "aegis-assessments.json"
 SCHEMA = FIXTURES.parents[3] / "contracts/schemas/v1/intelligence/bystander-assessment.schema.json"
-COMMAND = [sys.executable, "-B", "-m", "stratum_intelligence.aegis.pipeline"]
+COMMAND = [sys.executable, "-B", "-m", "stratum_intelligence.aegis.pipeline", "--evidence", str(EVIDENCE)]
 
 
 @pytest.fixture
@@ -24,11 +25,47 @@ def payload():
     return json.loads(HANDOFF.read_bytes())
 
 
-def test_spectra_to_aegis_handoff_keeps_context_and_validates_all_records(payload):
-    original = deepcopy(payload)
+@pytest.fixture
+def evidence():
+    return json.loads(EVIDENCE.read_bytes())
+
+
+def test_referenced_evidence_must_resolve_before_export(payload):
     result = run_aegis(run_spectra(payload))
-    records = result.bystander_assessments()
+
+    with pytest.raises(ValueError, match="missing evidence ev-03 for AFCE run run-03"):
+        result.bystander_assessments()
+
+
+@pytest.mark.parametrize(("change", "error"), [
+    ({"run_id": "other-run"}, "belongs to AFCE run other-run, expected run-03"),
+    ({"observed_at": "2026-01-01T10:06:00.0000001Z"}, "after the selected snapshot cutoff"),
+    ({"transaction_ids": ["tx-missing"]}, "outside the selected graph"),
+    ({"observed_at": "2026-01-01T10:04:59Z"}, "predates transaction tx-06"),
+])
+def test_export_rejects_evidence_from_the_wrong_scope(payload, evidence, change, error):
+    evidence[0].update(change)
+    result = run_aegis(run_spectra(payload))
+    with pytest.raises(ValueError, match=error):
+        result.bystander_assessments(evidence=evidence)
+
+
+def test_export_rejects_ambiguous_and_invalid_evidence_records(payload, evidence):
+    result = run_aegis(run_spectra(payload))
+    with pytest.raises(ValueError, match="duplicate evidence ID: ev-03"):
+        result.bystander_assessments(evidence=[*evidence, evidence[0] | {"run_id": "other-run"}])
+    del evidence[0]["transaction_ids"]
+    with pytest.raises(ValidationError, match="transaction_ids"):
+        result.bystander_assessments(evidence=evidence)
+
+
+def test_spectra_to_aegis_handoff_keeps_context_and_validates_all_records(payload, evidence):
+    original = deepcopy(payload)
+    original_evidence = deepcopy(evidence)
+    result = run_aegis(run_spectra(payload))
+    records = result.bystander_assessments(evidence=iter(evidence))
     assert payload == original
+    assert evidence == original_evidence
     assert records == json.loads(EXPECTED.read_bytes())
     assert result.spectra.inputs.candidate_score == original["candidate_ring"]["score"]
     validator = Draft202012Validator(json.loads(SCHEMA.read_bytes()))
@@ -44,14 +81,23 @@ def test_spectra_to_aegis_handoff_keeps_context_and_validates_all_records(payloa
     assert merchant.outlook == "uncertain"
     assert merchant.behavior.current_receipt_ids == ("tx-03", "tx-04", "tx-05")
     records[0]["evidence_ids"].clear()
-    assert result.bystander_assessments() == json.loads(EXPECTED.read_bytes())
+    assert result.bystander_assessments(evidence=evidence) == json.loads(EXPECTED.read_bytes())
 
 
-def test_overlapping_runs_keep_distinct_evidence_and_verified_links():
+def test_overlapping_runs_keep_distinct_evidence_and_verified_links(evidence):
     payload = json.loads((FIXTURES / "spectra-inputs.json").read_bytes())
     link = HoldingLink("run-01", "al-01", "al-02", 75)
     result = run_aegis(run_spectra(payload, holding_links=[link]))
-    records = result.bystander_assessments()
+    overlapping_evidence = [
+        evidence[0] | {
+            "evidence_id": evidence_id, "run_id": run_id, "transaction_ids": transaction_ids,
+            "observed_at": payload["snapshot"]["as_of"],
+        }
+        for run_id, evidence_id, transaction_ids in [
+            ("run-02", "ev-02", ["tx-01"]), ("run-01", "ev-01", ["tx-01", "tx-02"]),
+        ]
+    ]
+    records = result.bystander_assessments(evidence=overlapping_evidence)
     assert [
         (r["run_id"], r["account_id"], r["exposure_minor"], r["evidence_ids"])
         for r in records
@@ -90,7 +136,7 @@ def test_absent_reconstruction_exports_no_records(payload):
     assert run_aegis(run_spectra(payload)).bystander_assessments() == []
 
 
-def test_total_above_v1_limit_fails_without_partial_output(payload, tmp_path):
+def test_total_above_v1_limit_fails_without_partial_output(payload, evidence, tmp_path):
     # L already has 5 attributed units. Both input amounts fit individually.
     maximum = 9007199254740991
     payload["transactions"][-1]["amount_minor"] = maximum
@@ -99,13 +145,13 @@ def test_total_above_v1_limit_fails_without_partial_output(payload, tmp_path):
     }
     payload["allocations"].append(extra)
     payload["results"][0]["allocation_ids"].append("al-04")
-    records = run_aegis(run_spectra(payload)).bystander_assessments()
+    records = run_aegis(run_spectra(payload)).bystander_assessments(evidence=evidence)
     assert records[1]["exposure_minor"] == maximum
     extra["amount_minor"] += 1
     result = run_aegis(run_spectra(payload))
     assert result.assessments[1].exposure.exposure_minor == maximum + 1
     with pytest.raises(ValidationError) as error:
-        result.bystander_assessments()
+        result.bystander_assessments(evidence=evidence)
     assert list(error.value.path) == ["exposure_minor"]
     invalid = tmp_path / "overflow.json"
     invalid.write_text(json.dumps(payload), encoding="utf-8")
@@ -115,7 +161,7 @@ def test_total_above_v1_limit_fails_without_partial_output(payload, tmp_path):
     assert b"exposure_minor" in failure.stderr
 
 
-def test_command_reproduces_fixture_and_rejects_future_evidence(payload, tmp_path):
+def test_command_reproduces_fixture_and_rejects_future_transactions(payload, tmp_path):
     output = subprocess.check_output([*COMMAND, str(HANDOFF)])
     assert json.loads(output) == json.loads(EXPECTED.read_bytes())
     payload["transactions"][0]["timestamp"] = "2026-01-01T10:06:01Z"
@@ -125,3 +171,13 @@ def test_command_reproduces_fixture_and_rejects_future_evidence(payload, tmp_pat
     assert failure.returncode != 0
     assert failure.stdout == b""
     assert b"after the graph cutoff" in failure.stderr
+
+
+def test_command_rejects_an_unresolved_reference_without_output(payload, tmp_path):
+    payload["results"][0]["evidence_ids"].append("ev-missing")
+    invalid = tmp_path / "missing-evidence.json"
+    invalid.write_text(json.dumps(payload), encoding="utf-8")
+    failure = subprocess.run([*COMMAND, str(invalid)], capture_output=True)
+    assert failure.returncode != 0
+    assert failure.stdout == b""
+    assert b"missing evidence ev-missing for AFCE run run-03" in failure.stderr

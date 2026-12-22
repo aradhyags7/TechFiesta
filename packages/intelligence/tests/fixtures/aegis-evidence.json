@@ -1,0 +1,9 @@
+[
+  {
+    "schema_version": "1.0.0",
+    "evidence_id": "ev-03",
+    "run_id": "run-03",
+    "transaction_ids": ["tx-01", "tx-02", "tx-06"],
+    "observed_at": "2026-01-01T10:06:00Z"
+  }
+]
