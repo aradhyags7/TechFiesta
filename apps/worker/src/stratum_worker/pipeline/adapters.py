@@ -81,7 +81,15 @@ class AFCEEngineAdapter(ABC):
 
 
 class SubprocessAFCEAdapter(AFCEEngineAdapter):
-    """Invokes ``stratum-cli`` safely via an argument list (no shell execution)."""
+    """Invokes ``stratum-cli afce`` safely via an argument list (no shell execution).
+
+    Builds the 4-key CLI envelope expected by ``crates/stratum-cli/src/main.rs``:
+    ``{"batch": [...], "manifest": {...}, "request": {...}, "config": {...}}``.
+    Requires ``snapshot.payload`` to supply ``batch``, ``manifest``, and ``config``
+    (never fabricates placeholder business data).
+    """
+
+    _REQUIRED_SNAPSHOT_KEYS = ("batch", "manifest", "config")
 
     def __init__(
         self,
@@ -92,17 +100,67 @@ class SubprocessAFCEAdapter(AFCEEngineAdapter):
         self._cli_path = pathlib.Path(cli_path)
         self._timeout_seconds = timeout_seconds
 
+    @classmethod
+    def build_envelope(
+        cls, request: dict[str, Any], *, snapshot: LoadedSnapshot
+    ) -> dict[str, Any]:
+        """Construct the ``stratum-cli afce`` JSON envelope from worker inputs."""
+        if not isinstance(snapshot.payload, dict):
+            raise AFCEExecutionError(
+                "LoadedSnapshot.payload must be a dict containing 'batch', 'manifest', and 'config'"
+            )
+        missing = [k for k in cls._REQUIRED_SNAPSHOT_KEYS if k not in snapshot.payload]
+        if missing:
+            raise AFCEExecutionError(
+                f"LoadedSnapshot.payload is missing required stratum-cli envelope keys: {missing}"
+            )
+        return {
+            "batch": snapshot.payload["batch"],
+            "manifest": snapshot.payload["manifest"],
+            "request": request,
+            "config": snapshot.payload["config"],
+        }
+
+    @staticmethod
+    def parse_output(
+        payload: Any, *, request: dict[str, Any], snapshot: LoadedSnapshot
+    ) -> AFCEOutput:
+        """Map ``stratum-cli afce`` stdout JSON into ``AFCEOutput``."""
+        if not isinstance(payload, dict) or "v1" not in payload or not isinstance(payload["v1"], dict):
+            raise AFCEExecutionError(
+                "AFCE CLI output must be a JSON object containing a 'v1' object"
+            )
+        v1 = payload["v1"]
+        if "result" not in v1 or "metrics" not in v1:
+            raise AFCEExecutionError(
+                "AFCE CLI 'v1' output must contain 'result' and 'metrics'"
+            )
+        manifest = payload.get("manifest") if isinstance(payload.get("manifest"), dict) else {}
+        return AFCEOutput(
+            run_id=str(request["run_id"]),
+            dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id,
+            currency=snapshot.currency,
+            result=v1["result"],
+            metrics=v1["metrics"],
+            lineage_ring_ids=dict(manifest.get("lineage_ring_ids", {})),
+            afce_evidence=tuple(v1.get("evidence", ())),
+            identifier_associations=tuple(manifest.get("identifier_associations", ())),
+        )
+
     def run(self, request: dict[str, Any], *, snapshot: LoadedSnapshot) -> AFCEOutput:
         if not self._cli_path.exists():
             raise AFCEEngineUnavailableError(
                 f"Native AFCE CLI not found at '{self._cli_path}'. "
-                "The Rust crates/stratum-cli implementation is not present on this branch."
+                "The Rust crates/stratum-cli implementation is not built on this machine."
             )
+
+        envelope = self.build_envelope(request, snapshot=snapshot)
 
         try:
             proc = subprocess.run(
                 [str(self._cli_path), "afce"],
-                input=json.dumps(request),
+                input=json.dumps(envelope),
                 capture_output=True,
                 text=True,
                 timeout=self._timeout_seconds,
@@ -129,22 +187,7 @@ class SubprocessAFCEAdapter(AFCEEngineAdapter):
         except json.JSONDecodeError as exc:
             raise AFCEExecutionError(f"AFCE CLI produced malformed JSON: {exc}") from exc
 
-        if not isinstance(payload, dict) or "result" not in payload or "metrics" not in payload:
-            raise AFCEExecutionError(
-                "AFCE CLI output must be a JSON object containing 'result' and 'metrics'"
-            )
-
-        return AFCEOutput(
-            run_id=str(request["run_id"]),
-            dataset_id=snapshot.dataset_id,
-            snapshot_id=snapshot.snapshot_id,
-            currency=snapshot.currency,
-            result=payload["result"],
-            metrics=payload["metrics"],
-            lineage_ring_ids=dict(payload.get("lineage_ring_ids", {})),
-            afce_evidence=tuple(payload.get("afce_evidence", ())),
-            identifier_associations=tuple(payload.get("identifier_associations", ())),
-        )
+        return self.parse_output(payload, request=request, snapshot=snapshot)
 
 
 class IntelligenceAdapter(ABC):

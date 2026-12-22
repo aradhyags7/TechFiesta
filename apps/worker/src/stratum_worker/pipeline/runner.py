@@ -10,8 +10,10 @@ from .adapters import (
     DatasetLoader,
     IntelligenceAdapter,
     LineagePersistenceAdapter,
+    LoadedSnapshot,
     MLInferenceAdapter,
 )
+from .afce_input import prepare_afce_envelope_payload
 from .errors import (
     AFCEEngineUnavailableError,
     AFCEExecutionError,
@@ -74,6 +76,20 @@ class PipelineInvestigationRunner(InvestigationRunner):
             raise
         except Exception as exc:
             raise MLInferenceError(f"ML inference failed: {exc}") from exc
+
+        if "afce_config" in request.configuration:
+            prepared = prepare_afce_envelope_payload(
+                snapshot=snapshot,
+                job_configuration=request.configuration,
+            )
+            snapshot = LoadedSnapshot(
+                dataset_id=snapshot.dataset_id,
+                dataset_version=snapshot.dataset_version,
+                snapshot_id=snapshot.snapshot_id,
+                as_of=snapshot.as_of,
+                currency=snapshot.currency,
+                payload=prepared,
+            )
 
         afce_request = request.configuration.get("afce_request") or {
             "schema_version": "1.0.0",
