@@ -8,12 +8,27 @@
  * runs share that snapshot, it is unclear which applies, so the run stays null
  * and the UI shows it as unavailable. The snapshot is the latest one that has a
  * record of the ring.
+ *
+ * Live mode: snapshots, rings, evidence or a run result the API cannot give in
+ * contract form (Unavailable) leave what depends on them unknown, so the case
+ * still opens, with its snapshot and run shown as Unavailable. Other errors still
+ * fail the case.
  */
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { qk } from "../queryKeys";
 import { LATEST, ringAsOf } from "@/utils/rings";
 import type { Snapshot } from "@/api/generated/contracts";
 import { afceQuery, candidateRingsQuery, caseQuery, evidenceQuery, snapshotsQuery } from "./index";
+import { isUnavailable } from "../http";
+
+/** Unavailable resolves to `fallback` and is noted; any other error is thrown on. */
+const unknownIfUnavailable =
+  <T,>(fallback: T, notes: string[]) =>
+  (e: unknown): T => {
+    if (!isUnavailable(e)) throw e;
+    notes.push(e.message);
+    return fallback;
+  };
 
 export interface CaseContext {
   caseId: string;
@@ -22,6 +37,11 @@ export interface CaseContext {
   runId: string | null;
   /** Every run the evidence names whose result and snapshot time are known, oldest first. */
   runs: CaseRun[];
+  /**
+   * Live mode: why the runs could not be worked out (snapshots, evidence or a run
+   * result Unavailable). Views show this instead of claiming there is no run.
+   */
+  runsUnavailable?: string;
 }
 
 export interface CaseRun {
@@ -55,20 +75,23 @@ export function caseRuns(results: ({ run_id: string; snapshot_id: string } | nul
 export async function resolveCaseContext(client: QueryClient, caseId: string): Promise<CaseContext | null> {
   const c = await client.fetchQuery(caseQuery(caseId));
   if (!c) return null;
+  const notes: string[] = [];
   const [rings, snapshots, evidence] = await Promise.all([
-    client.fetchQuery(candidateRingsQuery()),
-    client.fetchQuery(snapshotsQuery()),
-    c.evidence_ids.length > 0 ? client.fetchQuery(evidenceQuery(c.evidence_ids)) : [],
+    client.fetchQuery(candidateRingsQuery()).catch(unknownIfUnavailable([], [])),
+    client.fetchQuery(snapshotsQuery()).catch(unknownIfUnavailable([], notes)),
+    c.evidence_ids.length > 0 ? client.fetchQuery(evidenceQuery(c.evidence_ids)).catch(unknownIfUnavailable([], notes)) : [],
   ]);
   const ringId = c.ring_ids[0] ?? null;
   const runIds = [...new Set(evidence.map((e) => e.run_id))];
-  const runs = caseRuns(await Promise.all(runIds.map((id) => client.fetchQuery(afceQuery(id)))), snapshots);
+  const results = await Promise.all(runIds.map((id) => client.fetchQuery(afceQuery(id)).catch(unknownIfUnavailable(null, notes))));
+  const runs = caseRuns(results, snapshots);
   return {
     caseId: c.case_id,
     ringId,
     snapshotId: (ringId && ringAsOf([ringId], rings, snapshots, LATEST)?.snapshot_id) || null,
     runId: newestRun(runs, null),
     runs,
+    ...(notes.length > 0 && { runsUnavailable: `the case's runs cannot be placed in time. ${notes.join(" ")}` }),
   };
 }
 

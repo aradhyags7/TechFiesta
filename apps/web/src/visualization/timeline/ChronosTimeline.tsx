@@ -128,6 +128,8 @@ export function ChronosTimeline({ model, ringId, shownId, onSeek }: Props) {
           <text x={GUTTER + 8} y={LANE.ring + 4} fontSize={11} fill={color.fgMuted} data-testid="emergence-note">
             {e.state === "loading"
               ? "Loading emergence…"
+              : e.state === "unavailable"
+                ? "Emergence: Unavailable (not served by the API yet, H-018)"
               : e.state === "none"
                 ? "No emergence record for this ring"
                 : `Emergence: not yet detected at ${formatUtc(model.cursorT === null ? null : new Date(model.cursorT).toISOString())}`}

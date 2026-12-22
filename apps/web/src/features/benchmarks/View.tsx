@@ -45,9 +45,12 @@ export function BenchmarksView() {
   const failed = [...metrics, ...results].find((q) => q.isError);
   const loading = [...metrics, ...results].some((q) => q.isLoading);
   const fixture = getSource().mode === "fixture";
+  const runsUnavailable = ctx.data?.runsUnavailable;
   const empty =
     runs.length === 0
-      ? replaying
+      ? runsUnavailable
+        ? `Unavailable: ${runsUnavailable}`
+        : replaying
         ? `Unavailable: no AFCE run ${asOf ? `up to ${formatUtc(asOf)}` : "yet. No replay events received."}`
         : `Case ${caseId} has no AFCE run.`
       : null;

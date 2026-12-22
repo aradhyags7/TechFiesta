@@ -27,7 +27,7 @@ export function AegisView() {
   const caseId = useInvestigation((s) => s.caseId);
   const mode = useInvestigation((s) => s.mode);
   const setExpanded = useInvestigation((s) => s.setExpanded);
-  const { ringId, ring, isLoading, snapshotId, runId, runIsLater, asOf } = useCaseAtCursor();
+  const { ringId, ring, isLoading, snapshotId, runId, runIsLater, asOf, runsUnavailable } = useCaseAtCursor();
   const { query, visible } = useVisibleTransactions();
   const bystanders = useBystanders(runId);
   const [reviewerId, setReviewerId] = useState("");
@@ -90,7 +90,7 @@ export function AegisView() {
               {marks.size > 0 ? (
                 <><span className="text-bystander">exposure · review</span>: a bystander assessment in run {runId}. </>
               ) : (
-                `No exposure marks: ${runId ? `run ${runId} has no bystander assessment` : "no AFCE run at the replay time"}. `
+                `No exposure marks: ${runId ? `run ${runId} has no bystander assessment` : runsUnavailable ? "the AFCE run is Unavailable" : "no AFCE run at the replay time"}. `
               )}
               {EXPOSURE_IS_NOT_INVOLVEMENT}
             </p>
@@ -103,6 +103,8 @@ export function AegisView() {
           <div className="p-3">
             {runIsLater ? (
               <EmptyState title={`No AFCE run up to ${formatUtc(asOf)}`} hint="Assessments belong to a run. They appear once the replay reaches its snapshot." />
+            ) : !runId && runsUnavailable ? (
+              <EmptyState title="Unavailable: AFCE run" hint={runsUnavailable} />
             ) : !runId ? (
               <EmptyState title="No AFCE run for this case" hint="The case does not name its run yet (H-001)." />
             ) : bystanders.isLoading ? (

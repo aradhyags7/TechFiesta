@@ -14,8 +14,8 @@ import type { Emergence, Snapshot, Timeline, Transaction } from "@/api/generated
 export interface TimelineInput {
   snapshots: Snapshot[];
   transactions: Transaction[];
-  /** null: the ring has no emergence record. undefined: still loading. */
-  emergence: Emergence | null | undefined;
+  /** null: the ring has no emergence record. undefined: still loading. A string: Unavailable, with the reason. */
+  emergence: Emergence | null | undefined | string;
   /** The ring's intelligence/timeline record. null: none. undefined: still loading. */
   ringTimeline: Timeline | null | undefined;
   /** The replay cursor. Ignored when no replay is running. */
@@ -34,6 +34,7 @@ export interface SnapshotMark {
 
 export type EmergenceMarks =
   | { state: "loading" }
+  | { state: "unavailable"; reason: string }
   | { state: "none" }
   /** A record may exist, but not yet at the cursor. */
   | { state: "later" }
@@ -77,6 +78,7 @@ export function timelineModel({ snapshots, transactions, emergence, ringTimeline
 
   let marksOfEmergence: EmergenceMarks;
   if (emergence === undefined) marksOfEmergence = { state: "loading" };
+  else if (typeof emergence === "string") marksOfEmergence = { state: "unavailable", reason: emergence };
   else if (emergence === null) marksOfEmergence = { state: "none" };
   else {
     const estimatedT = Date.parse(emergence.estimated_at);

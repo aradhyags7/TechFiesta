@@ -40,7 +40,8 @@ export function useCaseAtCursor() {
   const rings = useCandidateRings();
   const snapshotQuery = useSnapshots();
   const snapshots = snapshotQuery.data ?? [];
-  const runs = useCaseContext(caseId).data?.runs ?? [];
+  const context = useCaseContext(caseId).data;
+  const runs = context?.runs ?? [];
 
   const replaying = isReplaying({ status, asOf });
   const own = rings.data ?? [];
@@ -60,6 +61,11 @@ export function useCaseAtCursor() {
     runId,
     /** The case has a run, but the replay has not reached a snapshot one analysed. */
     runIsLater: replaying && !runId && (runs.length > 0 ? !asOf || runs.every((r) => Date.parse(r.asOf) > Date.parse(asOf)) : !!openRun),
+    /** Snapshot times could not be had (e.g. live snapshots outside the contract), so "not reached" is unknown. */
+    snapshotsFailed: snapshotQuery.isError,
+    /** Why the run is unknown (live mode), if it is: show it, never "no run". */
+    runsUnavailable: context?.runsUnavailable ?? null,
+    caseId,
     replaying,
     asOf,
   };

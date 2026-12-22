@@ -8,16 +8,18 @@ import { usePlayback } from "@/stores/playback";
 /**
  * Moves between the synthetic fixture and the live API. Nothing carries over:
  * the replay starts a new generation, the open case and selection are cleared,
- * and every cached answer and submitted mutation is dropped, so no fixture record
- * can show in live mode or the other way round. Fixture is the default and the
- * choice is not stored.
+ * and every cached query and mutation is removed, so no fixture record (or a
+ * query key built from one, such as account IDs) can reach live mode, or the
+ * other way round. Fixture is the default and the choice is not stored.
+ *
+ * Everything happens in one tick, so no render sees the new source next to old
+ * records. Mounted views re-render on the source change and ask the new one.
  */
-export async function switchSource(mode: SourceMode, qc: QueryClient): Promise<void> {
+export function switchSource(mode: SourceMode, qc: QueryClient): void {
   if (getSource().mode === mode) return;
+  void qc.cancelQueries();
+  qc.clear();
   usePlayback.getState().reset();
   useInvestigation.getState().reset();
-  await qc.cancelQueries();
-  qc.getMutationCache().clear();
   setSource(mode === "live" ? createHttpSource() : fixtureSource);
-  await qc.resetQueries();
 }

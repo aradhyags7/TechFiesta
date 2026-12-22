@@ -37,7 +37,7 @@ export function PrismView() {
   const scenarioId = useInvestigation((s) => s.scenarioId);
   const setScenario = useInvestigation((s) => s.setScenario);
   const setExpanded = useInvestigation((s) => s.setExpanded);
-  const { ringId, ring, isLoading, snapshotId, runId, runIsLater, asOf } = useCaseAtCursor();
+  const { ringId, ring, isLoading, snapshotId, runId, runIsLater, asOf, runsUnavailable } = useCaseAtCursor();
   const { query, visible } = useVisibleTransactions();
   const base = useCaseGraph({ transactions: visible, ringId, ringAccounts: ring?.account_ids, snapshotId, runId, asOf });
   // The same cache entry useCaseGraph reads. Until it loads, no transfer may look unattributed.
@@ -54,7 +54,9 @@ export function PrismView() {
     ? `Ring ${ringId} has no record ${asOf ? `up to ${formatUtc(asOf)}` : "yet"}, so there is nothing to compare.`
     : runIsLater
       ? `No AFCE run up to ${formatUtc(asOf)}. A scenario needs a baseline run.`
-      : !runId
+      : !runId && runsUnavailable
+        ? `Unavailable: no baseline run, because ${runsUnavailable}`
+        : !runId
         ? "This case has no AFCE run, so there is no baseline to compare with."
         : null;
   const active = scenarios.find((s) => s.request.scenario_id === scenarioId) ?? null;

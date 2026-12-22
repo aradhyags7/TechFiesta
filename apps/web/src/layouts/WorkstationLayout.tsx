@@ -15,6 +15,7 @@ import { streamLabel, useStreamState } from "@/hooks/useStreamState";
 import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
 import { useScenario } from "@/api/queries";
 import { useSourceLabel, useSourceMode } from "@/api/client";
+import { isApiProblem, isUnavailable } from "@/api/http";
 import { SourceSwitch } from "@/components/controls/SourceSwitch";
 import { NARROW, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useShortcuts } from "@/hooks/useShortcuts";
@@ -181,7 +182,10 @@ function DeepLinkNotice({ link }: { link: ReturnType<typeof useCaseDeepLink> }) 
         {link.status === "not-found" ? (
           <><strong>Case not found:</strong> <span className="font-mono">{link.requestedId}</span>. Nothing was opened.</>
         ) : (
-          <><strong>Couldn't load case</strong> <span className="font-mono">{link.requestedId}</span>.</>
+          <>
+            <strong>Couldn't load case</strong> <span className="font-mono">{link.requestedId}</span>.
+            {(isApiProblem(link.error) || isUnavailable(link.error)) && <span className="ml-2 font-mono text-xs text-fg-muted">{link.error.message}</span>}
+          </>
         )}
       </span>
       {link.status === "error" && <Button size="sm" variant="outline" onClick={link.retry}>Try again</Button>}

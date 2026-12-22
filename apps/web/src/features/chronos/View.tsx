@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Transaction } from "@/api/generated/contracts";
-import { transactionsQuery, useCandidateRings, useEmergence, useTimeline, useTransactions } from "@/api/queries";
+import { transactionsQuery, useCandidateRings, useEmergence, useSnapshots, useTimeline, useTransactions } from "@/api/queries";
 import { newestRun, useCaseContext } from "@/api/queries/caseContext";
 import { ReplayControls } from "@/components/controls/ReplayControls";
 import { EmptyState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
@@ -45,7 +45,9 @@ export function ChronosView() {
 
   const shown = shownSnapshot(snapshots, { replaying, cursor, openSnapshotId });
   const all = useTransactions().data;
-  const emergence = useEmergence(ringId).data;
+  const emergenceQuery = useEmergence(ringId);
+  // An emergence the API cannot give is Unavailable, not "still loading" and not "no record".
+  const emergence = emergenceQuery.isError ? (emergenceQuery.error as Error).message : emergenceQuery.data;
   const ringTimeline = useTimeline(ringId).data;
   const model = useMemo(
     () => timelineModel({ snapshots, transactions: all ?? [], emergence, ringTimeline, cursor, replaying }),
@@ -55,8 +57,10 @@ export function ChronosView() {
   // The snapshot's own transfers: the cache entry the seek loads.
   const snapshotTransfers = useQuery({ ...transactionsQuery(shown?.as_of), enabled: !!shown });
   const ringRecord = useCandidateRings().data?.find((r) => r.ring_id === ringId && r.snapshot_id === shown?.snapshot_id);
-  const runs = useCaseContext(caseId).data?.runs;
+  const context = useCaseContext(caseId).data;
+  const runs = context?.runs;
   const runId = shown && runs ? newestRun(runs, shown.as_of) : null;
+  const snapshotsFailed = useSnapshots().isError;
   const { graph, around, ringSet, forcePositions } = useCaseGraph({
     transactions: (ringRecord && snapshotTransfers.data) || NO_TRANSFERS,
     ringId,
@@ -104,7 +108,7 @@ export function ChronosView() {
         actions={
           <>
             <ProvenanceBadge kind="incomplete">Incomplete: loaded data only</ProvenanceBadge>
-            <span className="font-mono text-xs text-fg-muted">{runId ? `run ${runId}` : "No AFCE run at this snapshot"}</span>
+            <span className="font-mono text-xs text-fg-muted">{runId ? `run ${runId}` : context?.runsUnavailable ? "AFCE run: Unavailable" : "No AFCE run at this snapshot"}</span>
             <Button size="sm" variant="outline" onClick={() => setGraphTable((v) => !v)}>{graphTable ? "Graph" : "Table"}</Button>
           </>
         }
@@ -112,7 +116,13 @@ export function ChronosView() {
         {!shown ? (
           <EmptyState
             title="No snapshot reached yet"
-            hint={snapshots[0] ? `The first is ${snapshots[0].snapshot_id} at ${formatUtc(snapshots[0].as_of)}.` : "No snapshots are loaded."}
+            hint={
+              snapshots[0]
+                ? `The first is ${snapshots[0].snapshot_id} at ${formatUtc(snapshots[0].as_of)}.`
+                : snapshotsFailed
+                  ? "Snapshots are Unavailable: the API's snapshots are outside the v1 contract (H-018)."
+                  : "No snapshots are loaded."
+            }
           />
         ) : snapshotTransfers.isLoading ? (
           <LoadingState label={`Loading snapshot ${shown.snapshot_id}…`} />
@@ -191,7 +201,7 @@ function TimelineTable({ model, ringId }: { model: TimelineModel; ringId: string
           <tr className="border-t border-border">
             <td className="py-1">Emergence</td>
             <td>Unavailable</td>
-            <td>{e.state === "later" ? "Not yet detected at the cursor" : e.state === "none" ? "No emergence record" : "Loading…"}</td>
+            <td>{e.state === "later" ? "Not yet detected at the cursor" : e.state === "none" ? "No emergence record" : e.state === "unavailable" ? `Unavailable: ${e.reason}` : "Loading…"}</td>
           </tr>
         )}
         <tr className="border-t border-border">

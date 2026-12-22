@@ -57,7 +57,8 @@ export function CommandCenterView() {
           actions={
             <>
               {getSource().mode === "fixture" && <ProvenanceBadge kind="synthetic" />}
-              <ProvenanceBadge kind="observed">{`${graph.nodes.length} accounts · ${graph.edges.length} tx (loaded)`}</ProvenanceBadge>
+              {/* A count only of what loaded: never 0 for transactions that could not be had. */}
+              {query.isSuccess && <ProvenanceBadge kind="observed">{`${graph.nodes.length} accounts · ${graph.edges.length} tx (loaded)`}</ProvenanceBadge>}
               <Button size="sm" variant="outline" onClick={() => setAsList((v) => !v)}>{asList ? "Graph" : "List"}</Button>
             </>
           }
@@ -80,7 +81,7 @@ export function CommandCenterView() {
         <CaseQueue />
 
         <Panel title="Transaction stream" className="col-span-2">
-          {query.isLoading ? <LoadingState /> : <TransactionTable rows={rows} highlightIds={pulse} />}
+          {state ?? <TransactionTable rows={rows} highlightIds={pulse} />}
         </Panel>
       </div>
     </div>

@@ -144,3 +144,36 @@ describe("live source on the backend's real shapes", () => {
     expect(retryOnce(0, new ApiProblem(null, null, null, null, null))).toBe(true);
   });
 });
+
+describe("case context in live mode", () => {
+  it("opens a case whose snapshots are Unavailable, leaving its run unknown", async () => {
+    const { QueryClient } = await import("@tanstack/react-query");
+    const { setSource } = await import("@/api/client");
+    const { mockSource } = await import("@/api/mockSource");
+    const { resolveCaseContext } = await import("@/api/queries/caseContext");
+    routes["/api/v1/cases/SYN-C1"] = () => B.json(B.caseRow("SYN-C1", "SYN-RUN1"));
+    routes["/api/v1/snapshots"] = () => B.json(B.page([B.snapshotRow("SYN-S1")]));
+    routes["/api/v1/rings"] = (url) => B.json(B.page([B.ringRow("SYN-R1", url.searchParams.get("snapshot_id")!)]));
+    routes["/api/v1/evidence"] = () => B.json(B.page([B.evidenceRow("SYN-E1")]));
+    routes["/api/v1/analysis/afce/SYN-RUN1"] = () => B.json(B.afceWrapper("SYN-RUN1"));
+    setSource(src);
+    try {
+      const ctx = await resolveCaseContext(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "SYN-C1");
+      // The ring's only record names its snapshot; the run needs snapshot times, so it stays unknown.
+      expect(ctx).toEqual({
+        caseId: "SYN-C1",
+        ringId: "SYN-R1",
+        snapshotId: "SYN-S1",
+        runId: null,
+        runs: [],
+        runsUnavailable:
+          "the case's runs cannot be placed in time. Snapshots: the response missing schema_version, graph_id (outside the v1 contract, H-018)",
+      });
+      // Any other failure still fails the case.
+      routes["/api/v1/evidence"] = () => B.json(B.apiError("internal", "boom"), 500);
+      await expect(resolveCaseContext(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "SYN-C1")).rejects.toBeInstanceOf(ApiProblem);
+    } finally {
+      setSource(mockSource);
+    }
+  });
+});

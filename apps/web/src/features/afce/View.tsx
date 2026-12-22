@@ -34,7 +34,7 @@ export function AfceView() {
   const caseId = useInvestigation((s) => s.caseId);
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
-  const { runId, runIsLater, asOf } = useCaseAtCursor();
+  const { runId, runIsLater, asOf, runsUnavailable } = useCaseAtCursor();
   const result = useAfceResult(runId);
   const allocations = useFlowAllocations(runId);
   const metrics = useSearchMetrics(runId);
@@ -73,6 +73,7 @@ export function AfceView() {
       />
     );
   }
+  if (!runId && runsUnavailable) return <EmptyState title="Unavailable: AFCE run" hint={runsUnavailable} />;
   if (!runId) {
     return (
       <EmptyState

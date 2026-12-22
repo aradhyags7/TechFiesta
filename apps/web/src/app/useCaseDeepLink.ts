@@ -57,6 +57,8 @@ export function useCaseDeepLink() {
     requestedId: requested,
     /** Case ID that view links should carry. A case that failed to open is not carried. */
     linkCaseId: status === "opening" ? requested : caseId,
+    /** Why the case failed to open, when it did. */
+    error: context.error,
     retry: () => void context.refetch(),
     /** Drops the failed link and goes back to the open case, if there is one. */
     dismiss: () => setParams(caseSearch(caseId), { replace: true }),

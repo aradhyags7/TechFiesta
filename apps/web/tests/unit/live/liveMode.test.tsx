@@ -46,12 +46,12 @@ describe("source switch", () => {
     useInvestigation.getState().openCase({ caseId: "CASE-001", ringId: "R1" });
     usePlayback.getState().play();
     const gen = usePlayback.getState().generation;
-    await switchSource("live", qc);
+    switchSource("live", qc);
     expect(getSource().mode).toBe("live");
     expect(qc.getQueryData(["cases"])).toBeUndefined();
     expect(useInvestigation.getState().caseId).toBeNull();
     expect(usePlayback.getState()).toMatchObject({ generation: gen + 1, status: "idle" });
-    await switchSource("fixture", qc);
+    switchSource("fixture", qc);
     expect(getSource()).toBe(fixtureSource);
   });
 
@@ -73,6 +73,8 @@ describe("source switch", () => {
     expect(screen.queryByText("CASE-001")).toBeNull();
     expect(fetchMock).toHaveBeenCalled();
     for (const [u] of fetchMock.mock.calls) expect(String(u)).toMatch(/^\/api\/v1\//);
+    // No query key built from fixture records reaches the live API.
+    for (const [u] of fetchMock.mock.calls) expect(String(u)).not.toMatch(/CASE-00|account_ids=(X1|A)\b/);
   });
 });
 
@@ -101,7 +103,7 @@ describe("error and stream states", () => {
 
 describe("feedback in live mode", () => {
   it("asks for no reviewer ID and shows the reviewer the server recorded", async () => {
-    await switchSource("live", new QueryClient());
+    switchSource("live", new QueryClient());
     render(
       <QueryClientProvider client={new QueryClient()}>
         <FeedbackForm caseId="SYN-C1" reviewerId="" onReviewerId={() => {}} />

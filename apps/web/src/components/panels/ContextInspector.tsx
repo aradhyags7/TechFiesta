@@ -58,13 +58,17 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 /** A record still on its way is not a missing one. */
 const absent = (isLoading: boolean, what?: string) => <Missing what={isLoading ? "Loading…" : what} />;
 
+/** Why a ring has no snapshot: not reached yet, or no snapshot times to tell. */
+const noSnapshot = (ringId: string | null, snapshotsFailed: boolean) => (!ringId ? "None" : snapshotsFailed ? "Unavailable" : "Not reached yet");
+
 function Context() {
-  const { ringId, snapshotId, runId, runIsLater } = useCaseAtCursor();
+  const { caseId, ringId, snapshotId, runId, runIsLater, snapshotsFailed } = useCaseAtCursor();
   return (
     <div className="rounded border border-border p-2 text-xs">
       <Row k="Ring" v={ringId ?? <Missing what="None" />} />
-      <Row k="Snapshot" v={snapshotId ?? <Missing what={ringId ? "Not reached yet" : "None"} />} />
-      <Row k="Run" v={runId ?? <Missing what={runIsLater ? "After the replay time" : "None"} />} />
+      <Row k="Snapshot" v={snapshotId ?? <Missing what={noSnapshot(ringId, snapshotsFailed)} />} />
+      {/* Same rule as the top bar: an open case whose run is unknown shows Unavailable. */}
+      <Row k="Run" v={runId ?? <Missing what={runIsLater ? "After the replay time" : caseId ? "Unavailable" : "None"} />} />
     </div>
   );
 }
@@ -299,7 +303,7 @@ function EvidenceDetail({ id }: { id: string }) {
 
 function RoleDetail({ role }: { role: RoleKey }) {
   const select = useInvestigation((s) => s.select);
-  const { ringId, ring, snapshotId, isLoading } = useCaseAtCursor();
+  const { ringId, ring, snapshotId, isLoading, snapshotsFailed } = useCaseAtCursor();
   const roles = useAccountRoles(ringId, snapshotId);
   const style = role === "none" ? noRoleStyle : roleStyle[role];
   const records = new Map((roles.data ?? []).map((r) => [r.account_id, r]));
@@ -310,7 +314,7 @@ function RoleDetail({ role }: { role: RoleKey }) {
       <ProvenanceBadge kind="predicted">{role === "none" ? "No prediction" : "Predicted role"}</ProvenanceBadge>
       <div>
         <Row k="Ring" v={ringId ?? <Missing what="None" />} />
-        <Row k="Snapshot" v={snapshotId ?? <Missing what={ringId ? "Not reached yet" : "None"} />} />
+        <Row k="Snapshot" v={snapshotId ?? <Missing what={noSnapshot(ringId, snapshotsFailed)} />} />
       </div>
       {!snapshotId ? null : isLoading || roles.isLoading ? (
         <Missing what="Loading…" />

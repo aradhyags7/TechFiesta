@@ -2,7 +2,6 @@
  * Top-bar switch between the synthetic fixture (default, needs no server) and
  * the live API through the dev proxy. Not remembered across reloads.
  */
-import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSourceMode } from "@/api/client";
 import type { SourceMode } from "@/api/source";
@@ -17,13 +16,8 @@ const OPTIONS: { mode: SourceMode; label: string }[] = [
 export function SourceSwitch() {
   const mode = useSourceMode();
   const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const choose = (m: SourceMode) => {
-    setBusy(true);
-    void switchSource(m, qc).finally(() => setBusy(false));
-  };
   return (
-    <fieldset disabled={busy} className="flex items-center rounded border border-border p-0.5">
+    <fieldset className="flex items-center rounded border border-border p-0.5">
       <legend className="sr-only">Data source</legend>
       {OPTIONS.map((o) => (
         <label
@@ -33,7 +27,7 @@ export function SourceSwitch() {
             mode === o.mode ? "bg-accent/15 font-semibold text-fg" : "text-fg-muted hover:text-fg",
           )}
         >
-          <input type="radio" name="data-source" value={o.mode} checked={mode === o.mode} onChange={() => choose(o.mode)} className="sr-only" />
+          <input type="radio" name="data-source" value={o.mode} checked={mode === o.mode} onChange={() => switchSource(o.mode, qc)} className="sr-only" />
           {/* Shape as well as colour marks the choice. */}
           <span aria-hidden className={cn("size-1.5 rounded-full", mode === o.mode ? "bg-accent" : "border border-fg-muted")} />
           {o.label}
