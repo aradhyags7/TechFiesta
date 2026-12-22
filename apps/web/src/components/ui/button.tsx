@@ -11,7 +11,8 @@ const buttonVariants = cva(
         default: "bg-accent/15 text-accent border border-accent/40 hover:bg-accent/25",
         ghost: "text-fg-muted hover:bg-surface-2 hover:text-fg",
         outline: "border border-border bg-surface hover:bg-surface-2",
-        danger: "bg-risk/15 text-risk border border-risk/40 hover:bg-risk/25",
+        // Light text: crimson on its own tint is under 4.5:1.
+        danger: "bg-risk/15 text-fg border border-risk/70 hover:bg-risk/25",
       },
       size: { default: "h-8 px-3", sm: "h-7 px-2 text-xs", icon: "h-8 w-8" },
     },

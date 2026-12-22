@@ -109,7 +109,7 @@ export function AfceView() {
             {joined.currencies.length > 1 && (
               <select
                 aria-label="Currency"
-                className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-xs"
+                className="rounded border border-control bg-surface-2 px-1.5 py-0.5 text-xs"
                 value={currency ?? ""}
                 onChange={(e) => setCurrency(e.target.value)}
               >

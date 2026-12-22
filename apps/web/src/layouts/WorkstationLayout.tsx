@@ -80,6 +80,13 @@ export function WorkstationLayout() {
 
   return (
     <div className="flex h-full flex-col">
+      {/* First stop for keyboard users: past the top bar and the view list. */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:border focus:border-accent focus:bg-surface focus:px-3 focus:py-1.5 focus:text-sm focus:text-fg"
+      >
+        Skip to main content
+      </a>
       <header className="flex h-12 shrink-0 items-center gap-4 border-b border-border bg-surface px-4">
         {isNarrow && (
           <Sheet open={navOpen} onOpenChange={setNavOpen}>
@@ -133,7 +140,7 @@ export function WorkstationLayout() {
       <div className="flex min-h-0 flex-1">
         {!isNarrow && <NavPanel caseId={link.linkCaseId} className="w-56 border-r border-border" />}
 
-        <main className="canvas-grid min-w-0 flex-1 overflow-hidden">
+        <main id="main" tabIndex={-1} className="canvas-grid min-w-0 flex-1 overflow-hidden outline-none">
           {link.status === "opening" && !caseId ? <LoadingState label="Loading case…" /> : (
             // Keyed on the source: a switch remounts the view, so nothing it kept survives.
             <Suspense key={mode} fallback={<LoadingState label="Loading view…" />}><Outlet /></Suspense>

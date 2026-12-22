@@ -137,6 +137,9 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
           g.setData(next);
           await g.draw();
           if (disposed) return;
+          // G6 gives its canvases tabindex="1": out of order, unnamed, and inside the
+          // aria-hidden host. Keyboard users reach accounts through the overlay buttons.
+          for (const c of mount.querySelectorAll("canvas")) c.tabIndex = -1;
           drawn = true;
           if (next.nodes!.length > 0 && (key !== fittedFor || (!userMoved && !allInside()))) {
             await fit();

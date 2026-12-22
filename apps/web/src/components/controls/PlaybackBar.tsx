@@ -93,7 +93,7 @@ export function PlaybackBar() {
         <>
           <label className="flex items-center gap-1 text-fg-muted">
             Speed
-            <select className="rounded border border-border bg-surface-2 px-1 py-0.5 text-fg" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+            <select className="rounded border border-control bg-surface-2 px-1 py-0.5 text-fg" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
               {[0.5, 1, 2, 4, 8].map((s) => <option key={s} value={s}>{s}×</option>)}
             </select>
           </label>
@@ -110,7 +110,8 @@ export function PlaybackBar() {
       )}
 
       <div className="ml-auto flex shrink-0 items-center gap-4 font-mono text-fg-muted">
-        <span>status: <span className="text-fg">{status}</span></span>
+        {/* Announced politely when it changes; the event count and time are not, to keep it quiet. */}
+        <span role="status" aria-live="polite" aria-atomic="true">status: <span className="text-fg">{status}</span></span>
         <span>gen: {generation}</span>
         <span>events: {events.length}</span>
         {live && dropped.outsideContract > 0 && (

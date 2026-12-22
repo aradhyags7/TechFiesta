@@ -15,6 +15,7 @@
   --color-surface: #0d1422;
   --color-surface-2: #121b2d;
   --color-border: #1e2a40;
+  --color-control: #5f6e88;     /* form field borders: 3:1 on surface and surface-2 (WCAG 1.4.11) */
   --color-grid: #16213a;
   --color-fg: #e6edf7;
   --color-fg-muted: #8b9ab3;
@@ -36,8 +37,14 @@
     font-feature-settings: "tnum" 1;
   }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  /* Decorative motion only: replay playback is driven by timers, not CSS, and keeps working. */
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important; /* a looping 0.01 ms animation would flicker */
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 

@@ -163,7 +163,7 @@ function ConfigForm({ pending, onSubmit }: { pending: boolean; onSubmit: (c: Sim
         aria-invalid={!!errors[k]}
         aria-describedby={errors[k] ? `${id}-${k}-error` : undefined}
         onChange={(e) => change(k, e.target.value)}
-        className={cn("w-full rounded border bg-surface-2 px-2 py-1 font-mono", errors[k] ? "border-review" : "border-border")}
+        className={cn("w-full rounded border bg-surface-2 px-2 py-1 font-mono", errors[k] ? "border-review" : "border-control")}
       />
       {errors[k] && <p id={`${id}-${k}-error`} className="text-review">{errors[k]}</p>}
     </div>

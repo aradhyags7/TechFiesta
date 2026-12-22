@@ -6,7 +6,8 @@ const badgeVariants = cva("inline-flex items-center gap-1 rounded px-1.5 py-0.5 
     tone: {
       neutral: "border-border text-fg-muted",
       accent: "border-accent/40 text-accent bg-accent/10",
-      risk: "border-risk/40 text-risk bg-risk/10",
+      // Light text: crimson on its own tint is under 4.5:1 on surface-2.
+      risk: "border-risk/70 text-fg bg-risk/10",
       review: "border-review/40 text-review bg-review/10",
       inferred: "border-inferred/40 text-inferred bg-inferred/10 border-dashed",
       bystander: "border-bystander/40 text-bystander bg-bystander/10",

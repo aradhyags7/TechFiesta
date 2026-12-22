@@ -178,7 +178,7 @@ export function FlowDiagram(props: FlowDiagramProps) {
               <g
                 key={g.id}
                 data-box={g.id}
-                className="cursor-pointer outline-none"
+                className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-accent [&:focus-visible>rect]:[stroke-width:3px]"
                 tabIndex={0}
                 role="button"
                 aria-pressed={selected}

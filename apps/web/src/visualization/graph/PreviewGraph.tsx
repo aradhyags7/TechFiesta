@@ -111,7 +111,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
           <g
             key={n.id}
             transform={`translate(${p.x},${p.y})`}
-            className="cursor-pointer outline-none"
+            className="group/node cursor-pointer outline-none"
             tabIndex={0}
             role="button"
             aria-label={`Account ${n.id}${marks?.get(n.id) ? `, ${marks.get(n.id)!.label}` : ""}`}
@@ -119,6 +119,8 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
             onKeyDown={(ev) => (ev.key === "Enter" || ev.key === " ") && select({ kind: "account", id: n.id })}
           >
             {sel && <circle r={r + 6} fill="none" stroke={color.accent} strokeWidth={2} />}
+            {/* Keyboard focus: dashed, so it reads apart from the solid selection ring. */}
+            <circle r={r + 9} fill="none" stroke={color.accent} strokeWidth={2} strokeDasharray="3 2" className="opacity-0 group-focus-visible/node:opacity-100" data-focus-ring />
             <circle r={r} fill={fill} fillOpacity={0.9} stroke={color.canvas} strokeWidth={2} />
             {mode === "role" && (
               <text y={4} textAnchor="middle" fontSize={9} fill={color.canvas}>

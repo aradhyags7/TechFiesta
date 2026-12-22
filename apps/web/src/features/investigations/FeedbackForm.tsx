@@ -89,7 +89,7 @@ export function FeedbackForm({ caseId, reviewerId, onReviewerId, notOn, awaiting
               type="text"
               autoComplete="off"
               maxLength={64}
-              className="h-7 w-40 rounded border border-border bg-surface-2 px-1.5 font-mono text-fg"
+              className="h-7 w-40 rounded border border-control bg-surface-2 px-1.5 font-mono text-fg"
               value={reviewerId}
               onChange={(e) => onReviewerId(e.target.value)}
             />
