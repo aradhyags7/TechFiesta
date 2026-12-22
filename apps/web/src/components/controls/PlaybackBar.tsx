@@ -106,10 +106,8 @@ export function PlaybackBar() {
         <span>status: <span className="text-fg">{status}</span></span>
         <span>gen: {generation}</span>
         <span>events: {events.length}</span>
-        {live && dropped.outsideContract + dropped.outOfOrder > 0 && (
-          <span title="Live events not applied. Display-only counts.">
-            not applied: {dropped.outsideContract} outside contract, {dropped.outOfOrder} out of order
-          </span>
+        {live && dropped.outsideContract > 0 && (
+          <span title="Live events outside the contract, not applied. Display-only count.">not applied: {dropped.outsideContract} outside contract</span>
         )}
         <span>as-of: <span className="text-fg">{asOf ? formatUtc(asOf) : "—"}</span></span>
       </div>

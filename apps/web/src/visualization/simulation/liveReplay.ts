@@ -5,8 +5,10 @@
  *
  * - Generation: the server's is read from VITE_STRATUM_REPLAY_GENERATION, because
  *   no route lists or creates one yet. Unset: the stream is Unavailable.
- * - Dedupe by event_id (the store's `seen`), and per-run order: an event earlier
- *   than one already applied for its run is dropped and counted.
+ * - Dedupe by event_id (the store's `seen`). Per-run order is the order the
+ *   server sends: contracts/events/README.md says replay "emits events in
+ *   source order per run", and a resume continues after the cursor, so events
+ *   are applied as they arrive and never re-sorted by occurred_at.
  * - Stale events: frames from another server generation, or arriving after the
  *   client generation changed (seek, reset), are dropped.
  * - Reconnect: resume with Last-Event-ID from the store's cursor, backing off. If
@@ -52,7 +54,6 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
   let attempt = 0;
   /** Bumped per connection, so a dropped one cannot schedule a second retry. */
   let conn = 0;
-  let lastByRun = new Map<string, number>();
 
   const clearTimers = () => {
     for (const t of [retryTimer, staleTimer, deadTimer]) if (t) clearTimeout(t);
@@ -103,10 +104,7 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
     }
     const e = env.value;
     if (e.generation !== opts.serverGeneration) return; // another server generation: stale
-    const at = Date.parse(e.occurred_at);
-    const last = lastByRun.get(e.run_id);
     if (store.seen.has(e.event_id)) return;
-    if (last !== undefined && at < last) return store.countDropped(gen, "outOfOrder");
 
     if (e.event_type === "transactions.ingested") {
       const tx = checkAs("transaction", e.payload);
@@ -120,9 +118,8 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
         run_id: e.run_id,
         payload: tx.value,
       };
-      if (store.apply(gen, ours)) lastByRun.set(e.run_id, at);
+      store.apply(gen, ours);
     } else if (store.note(gen, e.event_id, e.occurred_at)) {
-      lastByRun.set(e.run_id, at);
       opts.onEvent?.(e.event_type);
     }
   };
@@ -175,8 +172,6 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
     running = true;
     attempt = 0;
     const s = usePlayback.getState();
-    lastByRun = new Map();
-    for (const e of s.events) lastByRun.set(e.run_id, Math.max(lastByRun.get(e.run_id) ?? -Infinity, Date.parse(e.occurred_at)));
     if (opts.serverGeneration === null) return s.failStream(s.generation, { status: null, code: null, message: NO_GENERATION });
     void connect(s.generation);
   };

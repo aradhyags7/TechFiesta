@@ -27,11 +27,9 @@ export interface StreamProblem {
 export interface DroppedEvents {
   /** The envelope or its payload is outside the contract. */
   outsideContract: number;
-  /** Earlier than an event already applied for the same run. */
-  outOfOrder: number;
 }
 
-const NO_DROPS: DroppedEvents = { outsideContract: 0, outOfOrder: 0 };
+const NO_DROPS: DroppedEvents = { outsideContract: 0 };
 
 /** Seconds of arrival history kept for the event-rate chart. */
 export const ARRIVAL_WINDOW_S = 60;

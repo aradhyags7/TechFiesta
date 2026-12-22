@@ -55,7 +55,7 @@ describe("live replay driver", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("applies contract transactions once, in order per run, and drops the rest", async () => {
+  it("applies contract transactions once, in the server's order, and drops the rest", async () => {
     const onEvent = vi.fn();
     const d = createLiveReplay({ serverGeneration: 3, onEvent, ...fast });
     d.start();
@@ -70,15 +70,16 @@ describe("live replay driver", () => {
     c.push(tx("e1", "2026-01-01T10:00:00Z", { generation: 3 })); // duplicate
     c.push(tx("e2", "2026-01-01T10:01:00Z", { generation: 2 })); // another server generation
     c.push(B.sseFrame({ event_id: "e3", generation: 3, occurred_at: "2026-01-01T10:02:00Z", payload: { amount_minor: 5 } })); // outside the contract
-    c.push(tx("e4", "2026-01-01T09:59:00Z", { generation: 3 })); // earlier than e1 in the same run
-    c.push(tx("e5", "2026-01-01T09:58:00Z", { generation: 3, run_id: "SYN-RUN2" })); // another run: fine
+    // Source order is the order to apply (contracts/events/README.md), even when occurred_at goes back.
+    c.push(tx("e4", "2026-01-01T09:59:00Z", { generation: 3 }));
+    c.push(tx("e5", "2026-01-01T09:58:00Z", { generation: 3, run_id: "SYN-RUN2" }));
     c.push(B.sseFrame({ event_id: "e6", event_type: "investigations.created", generation: 3, occurred_at: "2026-01-01T10:03:00Z", payload: { case_id: "SYN-C1" } }));
     await vi.waitFor(() => expect(usePlayback.getState().streamCursor).toBe("e6"));
 
     const s = usePlayback.getState();
-    expect(s.events.map((e) => e.event_id)).toEqual(["e1", "e5"]);
+    expect(s.events.map((e) => e.event_id)).toEqual(["e1", "e4", "e5"]);
     expect(s.events[0]).toMatchObject({ subject: "transactions.ingested", run_id: "SYN-RUN1", payload: { transaction_id: "T-e1" } });
-    expect(s.dropped).toEqual({ outsideContract: 1, outOfOrder: 1 });
+    expect(s.dropped).toEqual({ outsideContract: 1 });
     expect(s.asOf).toBe("2026-01-01T10:03:00Z");
     expect(onEvent).toHaveBeenCalledWith("investigations.created");
     d.stop();
