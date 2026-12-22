@@ -8,7 +8,7 @@ test("Play runs on to the last snapshot, then stops, with no extra event", async
   await expect(page.getByTestId("flow-diagram")).toBeVisible({ timeout: 15_000 });
   const runStatus = page.getByRole("region", { name: "Run status" });
 
-  await page.getByLabel("Speed").selectOption("8");
+  await page.getByLabel("Speed").selectOption("2"); // the 10:40 run then shows for 1.5 s, long enough to check
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.getByText(/^No AFCE run up to/)).toBeVisible();
   await expect(runStatus).toContainText(/run_id\s*SYN-R-002/, { timeout: 15_000 }); // S2, 10:40
