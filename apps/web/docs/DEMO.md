@@ -97,7 +97,7 @@ Measured on one laptop, see `PERFORMANCE.md`:
 - The first load of the Command Center ever took 9.7 s at 1,000 accounts; later loads took about 2.6 s. Open it once before the demo.
 - 60 FPS is the display's ceiling, so the headroom is unknown. Replay was tested at about 30 events per second, not in bursts.
 - A Network Explorer case of 308 accounts is usable but not smooth. The AFCE diagram draws at most 400 transfers.
-- Timings for this click path at 1440x900 and 1920x1080: not measured yet.
+- The whole click path took 10.9 s at 1440x900 and 12.5 s at 1920x1080 (medians of 3 runs, 23 December 2026, with memory short). The slowest steps were the first load, opening the case, the AFCE diagram, Prism's hypothetical scenario and Nexus, at 0.9–2.6 s each.
 
 ### Accessibility: what was checked
 

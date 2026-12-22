@@ -1,8 +1,79 @@
-# Command Center performance
+# Browser performance
 
-Measured on 22 December 2026 with **generated synthetic networks** (`src/mocks/fixtures/syntheticNetwork.ts`). These numbers describe the browser UI on one laptop. They say nothing about the backend, the engine or the models.
+These numbers describe the browser UI on one laptop, with synthetic data only. They say nothing about the backend, the engine or the models.
 
-## Result
+## Demo path and both viewports (23 December 2026)
+
+Measured with `pnpm perf --what=overview,demo --viewports=1440x900,1920x1080 --runs=3` on commit `0892063`: production build, from a clean checkout, 3 runs per viewport, each run in a fresh browser context.
+
+> **The machine was short of memory throughout:** 0.6–0.9 GB of 7.6 GB free, sampled before and after every run (the 22 December runs started with 1.6 GB free). Other apps were open. Read these numbers as from a loaded machine.
+
+The screen is 1920x1080 at 125% scaling (1536x864 CSS pixels), so Playwright emulated both viewports in a larger window, at device scale factor 1. Same laptop, Chrome and GPU as in [Setup](#setup).
+
+### The demo path
+
+Each step of [DEMO.md](DEMO.md) on the default synthetic fixture, timed from the action until the view shows what the step waits for. "Drawn" means the graph or chart reports that it has drawn. The seek step stops when the view shows S2 and 10:40. Times include the test driver's own round trips. Median of 3 runs, with the range:
+
+| DEMO.md step | 1440x900 (ms) | 1920x1080 (ms) | Long tasks in 3 runs, 1440x900 / 1920x1080 (longest) |
+|---|---|---|---|
+| Before step 1: first load, Command Center drawn | 1,652 (1,229–2,630) | 1,516 (1,486–1,518) | 16 (739 ms) / 19 (264 ms) |
+| 1 Lab view shown | 155 (131–156) | 243 (225–253) | 0 / 0 |
+| 1 Lab, seed 7 result shown | 257 (199–266) | 274 (268–303) | 0 / 0 |
+| 2 Replay at 8× to the end, paced by the replay speed | 1,939 (1,936–1,949) | 1,956 (1,956–2,003) | 0 / 0 |
+| 3 Command Center view shown | 334 (302–351) | 533 (481–592) | 5 (93 ms) / 9 (143 ms) |
+| 3 Open CASE-001, Network Explorer graph drawn | 1,035 (1,013–1,279) | 1,278 (1,170–1,382) | 6 (251 ms) / 8 (264 ms) |
+| 4 AFCE flow diagram drawn | 919 (908–919) | 1,452 (968–1,477) | 0 / 0 |
+| 4 AFCE allocation AL-005 selected | 102 (71–123) | 159 (108–161) | 0 / 1 (50 ms) |
+| 5 Spectra graph drawn | 477 (316–478) | 641 (520–646) | 3 (60 ms) / 4 (83 ms) |
+| 6 Aegis graph drawn | 343 (309–434) | 443 (423–1,039) | 3 (87 ms) / 3 (85 ms) |
+| 7 Chronos graph at S3 drawn | 418 (355–500) | 566 (512–949) | 0 / 1 (95 ms) |
+| 7 Chronos seek back to S2 shown | 295 (280–317) | 443 (387–536) | 0 / 5 (94 ms) |
+| 8 Prism baseline SYN-R-002 drawn | 199 (173–255) | 160 (109–346) | 0 / 0 |
+| 9 Move the replay to S3, baseline R-001 drawn | 159 (141–217) | 219 (180–363) | 0 / 2 (71 ms) |
+| 10 Prism hypothetical scenario drawn | 1,046 (1,038–1,160) | 1,038 (1,005–1,072) | 2 (67 ms) / 1 (121 ms) |
+| 11 Genome chart drawn | 316 (309–320) | 331 (294–459) | 0 / 1 (56 ms) |
+| 12 Nexus ring network drawn | 921 (920–954) | 967 (931–1,072) | 5 (166 ms) / 3 (151 ms) |
+| 13 Report view shown | 324 (269–337) | 343 (280–416) | 0 / 1 (51 ms) |
+| **All steps** | **10.9 s (10.6–11.9 s)** | **12.5 s (12.2–13.8 s)** | |
+
+- The slow steps are the first load (up to 2.6 s, in the first run at 1440x900), opening the case (1.0–1.4 s), the AFCE flow diagram (0.9–1.5 s), Prism's hypothetical scenario (1.0–1.2 s) and Nexus (0.9–1.1 s). Every other step's median is under 0.7 s.
+- Most steps took longer at 1920x1080 than at 1440x900.
+- The replay's 1.9–2.0 s is set by the 8× speed, not by drawing.
+
+### Command Center at both viewports
+
+The same measurement as on 22 December, generated synthetic networks, 4 seconds per phase, median of 3 runs:
+
+| Accounts | Viewport | Phase | FPS | 95th percentile frame | Worst frame in any run | Long tasks (all runs) |
+|---|---|---|---|---|---|---|
+| 1,000 | 1440x900 | Idle | 60.1 | 16.8 ms | 17 ms | 0 |
+| 1,000 | 1440x900 | Pan and zoom | 60.1 | 16.9 ms | 17 ms | 0 |
+| 1,000 | 1440x900 | Replay | 60.1 | 16.8 ms | 17 ms | 0 |
+| 1,000 | 1920x1080 | Idle | 60.1 | 16.9 ms | 18 ms | 0 |
+| 1,000 | 1920x1080 | Pan and zoom | 60.1 | 16.9 ms | 18 ms | 0 |
+| 1,000 | 1920x1080 | Replay | 60.1 | 16.9 ms | 18 ms | 0 |
+| 5,000 | 1440x900 | Idle | 60.1 | 16.9 ms | 17 ms | 0 |
+| 5,000 | 1440x900 | Pan and zoom | 60.1 | 16.9 ms | 18 ms | 0 |
+| 5,000 | 1440x900 | Replay | 56.1 | 33.1 ms | 67 ms | 1 (51 ms) |
+| 5,000 | 1920x1080 | Idle | 60.1 | 16.9 ms | 18 ms | 0 |
+| 5,000 | 1920x1080 | Pan and zoom | 60.1 | 16.8 ms | 19 ms | 0 |
+| 5,000 | 1920x1080 | Replay | 54.6 | 33.3 ms | 50 ms | 1 (59 ms) |
+
+| Accounts | Viewport | Time until the graph is drawn (median, range) | Longest startup task |
+|---|---|---|---|
+| 1,000 | 1440x900 | 2.7 s (2.7–3.4 s) | 409 ms |
+| 1,000 | 1920x1080 | 2.7 s (2.2–2.8 s) | 167 ms |
+| 5,000 | 1440x900 | 5.4 s (5.4–5.9 s) | 294 ms |
+| 5,000 | 1920x1080 | 5.5 s (4.5–9.6 s) | 207 ms |
+
+- Idle and pan and zoom held 60.1 FPS at both sizes and both viewports.
+- **At 5,000 accounts the replay dropped below 60 FPS** (56.1 and 54.6, with 33 ms frames at the 95th percentile), where on 22 December it held 60.1. This pass had less free memory; the cause was not isolated.
+- One 5,000-account load at 1920x1080 took 9.6 s; the other two took 4.5 and 5.5 s.
+- Each replay phase applied 118–142 events, about 30 a second, as before.
+
+## Command Center at 1440x900 (22 December 2026)
+
+Measured with **generated synthetic networks** (`src/mocks/fixtures/syntheticNetwork.ts`).
 
 The overview averaged the display's 60 Hz limit at both sizes, with at most an occasional missed frame (33 ms) and no long tasks once the graph had loaded. Loading is the slow part: about 3 seconds for 1,000 accounts and 5 seconds for 5,000.
 
@@ -81,8 +152,9 @@ The Telemetry view (`src/hooks/useBrowserTelemetry.ts`) shows live measurements 
 ```bash
 cd apps/web
 pnpm perf                          # 1,000 and 5,000 accounts, 3 runs each, about 2 minutes
-pnpm perf --runs=5                 # the runs reported here
+pnpm perf --runs=5                 # the 22 December runs
 pnpm perf --sizes=1000 --runs=1    # quick check
+pnpm perf --what=overview,demo --viewports=1440x900,1920x1080 --runs=3   # the 23 December runs, about 6 minutes
 ```
 
 It opens a real Chrome window. Close other apps, and leave the mouse and keyboard alone until it finishes.
