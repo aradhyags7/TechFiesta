@@ -767,3 +767,129 @@ Valid example (what the workstation would pass):
 Missing-data example: CASE-002 has no report, so nothing is passed and the route says "No report supplied for CASE-002.".
 
 **Until then.** `src/app/ReportMount.tsx` fetches the active case's report (fixture only; the route `GET /cases/{case_id}/report` comes in M8), checks it, and says whether a valid report is ready, names every problem with an invalid one, or says there is none. It never renders the summary or evidence.
+
+## H-018: making the v1 API usable from the workstation
+
+- **Owner:** Shrikar (backend APIs, ingestion, replay transport)
+- **Status:** open
+- **Read from:** `origin/backend` at commit `f315b10` ("feat(runtime): wire worker publisher, live SSE tailing, and unified WSGI app"), files `apps/api/src/stratum_api/` and `contracts/`
+- **Contract:** the v1 schemas under `contracts/schemas/v1/`, `contracts/api/README.md`, `contracts/events/README.md`
+
+The workstation now has a live mode that calls the v1 API through a local proxy. It accepts extra fields, but treats a missing required field as "Unavailable" and never fills one in. These are the points that stop or limit it, in order of impact. Field and route names marked as suggestions are only suggestions.
+
+### 1. Responses that miss required schema fields
+
+| Route | Schema | Missing | Today's effect in the workstation |
+|---|---|---|---|
+| `GET /snapshots` | `domain/snapshot` | `schema_version`, `graph_id` | Snapshots are Unavailable, and so are the replay cursor and every view that depends on a snapshot time |
+| `GET /rings/{ring_id}/roles` | `intelligence/account-role` | `schema_version` | Roles are Unavailable |
+| `GET /analysis/afce/{run_id}` | `engine/afce-result` | the route returns a wrapper (`result`, `metrics`, `bystander_assessments`) instead of the schema | The workstation reads the three parts out of the wrapper (see below) |
+| same, `metrics` | `engine/search-metrics` | `schema_version`, `run_id` inside `metrics` | `run_id` is taken from the wrapper; `schema_version` is missing, so search metrics are Unavailable |
+| same, `bystander_assessments[]` | `intelligence/bystander-assessment` | `schema_version`, `run_id` on each item | Bystander assessments are Unavailable |
+| every error body | `common/error` | `request_id` | The code and message are shown, with "request_id missing" |
+
+Valid example (`GET /snapshots` item):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "snapshot_id": "snap-1",
+  "graph_id": "graph-1",
+  "as_of": "2026-01-14T23:59:59Z"
+}
+```
+
+What the route returns today (invalid: no `schema_version`, no `graph_id`):
+
+```json
+{
+  "dataset_id": "ds-1",
+  "snapshot_id": "snap-1",
+  "as_of": "2026-01-14T23:59:59Z",
+  "currency": "USD"
+}
+```
+
+Either add the missing fields, or change the schemas in a reviewed contract PR so that they are optional. For `GET /analysis/afce/{run_id}`, either return `engine/afce-result` as the planned table in `contracts/api/README.md` says, or publish the wrapper as a schema.
+
+### 2. Extra fields that the schemas do not allow
+
+All v1 schemas set `additionalProperties: false`, but these routes add lineage fields. The workstation accepts them; please add them to the schemas so other clients can validate:
+
+- `dataset_id`, `run_id`, `currency` on rings, risk scores and evidence
+- `evidence_source` on evidence
+- `link_id`, `dataset_id`, `snapshot_id`, `run_id` on network links (the `snapshot_id` also answers our H-014 link-timing question)
+- `status` (`present` / `missing`) on risk scores, and the "missing" item shape `{dataset_id, account_id, as_of, status: "missing", score: null}`, which has no schema
+
+### 3. Empty answers for data that is not stored
+
+`GET /transactions` always answers an empty list (the code says raw transactions live outside SQLite), and `GET /cases/{case_id}/explanations` always answers an empty list. A client cannot tell this from "there are none", so the workstation treats both routes as not served. `GET /rings/{ring_id}/emergence` always answers 404 `not_found`, which cannot be told apart from "this ring has no emergence record".
+
+Please answer with a `common/error` that says the data is not available yet, for example:
+
+```json
+{
+  "schema_version": "1.0.0",
+  "code": "not_implemented",
+  "message": "Transactions are not served yet",
+  "request_id": "req-123"
+}
+```
+
+Missing-data example (valid: the route works and there really are no explanations for this case):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "items": [],
+  "next_cursor": null
+}
+```
+
+### 4. Routes in the README that the code does not implement
+
+`GET /cases/{case_id}/report`, `POST /analysis/afce` and `POST /simulations`. The workstation shows them as "Unavailable" until they exist. Please mark which are planned for which phase.
+
+### 5. Events: finding a generation, seeking, payloads, resume errors
+
+- `GET /events` needs `?generation=N`, but no route says which generations exist or which one to read, and a client cannot start one. For testing, the workstation reads the number from a local setting; without it, live replay is Unavailable.
+- Seeking needs a way to load the state at a time: a snapshot route, or a generation per seek.
+- `contracts/events/README.md` says per-channel payload schemas are not defined. The workstation only applies a `transactions.ingested` payload that is a valid `domain/transaction`, and counts the rest as "payload outside the contract".
+- An unknown `Last-Event-ID` answers 400 `invalid_request`, the same code as a bad query. A distinct code (suggestion: `unknown_last_event_id`) would let a client restart from the beginning instead of failing.
+
+Suggested route for generations, valid example:
+
+```json
+{
+  "schema_version": "1.0.0",
+  "items": [{ "generation": 3, "run_id": "run-1", "created_at": "2026-01-15T00:00:00Z" }],
+  "next_cursor": null
+}
+```
+
+Missing-data example (valid: nothing has been replayed yet):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "items": [],
+  "next_cursor": null
+}
+```
+
+### 6. Running the API locally
+
+There is no way to start the server from the repository yet:
+
+- No entrypoint: only `create_wsgi_app(conn, auth)` exists.
+- `connect()` opens SQLite with Python's default `check_same_thread=True`, so a threaded WSGI server fails when a second thread uses the connection, and the single-threaded `wsgiref` server blocks every other request while one event stream is open.
+- After the migrations the database is empty, and there is no synthetic seed.
+- There is no CORS support. The workstation uses a Vite dev proxy, which is fine for development; please say how the API and the web app will be served together later.
+
+Suggestion: `python -m stratum_api.dev_server --host 127.0.0.1 --port 8000 --seed synthetic`, using `TestAuthProvider`, a connection per thread (or `check_same_thread=False` with a lock), and a synthetic dataset with `SYN-` IDs that covers every read route and a few events.
+
+### 7. Authentication
+
+`TestAuthProvider` reads `x-test-reviewer-id`. The browser's `EventSource` cannot send headers, so the workstation reads the event stream with `fetch`. Please make sure the production provider also works with a request header (for example a bearer token), or say if it will use cookies.
+
+**Until then.** Live mode in the workstation uses only the routes and fields that conform, shows "Unavailable" with the name of the missing field or route for everything else, and never falls back to fixture data. Fixture mode stays the default.
