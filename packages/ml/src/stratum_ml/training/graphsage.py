@@ -27,6 +27,8 @@ class GraphSAGEConfig:
     seed: int = 42
     positive_class_weight: float = 1.0
     message_history_days: int | None = None
+    distinct_counterparties: bool = False
+    focal_gamma: float = 0.0
 
     def __post_init__(self) -> None:
         for name in ("hidden_channels", "embedding_dim", "epochs"):
@@ -39,6 +41,8 @@ class GraphSAGEConfig:
             raise ValueError("seed must be an unsigned 64-bit integer")
         if not isfinite(self.positive_class_weight) or self.positive_class_weight <= 0:
             raise ValueError("positive_class_weight must be finite and positive")
+        if not isfinite(self.focal_gamma) or self.focal_gamma < 0:
+            raise ValueError("focal_gamma must be finite and nonnegative")
         if self.message_history_days is not None and (type(self.message_history_days) is not int
                                                        or self.message_history_days < 1):
             raise ValueError("message_history_days must be a positive integer when supplied")
@@ -85,10 +89,14 @@ class _LabeledGraph:
     node_indices: Tensor
     targets: Tensor
 
-    def loss(self, model: DirectedGraphSAGE, positive_weight: Tensor | None) -> Tensor:
+    def loss(self, model: DirectedGraphSAGE, positive_weight: Tensor | None, gamma: float) -> Tensor:
         logits, _ = model(*self.inputs)
-        return binary_cross_entropy_with_logits(logits[self.node_indices], self.targets,
-                                               pos_weight=positive_weight, reduction="sum")
+        logits = logits[self.node_indices]
+        if gamma == 0:
+            return binary_cross_entropy_with_logits(logits, self.targets, pos_weight=positive_weight, reduction="sum")
+        losses = binary_cross_entropy_with_logits(logits, self.targets, pos_weight=positive_weight, reduction="none")
+        error_probability = (logits * (1 - 2 * self.targets)).sigmoid()
+        return (losses * error_probability.pow(gamma)).sum()
 
 
 def _graph_tensors(graph: AccountGraph, config: GraphSAGEConfig) -> GraphTensors:
@@ -103,6 +111,10 @@ def _graph_tensors(graph: AccountGraph, config: GraphSAGEConfig) -> GraphTensors
             start = cutoff - timedelta(days=config.message_history_days), fraction
             first = bisect_right(graph.transfers, start, key=lambda transfer: utc_timestamp_key(transfer.timestamp))
             sources, destinations = sources[first:], destinations[first:]
+    if config.distinct_counterparties:
+        pairs = dict.fromkeys(zip(sources, destinations, strict=True))
+        sources = tuple(source for source, _ in pairs)
+        destinations = tuple(destination for _, destination in pairs)
     return (
         torch.cat((values.log1p(), missing), dim=1),
         torch.tensor((sources, destinations), dtype=torch.long),
@@ -190,7 +202,7 @@ def train_graphsage(
         optimizer.zero_grad()
         epoch_loss = 0.0
         for labeled_graph in labeled_graphs:
-            loss = labeled_graph.loss(network, positive_weight) / total_weight
+            loss = labeled_graph.loss(network, positive_weight, config.focal_gamma) / total_weight
             if not torch.isfinite(loss):
                 raise ValueError("GraphSAGE training produced a non-finite loss")
             epoch_loss += loss.item()
@@ -201,7 +213,7 @@ def train_graphsage(
     network.eval()
     with torch.no_grad():
         final_loss = sum(
-            labeled_graph.loss(network, positive_weight).item() for labeled_graph in labeled_graphs
+            labeled_graph.loss(network, positive_weight, config.focal_gamma).item() for labeled_graph in labeled_graphs
         ) / total_weight
     if not isfinite(final_loss):
         raise ValueError("GraphSAGE training produced a non-finite final loss")

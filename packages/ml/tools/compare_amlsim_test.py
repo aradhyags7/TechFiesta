@@ -21,7 +21,9 @@ def compare(baseline, selected, validation, validation_sha256, previous=None):
     original = baseline["graphsage_config"]
     if original.get("positive_class_weight", 1.0) != 1.0 or original.get("message_history_days") is not None:
         raise ValueError("Expected the original unweighted GraphSAGE with cumulative message history")
-    if (selected["graphsage_config"] != config or config["message_history_days"] != 7
+    defaults = {"distinct_counterparties": False, "focal_gamma": 0.0}
+    if ({**defaults, **selected["graphsage_config"]} != {**defaults, **config}
+            or config["message_history_days"] != 7
             or selected["graphsage"]["model_version"] != f"amlsim-24k-graphsage-{name}"):
         raise ValueError("Expected the validation-selected seven-day GraphSAGE configuration")
     models = {"lightgbm": baseline["lightgbm"]}

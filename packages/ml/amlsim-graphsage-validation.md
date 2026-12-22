@@ -46,3 +46,19 @@ python -B packages/ml/tools/amlsim_top100_validation.py `
 ```
 
 This report identifies the best standalone GraphSAGE and the best overall ranking on validation. Since these same two snapshots guide selection and measure performance, their results are exploratory. The earlier test report provides context. This command does not score test snapshots.
+
+## Distinct counterparties and fresh holdout
+
+The directed model can give one message per distinct counterparty in each direction. It deduplicates edges after applying the message-history cutoff, preserving reciprocal directions. The graph evidence and L1 features retain every observed transfer. Selection compares the existing balanced seven-day, 80-epoch configuration with distinct-counterparty variants at 3, 7 and 14 days. A second comparison keeps the seven-day graph and tests focal loss with gamma 1 and 2 to downweight easy examples. The selection rule uses validation top-100 hits, then average precision, with the existing model first on an exact tie.
+
+Generate the holdout using the [extract instructions](amlsim-benchmark-extract.md) with `prepare --seed 43` (append `--seed 43` after the checkout and work paths) and set `RANDOM_SEED` to `43` for Java. Use separate directories under `$root` named `amlsim-24k-seed43-v1`, `amlsim-24k-seed43-labels`, and `amlsim-24k-seed43-inputs`. Run the usual label and feature exporters against that extract. Keep account and transaction references scoped to their simulation manifest because the simulator reuses identifiers across runs.
+
+```powershell
+$selection = Join-Path $root 'amlsim-24k-fresh-validation.json'
+python -B packages/ml/tools/amlsim_fresh_holdout.py tune $root `
+  (Join-Path $root 'amlsim-24k-top100-validation.json') $selection
+python -B packages/ml/tools/amlsim_fresh_holdout.py evaluate $root $selection `
+  (Join-Path $root 'amlsim-24k-seed43-holdout.json')
+```
+
+Both models are fitted only on seed 42 training outcomes. Seed 42 validation chooses GraphSAGE, and seed 43 test outcomes provide the final metrics. The evaluator requires distinct ledger hashes and matching split boundaries. LightGBM, the previous GraphSAGE, and the selected GraphSAGE use the same test snapshots and 100-review budget. If the previous model wins selection, it is evaluated once. The experiment checks transfer across two simulations using the same AMLSim generator and target definition.

@@ -3,7 +3,7 @@ import unittest
 from dataclasses import replace
 
 from stratum_ml.graphs.account_graph import build_account_graph
-from stratum_ml.training.graphsage import GraphSAGEConfig, score_graphsage, train_graphsage
+from stratum_ml.training.graphsage import GraphSAGEConfig, _graph_tensors, score_graphsage, train_graphsage
 from stratum_ml.training.split import SplitPartition, build_chronological_split
 from synthetic_split_fixture import load_chronological_fixture, load_snapshot_fixture
 
@@ -83,6 +83,15 @@ class GraphSAGETrainingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive_class_weight"):
             replace(config, positive_class_weight=0.0)
 
+    def test_focal_loss_changes_fit_without_using_held_out_labels(self):
+        config = replace(SMOKE_CONFIG, focal_gamma=2.0)
+        focal = self.train(config=config)
+        train_only = replace(self.split, validation=SplitPartition(()), test=SplitPartition(()))
+        self.assertEqual(focal.training_loss, self.train(split=train_only, config=config).training_loss)
+        self.assertNotEqual(score_graphsage(focal, self.graphs[1]), score_graphsage(self.train(), self.graphs[1]))
+        with self.assertRaisesRegex(ValueError, "focal_gamma"):
+            replace(config, focal_gamma=-1.0)
+
     def test_training_rejects_feature_rows_that_do_not_match_the_split(self):
         graph = self.graphs[0]
         modified = replace(graph.account_rows[0], values=(99,) + graph.account_rows[0].values[1:])
@@ -106,6 +115,18 @@ class GraphSAGETrainingTest(unittest.TestCase):
         unbounded = replace(recent, config=SMOKE_CONFIG)
         self.assertEqual(score_graphsage(recent, graph), score_graphsage(unbounded, recent_edges))
         self.assertNotEqual(score_graphsage(recent, graph), score_graphsage(unbounded, graph))
+
+    def test_distinct_counterparties_deduplicates_after_cutoff_filtering(self):
+        graph = self.graphs[2]
+        newest = graph.transfers[-1]
+        source, destination = (row[-1] for row in graph.forward_edge_index)
+        expanded = replace(graph, transfers=(*graph.transfers, newest, newest), forward_edge_index=(
+            (*graph.forward_edge_index[0], source, destination), (*graph.forward_edge_index[1], destination, source),
+        ))
+        config = replace(SMOKE_CONFIG, message_history_days=1, distinct_counterparties=True)
+        _, forward, reverse = _graph_tensors(expanded, config)
+        self.assertEqual(forward.tolist(), [[source, destination], [destination, source]])
+        self.assertEqual(reverse.tolist(), [[destination, source], [source, destination]])
 
     def test_scoring_rejects_earlier_or_incompatible_graphs(self):
         model = self.train()

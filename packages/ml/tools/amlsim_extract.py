@@ -35,14 +35,14 @@ def git(checkout, *args):
     return subprocess.check_output(["git", "-C", str(checkout), *args], text=True).strip()
 
 
-def prepare(checkout, work):
+def prepare(checkout, work, seed=SEED):
     if git(checkout, "rev-parse", "HEAD") != AMLSIM_REVISION or git(checkout, "status", "--porcelain"):
         raise ValueError("Use a clean checkout of the pinned AMLSim revision")
     work.mkdir()
     params = work / "parameters"
     shutil.copytree(checkout / "paramFiles" / "10K", params)
     config = json.loads((checkout / "conf.json").read_text(encoding="utf-8"))
-    config["general"].update(random_seed=SEED, simulation_name=DATASET_ID, total_steps=DAYS,
+    config["general"].update(random_seed=seed, simulation_name=DATASET_ID, total_steps=DAYS,
                              base_date=BASE_DATE.isoformat())
     config["input"]["directory"] = params.name
     account_file = params / config["input"]["accounts"]
@@ -95,7 +95,7 @@ sys.path.insert(0, sys.argv.pop(1))
 runpy.run_path(script, run_name='__main__')
 """
     scripts = checkout / "scripts"
-    env = dict(os.environ, PYTHONHASHSEED="0", RANDOM_SEED=str(SEED))
+    env = dict(os.environ, PYTHONHASHSEED="0", RANDOM_SEED=str(seed))
     subprocess.run([sys.executable, "-c", launcher, str(scripts / "transaction_graph_generator.py"),
                     str(scripts), str(config_path)], cwd=work, env=env, check=True)
 
@@ -121,7 +121,10 @@ def file_info(path):
 def export(work, output):
     config_file = work / "config.json"
     config = json.loads(config_file.read_text(encoding="utf-8"))
-    if config["general"] != {"random_seed": SEED, "simulation_name": DATASET_ID, "total_steps": DAYS,
+    seed = config["general"]["random_seed"]
+    if type(seed) is not int or not 0 <= seed < 2**31:
+        raise ValueError("Expected a nonnegative Java-compatible simulator seed")
+    if config["general"] != {"random_seed": seed, "simulation_name": DATASET_ID, "total_steps": DAYS,
                              "base_date": BASE_DATE.isoformat()}:
         raise ValueError("Unexpected AMLSim run configuration")
     generated = work / config["temporal"]["directory"] / DATASET_ID
@@ -223,7 +226,7 @@ def export(work, output):
     artifacts = sorted(path for path in stage.rglob("*.jsonl"))
     manifest = {
         "manifest_version": SCHEMA_VERSION, "dataset_id": DATASET_ID, "dataset_version": "1.0.0",
-        "mode": "synthetic", "simulator": {"name": "IBM AMLSim", "revision": AMLSIM_REVISION, "seed": SEED,
+        "mode": "synthetic", "simulator": {"name": "IBM AMLSim", "revision": AMLSIM_REVISION, "seed": seed,
                                            "parameters": "10K account groups doubled, periodical activity expanded"},
         "observation_start": utc_day(0), "observation_end_exclusive": utc_day(DAYS),
         "first_transfer_day": min(daily), "last_transfer_day": max(daily), "timestamp_precision": "day",
@@ -248,12 +251,15 @@ def main():
     generate = commands.add_parser("prepare", help="Generate the inputs for the AMLSim Java simulator")
     generate.add_argument("checkout", type=Path)
     generate.add_argument("work", type=external_path)
+    generate.add_argument("--seed", type=int, default=SEED)
     extract = commands.add_parser("extract", help="Export a completed run and its manifest")
     extract.add_argument("work", type=external_path)
     extract.add_argument("output", type=external_path)
     args = parser.parse_args()
     if args.command == "prepare":
-        prepare(args.checkout.resolve(strict=True), args.work)
+        if not 0 <= args.seed < 2**31:
+            parser.error("seed must be between 0 and 2147483647")
+        prepare(args.checkout.resolve(strict=True), args.work, args.seed)
     else:
         export(args.work, args.output)
 
