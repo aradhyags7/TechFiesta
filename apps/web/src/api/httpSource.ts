@@ -1,0 +1,203 @@
+/**
+ * Live DataSource for the v1 routes the backend implements (origin/backend at
+ * f315b10; see H-018 in apps/web/HANDOFFS.md). Paths come from the backend's
+ * route code and tests, never invented.
+ *
+ * Every record is checked against its v1 schema (liveChecks.ts): extra fields are
+ * dropped, a missing or malformed required field makes the whole answer
+ * Unavailable with the field named. Routes the backend does not implement, or
+ * answers with a placeholder (empty transactions and explanations, 404 emergence),
+ * throw Unavailable. Nothing falls back to fixture data.
+ */
+import type { DataSource } from "./source";
+import type { Case, Snapshot } from "./generated/contracts";
+import { checkAs, type SpecTypes } from "./liveChecks";
+import { ApiProblem, notServed, outsideContract, pageItems, requestJson, Unavailable } from "./http";
+
+const enc = encodeURIComponent;
+const MAX_PAGES = 100;
+const ID_CHUNK = 50;
+
+/** Checks every record; one failure makes the whole list Unavailable. */
+function checkAll<K extends keyof SpecTypes>(kind: K, what: string, raw: unknown[]): SpecTypes[K][] {
+  const out: SpecTypes[K][] = [];
+  const missing = new Set<string>();
+  const invalid = new Set<string>();
+  let bad = 0;
+  for (const r of raw) {
+    const c = checkAs(kind, r);
+    if (c.ok) out.push(c.value);
+    else {
+      bad++;
+      c.missing.forEach((f) => missing.add(f));
+      c.invalid.forEach((f) => invalid.add(f));
+    }
+  }
+  if (bad) throw outsideContract(what, { missing: [...missing], invalid: [...invalid] }, { bad, total: raw.length });
+  return out;
+}
+
+function checkOne<K extends keyof SpecTypes>(kind: K, what: string, raw: unknown): SpecTypes[K] {
+  const c = checkAs(kind, raw);
+  if (!c.ok) throw outsideContract(what, c);
+  return c.value;
+}
+
+const list = async (what: string, path: string, query?: Record<string, string | undefined>) =>
+  pageItems(what, await requestJson(path, { query })).items;
+
+const chunks = <T,>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+/**
+ * The raw /snapshots rows. They lack schema_version and graph_id, so they are
+ * never shown as snapshots; only their IDs and dataset are read, to ask for rings
+ * per snapshot and for risk scores (both routes require them).
+ */
+async function snapshotRows(): Promise<{ snapshot_id: string; dataset_id: string }[]> {
+  const rows = await list("Snapshots", "/snapshots");
+  const ok = rows.filter(
+    (r): r is { snapshot_id: string; dataset_id: string } =>
+      typeof r === "object" && r !== null && typeof (r as Record<string, unknown>).snapshot_id === "string" && typeof (r as Record<string, unknown>).dataset_id === "string",
+  );
+  if (ok.length !== rows.length) throw new Unavailable("Snapshots", `${rows.length - ok.length} of ${rows.length} rows have no snapshot_id or dataset_id`);
+  return ok;
+}
+
+interface AfceWrapper {
+  schema_version?: unknown;
+  run_id?: unknown;
+  snapshot_id?: unknown;
+  result?: Record<string, unknown> | null;
+  metrics?: unknown;
+  bystander_assessments?: unknown;
+}
+
+async function afceWrapper(runId: string): Promise<AfceWrapper | null> {
+  const raw = await requestJson(`/analysis/afce/${enc(runId)}`, { allow: [404] });
+  if (raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) throw new Unavailable(`AFCE run ${runId}`, "the response was not an object");
+  return raw as AfceWrapper;
+}
+
+export function createHttpSource(): DataSource {
+  return {
+    mode: "live",
+    label: "Live API (dev proxy)",
+
+    getScenario: () => Promise.reject(notServed("Scenario")),
+
+    async listSnapshots(): Promise<Snapshot[]> {
+      return checkAll("snapshot", "Snapshots", await list("Snapshots", "/snapshots"));
+    },
+
+    // GET /transactions answers an empty page for every as_of; it is not served.
+    listTransactions: () => Promise.reject(notServed("Transactions")),
+
+    async listCases(): Promise<Case[]> {
+      const items: unknown[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const p = pageItems("Cases", await requestJson("/cases", { query: { limit: "100", cursor } }));
+        items.push(...p.items);
+        if (!p.next) return checkAll("case", "Cases", items);
+        if (p.next === cursor) throw new Unavailable("Cases", "the API returned the same cursor twice");
+        cursor = p.next;
+      }
+      throw new Unavailable("Cases", `more than ${MAX_PAGES} pages`);
+    },
+
+    async getCase(caseId) {
+      const raw = await requestJson(`/cases/${enc(caseId)}`, { allow: [404] });
+      return raw === null ? undefined : checkOne("case", `Case ${caseId}`, raw);
+    },
+
+    async listCandidateRings(snapshotId) {
+      const ids = snapshotId ? [snapshotId] : (await snapshotRows()).map((r) => r.snapshot_id);
+      const pages = await Promise.all(ids.map((id) => list("Candidate rings", "/rings", { snapshot_id: id })));
+      return checkAll("candidateRing", "Candidate rings", pages.flat());
+    },
+
+    async listRiskScores(accountIds) {
+      if (accountIds.length === 0) return [];
+      const datasets = [...new Set((await snapshotRows()).map((r) => r.dataset_id))];
+      if (datasets.length !== 1) {
+        throw new Unavailable("Risk scores", `the route needs one dataset_id and the snapshots name ${datasets.length}`);
+      }
+      // The latest score at or before now. Accounts the API reports as
+      // status "missing" have no score and are left out, never shown as 0.
+      const asOf = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+      const pages = await Promise.all(
+        chunks(accountIds, ID_CHUNK).map((ids) => list("Risk scores", "/risk-scores", { account_ids: ids.join(","), as_of: asOf, dataset_id: datasets[0] })),
+      );
+      const present = pages.flat().filter((r) => (r as { status?: unknown })?.status !== "missing");
+      return checkAll("riskScore", "Risk scores", present);
+    },
+
+    async listAccountRoles(ringId, snapshotId) {
+      return checkAll("accountRole", `Roles in ${ringId}`, await list("Roles", `/rings/${enc(ringId)}/roles`, { snapshot_id: snapshotId }));
+    },
+
+    // The route wraps the result; its top level carries schema_version, run_id
+    // and snapshot_id, and `result` the rest. Only fields the response has are used.
+    async getAfceResult(runId) {
+      const w = await afceWrapper(runId);
+      if (!w) return undefined;
+      return checkOne("afceResult", `AFCE run ${runId}`, { ...(w.result ?? {}), schema_version: w.schema_version, run_id: w.run_id, snapshot_id: w.snapshot_id });
+    },
+
+    listFlowAllocations: () => Promise.reject(notServed("Flow allocations")),
+
+    async getSearchMetrics(runId) {
+      const w = await afceWrapper(runId);
+      if (!w || w.metrics === null || w.metrics === undefined) return undefined;
+      return checkOne("searchMetrics", `Search metrics for ${runId}`, w.metrics);
+    },
+
+    async listEvidence(evidenceIds) {
+      if (evidenceIds.length === 0) return [];
+      const pages = await Promise.all(chunks(evidenceIds, ID_CHUNK).map((ids) => list("Evidence", "/evidence", { ids: ids.join(",") })));
+      return checkAll("evidence", "Evidence", pages.flat());
+    },
+
+    async listBystanderAssessments(runId) {
+      const w = await afceWrapper(runId);
+      if (!w) return [];
+      if (!Array.isArray(w.bystander_assessments)) {
+        throw outsideContract(`Bystanders for ${runId}`, { missing: w.bystander_assessments === undefined ? ["bystander_assessments"] : [], invalid: w.bystander_assessments === undefined ? [] : ["bystander_assessments"] });
+      }
+      return checkAll("bystander", `Bystanders for ${runId}`, w.bystander_assessments);
+    },
+
+    // GET /cases/{id}/explanations answers an empty page for every case.
+    listExplanations: () => Promise.reject(notServed("Explanations")),
+
+    async getTimeline(ringId) {
+      const all = checkAll("timeline", `Timeline for ${ringId}`, await list("Timeline", `/rings/${enc(ringId)}/timeline`));
+      if (all.length > 1) throw new Unavailable(`Timeline for ${ringId}`, `the API returned ${all.length} timelines (one per run); which applies is not decided (H-018)`);
+      return all[0];
+    },
+
+    // GET /rings/{id}/emergence answers 404 for every ring.
+    getEmergence: () => Promise.reject(notServed("Emergence")),
+    listFingerprints: () => Promise.reject(notServed("Fingerprints")),
+
+    async listNetworkLinks() {
+      return checkAll("networkLink", "Network links", await list("Network links", "/network-links"));
+    },
+
+    getReport: () => Promise.reject(notServed("Report")),
+    submitCounterfactual: () => Promise.reject(notServed("Counterfactuals")),
+
+    // The backend takes only the decision; it derives the reviewer from auth and
+    // sets the time itself, so the rest of the Feedback is not sent.
+    async submitFeedback(feedback) {
+      const raw = await requestJson(`/cases/${enc(feedback.case_id)}/feedback`, { method: "POST", body: { decision: feedback.decision } });
+      return checkOne("auditEvent", "Audit event", raw);
+    },
+
+    submitSimulation: () => Promise.reject(notServed("Simulations")),
+    getGroundTruth: () => Promise.reject(notServed("Ground truth")),
+  };
+}
+
+export { ApiProblem, Unavailable };

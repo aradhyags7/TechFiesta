@@ -244,6 +244,8 @@ describe("withheld ground truth", () => {
     const allowed = new Set([
       "/src/api/source.ts",
       "/src/api/mockSource.ts",
+      // Live source: answers "not served" without calling the API.
+      "/src/api/httpSource.ts",
       "/src/api/queryKeys.ts",
       "/src/api/queries/index.ts",
       "/src/api/generated/contracts.ts",

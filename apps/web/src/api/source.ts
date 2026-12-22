@@ -2,9 +2,9 @@
  * The ONE seam between the workstation and its data.
  *
  * Views never import fixtures or fetch directly: they call TanStack Query hooks
- * in api/queries, which call the active DataSource. Shrikar's HTTP/WebSocket
- * implementation will be a second DataSource (api/httpSource.ts) — do not invent
- * endpoint paths before contracts/api/README.md publishes them.
+ * in api/queries, which call the active DataSource: the fixture (mockSource.ts,
+ * the default) or the live API (httpSource.ts), chosen in the top bar. The live
+ * source uses only routes the backend implements; do not invent endpoint paths.
  *
  * Every method returns contract types (api/generated/contracts.ts) unchanged.
  * Missing records resolve to `undefined`/omitted, never to fabricated values.
@@ -65,7 +65,8 @@ export interface DataSource {
   listNetworkLinks(): Promise<NetworkLink[]>;
   /**
    * investigation/report for a case, or undefined if it has none. Planned as
-   * GET /cases/{case_id}/report; fixture only until Shrikar publishes it (M8).
+   * GET /cases/{case_id}/report; the backend does not serve it yet, so live mode
+   * shows it as Unavailable (H-018).
    * Callers check the payload (utils/report.ts) before passing it on.
    */
   getReport(caseId: string): Promise<Report | undefined>;
