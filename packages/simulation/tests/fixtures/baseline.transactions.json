@@ -1,0 +1,122 @@
+[
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000001",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-2ff807a0ca6e",
+    "destination_account_id": "acct-3900a3b1799d",
+    "amount_minor": 13113,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:00:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000002",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-2ff807a0ca6e",
+    "destination_account_id": "acct-4771392456de",
+    "amount_minor": 128394,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:01:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000003",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-7d6246685257",
+    "destination_account_id": "acct-4771392456de",
+    "amount_minor": 107474,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:02:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000004",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-2ff807a0ca6e",
+    "destination_account_id": "acct-10456c031199",
+    "amount_minor": 45581,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:03:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000005",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-10456c031199",
+    "destination_account_id": "acct-347abc8960a9",
+    "amount_minor": 33327,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:04:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000006",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-3900a3b1799d",
+    "destination_account_id": "acct-7d6246685257",
+    "amount_minor": 57315,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:05:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000007",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-7d6246685257",
+    "destination_account_id": "acct-2ff807a0ca6e",
+    "amount_minor": 27825,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:06:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000008",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-10456c031199",
+    "destination_account_id": "acct-7d6246685257",
+    "amount_minor": 681454,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:07:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-00000009",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-2ff807a0ca6e",
+    "destination_account_id": "acct-10456c031199",
+    "amount_minor": 219950,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:08:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-0000000a",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-7d6246685257",
+    "destination_account_id": "acct-10456c031199",
+    "amount_minor": 583409,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:09:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-0000000b",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-3900a3b1799d",
+    "destination_account_id": "acct-4771392456de",
+    "amount_minor": 183014,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:10:00Z"
+  },
+  {
+    "schema_version": "1.0.0",
+    "transaction_id": "tx-0000000c",
+    "dataset_id": "stratum-lab-baseline-v1",
+    "source_account_id": "acct-347abc8960a9",
+    "destination_account_id": "acct-4771392456de",
+    "amount_minor": 291370,
+    "currency": "INR",
+    "timestamp": "2026-01-01T00:11:00Z"
+  }
+]

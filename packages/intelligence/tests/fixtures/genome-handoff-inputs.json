@@ -1,0 +1,162 @@
+{
+  "fit_cutoff": "2026-01-03T00:00:00Z",
+  "currency": "INR",
+  "minimum_shared": 20,
+  "limit": 5,
+  "references": [
+    {
+      "available_at": "2026-01-01T10:06:00Z",
+      "run_id": "run-calibration-chain",
+      "holding_links": [
+        {"run_id":"run-calibration-chain","incoming_allocation_id":"al-01","outgoing_allocation_id":"al-02","amount_minor":75}
+      ],
+      "spectra": {
+        "candidate_ring": {"schema_version":"1.0.0","ring_id":"calibration-chain","snapshot_id":"snap-calibration-chain","account_ids":["A","B"],"score":0.7},
+        "snapshot": {"schema_version":"1.0.0","snapshot_id":"snap-calibration-chain","graph_id":"graph-calibration-chain","as_of":"2026-01-01T10:06:00Z"},
+        "graph": {"schema_version":"1.0.0","graph_id":"graph-calibration-chain","as_of":"2026-01-01T10:06:00Z","account_ids":["A","B","C"],"transaction_ids":["tx-calibration-chain-1","tx-calibration-chain-2"]},
+        "transactions": [
+          {"schema_version":"1.0.0","transaction_id":"tx-calibration-chain-1","dataset_id":"synthetic-calibration-chain","source_account_id":"A","destination_account_id":"B","amount_minor":100,"currency":"INR","timestamp":"2026-01-01T10:00:00Z"},
+          {"schema_version":"1.0.0","transaction_id":"tx-calibration-chain-2","dataset_id":"synthetic-calibration-chain","source_account_id":"B","destination_account_id":"C","amount_minor":90,"currency":"INR","timestamp":"2026-01-01T10:05:00Z"}
+        ],
+        "requests": [
+          {"schema_version":"1.0.0","run_id":"run-calibration-chain","snapshot_id":"snap-calibration-chain","ring_id":"calibration-chain","seed_transaction_ids":["tx-calibration-chain-1"],"max_states":100}
+        ],
+        "results": [
+          {"schema_version":"1.0.0","run_id":"run-calibration-chain","snapshot_id":"snap-calibration-chain","allocation_ids":["al-01","al-02"],"evidence_ids":["ev-calibration-chain"],"budget_exhausted":false}
+        ],
+        "allocations": [
+          {"schema_version":"1.0.0","run_id":"run-calibration-chain","allocation_id":"al-01","transaction_id":"tx-calibration-chain-1","amount_minor":75,"currency":"INR"},
+          {"schema_version":"1.0.0","run_id":"run-calibration-chain","allocation_id":"al-02","transaction_id":"tx-calibration-chain-2","amount_minor":75,"currency":"INR"}
+        ]
+      }
+    },
+    {
+      "available_at": "2026-01-02T10:06:00Z",
+      "run_id": "run-calibration-fan",
+      "holding_links": [],
+      "spectra": {
+        "candidate_ring": {"schema_version":"1.0.0","ring_id":"calibration-fan","snapshot_id":"snap-calibration-fan","account_ids":["I","J","K"],"score":0.7},
+        "snapshot": {"schema_version":"1.0.0","snapshot_id":"snap-calibration-fan","graph_id":"graph-calibration-fan","as_of":"2026-01-02T10:06:00Z"},
+        "graph": {"schema_version":"1.0.0","graph_id":"graph-calibration-fan","as_of":"2026-01-02T10:06:00Z","account_ids":["I","J","K"],"transaction_ids":["tx-calibration-fan-1","tx-calibration-fan-2"]},
+        "transactions": [
+          {"schema_version":"1.0.0","transaction_id":"tx-calibration-fan-1","dataset_id":"synthetic-calibration-fan","source_account_id":"I","destination_account_id":"J","amount_minor":100,"currency":"INR","timestamp":"2026-01-02T10:00:00Z"},
+          {"schema_version":"1.0.0","transaction_id":"tx-calibration-fan-2","dataset_id":"synthetic-calibration-fan","source_account_id":"I","destination_account_id":"K","amount_minor":90,"currency":"INR","timestamp":"2026-01-02T10:05:00Z"}
+        ],
+        "requests": [
+          {"schema_version":"1.0.0","run_id":"run-calibration-fan","snapshot_id":"snap-calibration-fan","ring_id":"calibration-fan","seed_transaction_ids":["tx-calibration-fan-1"],"max_states":100}
+        ],
+        "results": [
+          {"schema_version":"1.0.0","run_id":"run-calibration-fan","snapshot_id":"snap-calibration-fan","allocation_ids":["al-01","al-02"],"evidence_ids":["ev-calibration-fan"],"budget_exhausted":false}
+        ],
+        "allocations": [
+          {"schema_version":"1.0.0","run_id":"run-calibration-fan","allocation_id":"al-01","transaction_id":"tx-calibration-fan-1","amount_minor":75,"currency":"INR"},
+          {"schema_version":"1.0.0","run_id":"run-calibration-fan","allocation_id":"al-02","transaction_id":"tx-calibration-fan-2","amount_minor":75,"currency":"INR"}
+        ]
+      }
+    }
+  ],
+  "query": {
+    "available_at": "2026-01-07T10:06:00Z",
+    "run_id": "run-query-chain",
+    "holding_links": [
+      {"run_id":"run-query-chain","incoming_allocation_id":"al-01","outgoing_allocation_id":"al-02","amount_minor":75}
+    ],
+    "spectra": {
+      "candidate_ring": {"schema_version":"1.0.0","ring_id":"query-chain","snapshot_id":"snap-query-chain","account_ids":["X","Z"],"score":0.7},
+      "snapshot": {"schema_version":"1.0.0","snapshot_id":"snap-query-chain","graph_id":"graph-query-chain","as_of":"2026-01-07T10:06:00Z"},
+      "graph": {"schema_version":"1.0.0","graph_id":"graph-query-chain","as_of":"2026-01-07T10:06:00Z","account_ids":["X","Z","Y"],"transaction_ids":["tx-query-chain-1","tx-query-chain-2"]},
+      "transactions": [
+        {"schema_version":"1.0.0","transaction_id":"tx-query-chain-1","dataset_id":"synthetic-query-chain","source_account_id":"X","destination_account_id":"Z","amount_minor":100,"currency":"INR","timestamp":"2026-01-07T10:00:00Z"},
+        {"schema_version":"1.0.0","transaction_id":"tx-query-chain-2","dataset_id":"synthetic-query-chain","source_account_id":"Z","destination_account_id":"Y","amount_minor":90,"currency":"INR","timestamp":"2026-01-07T10:05:00Z"}
+      ],
+      "requests": [
+        {"schema_version":"1.0.0","run_id":"run-query-chain","snapshot_id":"snap-query-chain","ring_id":"query-chain","seed_transaction_ids":["tx-query-chain-1"],"max_states":100}
+      ],
+      "results": [
+        {"schema_version":"1.0.0","run_id":"run-query-chain","snapshot_id":"snap-query-chain","allocation_ids":["al-01","al-02"],"evidence_ids":["ev-query-chain"],"budget_exhausted":false}
+      ],
+      "allocations": [
+        {"schema_version":"1.0.0","run_id":"run-query-chain","allocation_id":"al-01","transaction_id":"tx-query-chain-1","amount_minor":75,"currency":"INR"},
+        {"schema_version":"1.0.0","run_id":"run-query-chain","allocation_id":"al-02","transaction_id":"tx-query-chain-2","amount_minor":75,"currency":"INR"}
+      ]
+    }
+  },
+  "candidates": [
+    {
+      "available_at": "2026-01-04T10:06:00Z",
+      "run_id": "run-earlier-fan",
+      "holding_links": [],
+      "spectra": {
+        "candidate_ring": {"schema_version":"1.0.0","ring_id":"earlier-fan","snapshot_id":"snap-earlier-fan","account_ids":["D","E","F"],"score":0.7},
+        "snapshot": {"schema_version":"1.0.0","snapshot_id":"snap-earlier-fan","graph_id":"graph-earlier-fan","as_of":"2026-01-04T10:06:00Z"},
+        "graph": {"schema_version":"1.0.0","graph_id":"graph-earlier-fan","as_of":"2026-01-04T10:06:00Z","account_ids":["D","E","F"],"transaction_ids":["tx-earlier-fan-1","tx-earlier-fan-2"]},
+        "transactions": [
+          {"schema_version":"1.0.0","transaction_id":"tx-earlier-fan-1","dataset_id":"synthetic-earlier-fan","source_account_id":"D","destination_account_id":"E","amount_minor":100,"currency":"INR","timestamp":"2026-01-04T10:00:00Z"},
+          {"schema_version":"1.0.0","transaction_id":"tx-earlier-fan-2","dataset_id":"synthetic-earlier-fan","source_account_id":"D","destination_account_id":"F","amount_minor":90,"currency":"INR","timestamp":"2026-01-04T10:05:00Z"}
+        ],
+        "requests": [
+          {"schema_version":"1.0.0","run_id":"run-earlier-fan","snapshot_id":"snap-earlier-fan","ring_id":"earlier-fan","seed_transaction_ids":["tx-earlier-fan-1"],"max_states":100}
+        ],
+        "results": [
+          {"schema_version":"1.0.0","run_id":"run-earlier-fan","snapshot_id":"snap-earlier-fan","allocation_ids":["al-01","al-02"],"evidence_ids":["ev-earlier-fan"],"budget_exhausted":false}
+        ],
+        "allocations": [
+          {"schema_version":"1.0.0","run_id":"run-earlier-fan","allocation_id":"al-01","transaction_id":"tx-earlier-fan-1","amount_minor":75,"currency":"INR"},
+          {"schema_version":"1.0.0","run_id":"run-earlier-fan","allocation_id":"al-02","transaction_id":"tx-earlier-fan-2","amount_minor":75,"currency":"INR"}
+        ]
+      }
+    },
+    {
+      "available_at": "2026-01-05T10:06:00Z",
+      "run_id": "run-earlier-chain",
+      "holding_links": [
+        {"run_id":"run-earlier-chain","incoming_allocation_id":"al-01","outgoing_allocation_id":"al-02","amount_minor":75}
+      ],
+      "spectra": {
+        "candidate_ring": {"schema_version":"1.0.0","ring_id":"earlier-chain","snapshot_id":"snap-earlier-chain","account_ids":["Q","M"],"score":0.7},
+        "snapshot": {"schema_version":"1.0.0","snapshot_id":"snap-earlier-chain","graph_id":"graph-earlier-chain","as_of":"2026-01-05T10:06:00Z"},
+        "graph": {"schema_version":"1.0.0","graph_id":"graph-earlier-chain","as_of":"2026-01-05T10:06:00Z","account_ids":["Q","M","P"],"transaction_ids":["tx-earlier-chain-1","tx-earlier-chain-2"]},
+        "transactions": [
+          {"schema_version":"1.0.0","transaction_id":"tx-earlier-chain-1","dataset_id":"synthetic-earlier-chain","source_account_id":"Q","destination_account_id":"M","amount_minor":100,"currency":"INR","timestamp":"2026-01-05T10:00:00Z"},
+          {"schema_version":"1.0.0","transaction_id":"tx-earlier-chain-2","dataset_id":"synthetic-earlier-chain","source_account_id":"M","destination_account_id":"P","amount_minor":90,"currency":"INR","timestamp":"2026-01-05T10:05:00Z"}
+        ],
+        "requests": [
+          {"schema_version":"1.0.0","run_id":"run-earlier-chain","snapshot_id":"snap-earlier-chain","ring_id":"earlier-chain","seed_transaction_ids":["tx-earlier-chain-1"],"max_states":100}
+        ],
+        "results": [
+          {"schema_version":"1.0.0","run_id":"run-earlier-chain","snapshot_id":"snap-earlier-chain","allocation_ids":["al-01","al-02"],"evidence_ids":["ev-earlier-chain"],"budget_exhausted":false}
+        ],
+        "allocations": [
+          {"schema_version":"1.0.0","run_id":"run-earlier-chain","allocation_id":"al-01","transaction_id":"tx-earlier-chain-1","amount_minor":75,"currency":"INR"},
+          {"schema_version":"1.0.0","run_id":"run-earlier-chain","allocation_id":"al-02","transaction_id":"tx-earlier-chain-2","amount_minor":75,"currency":"INR"}
+        ]
+      }
+    },
+    {
+      "available_at": "2026-01-07T10:07:00Z",
+      "run_id": "run-late-chain",
+      "holding_links": [
+        {"run_id":"run-late-chain","incoming_allocation_id":"al-01","outgoing_allocation_id":"al-02","amount_minor":75}
+      ],
+      "spectra": {
+        "candidate_ring": {"schema_version":"1.0.0","ring_id":"late-chain","snapshot_id":"snap-late-chain","account_ids":["T","S"],"score":0.7},
+        "snapshot": {"schema_version":"1.0.0","snapshot_id":"snap-late-chain","graph_id":"graph-late-chain","as_of":"2026-01-06T10:06:00Z"},
+        "graph": {"schema_version":"1.0.0","graph_id":"graph-late-chain","as_of":"2026-01-06T10:06:00Z","account_ids":["T","S","R"],"transaction_ids":["tx-late-chain-1","tx-late-chain-2"]},
+        "transactions": [
+          {"schema_version":"1.0.0","transaction_id":"tx-late-chain-1","dataset_id":"synthetic-late-chain","source_account_id":"T","destination_account_id":"S","amount_minor":100,"currency":"INR","timestamp":"2026-01-06T10:00:00Z"},
+          {"schema_version":"1.0.0","transaction_id":"tx-late-chain-2","dataset_id":"synthetic-late-chain","source_account_id":"S","destination_account_id":"R","amount_minor":90,"currency":"INR","timestamp":"2026-01-06T10:05:00Z"}
+        ],
+        "requests": [
+          {"schema_version":"1.0.0","run_id":"run-late-chain","snapshot_id":"snap-late-chain","ring_id":"late-chain","seed_transaction_ids":["tx-late-chain-1"],"max_states":100}
+        ],
+        "results": [
+          {"schema_version":"1.0.0","run_id":"run-late-chain","snapshot_id":"snap-late-chain","allocation_ids":["al-01","al-02"],"evidence_ids":["ev-late-chain"],"budget_exhausted":false}
+        ],
+        "allocations": [
+          {"schema_version":"1.0.0","run_id":"run-late-chain","allocation_id":"al-01","transaction_id":"tx-late-chain-1","amount_minor":75,"currency":"INR"},
+          {"schema_version":"1.0.0","run_id":"run-late-chain","allocation_id":"al-02","transaction_id":"tx-late-chain-2","amount_minor":75,"currency":"INR"}
+        ]
+      }
+    }
+  ]
+}
