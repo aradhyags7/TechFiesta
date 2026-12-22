@@ -13,6 +13,14 @@ describe("buildGraphVM", () => {
     expect(bg.allocatedMinor).toBeUndefined();
   });
 
+  it("never picks one of several allocations on a transfer", () => {
+    // Both runs name TX-0011. Mixed like this they stand for allocations that may be alternatives.
+    const e = buildGraphVM({ transactions, allocations: flowAllocations }).edges.find((x) => x.id === "TX-0011")!;
+    expect(e.allocationCount).toBe(2);
+    expect(e.allocatedMinor).toBeUndefined();
+    expect(e.allocationId).toBeUndefined();
+  });
+
   it("leaves missing scores undefined instead of 0", () => {
     const vm = buildGraphVM({ transactions });
     expect(vm.nodes.every((n) => n.riskScore === undefined)).toBe(true);

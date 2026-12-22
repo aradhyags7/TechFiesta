@@ -32,7 +32,7 @@ function keepsAccount(n: GraphNodeVM, f: Filters): boolean {
 }
 
 function keepsTransfer(e: GraphEdgeVM, f: Filters): boolean {
-  if (!f.edgeKinds.includes(e.allocatedMinor === undefined ? "observed" : "allocated")) return false;
+  if (!f.edgeKinds.includes(e.allocationCount > 0 ? "allocated" : "observed")) return false;
   const at = Date.parse(e.timestamp);
   if (f.from !== null && at < Date.parse(f.from)) return false;
   if (f.to !== null && at > Date.parse(f.to)) return false;

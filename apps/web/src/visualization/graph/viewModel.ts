@@ -6,6 +6,7 @@
  * keep their own transaction ID; missing scores/roles stay undefined.
  */
 import type { AccountRole, FlowAllocation, RiskScore, Transaction } from "@/api/generated/contracts";
+import { allocationsByTransaction, singleAllocation } from "@/utils/allocations";
 
 export interface GraphNodeVM {
   id: string; // account_id
@@ -24,9 +25,11 @@ export interface GraphEdgeVM {
   currency: string;
   timestamp: string;
   channel?: string;
-  /** Attributed amount from AFCE, if an allocation for this transaction exists in the active run. */
+  /** Attributed amount from AFCE, only if exactly one allocation of the active run names this transaction. */
   allocatedMinor?: number;
   allocationId?: string;
+  /** How many allocations of the active run name this transaction. More than one are never added up. */
+  allocationCount: number;
 }
 
 export interface GraphVM {
@@ -87,7 +90,7 @@ export function buildGraphVM(input: {
   const { transactions, riskScores = [], roles = [], allocations = [], accountFilter } = input;
   const risk = new Map(riskScores.map((r) => [r.account_id, r]));
   const role = new Map(roles.map((r) => [r.account_id, r]));
-  const alloc = new Map(allocations.map((a) => [a.transaction_id, a]));
+  const alloc = allocationsByTransaction(allocations);
   const nodes = new Map<string, GraphNodeVM>();
 
   const ensure = (id: string) => {
@@ -113,7 +116,8 @@ export function buildGraphVM(input: {
     if (accountFilter && !(accountFilter.has(t.source_account_id) && accountFilter.has(t.destination_account_id))) continue;
     ensure(t.source_account_id).degree++;
     ensure(t.destination_account_id).degree++;
-    const a = alloc.get(t.transaction_id);
+    const list = alloc.get(t.transaction_id);
+    const a = singleAllocation(list, t.currency);
     edges.push({
       id: t.transaction_id,
       source: t.source_account_id,
@@ -122,8 +126,9 @@ export function buildGraphVM(input: {
       currency: t.currency,
       timestamp: t.timestamp,
       channel: t.channel,
-      allocatedMinor: a && a.currency === t.currency ? a.amount_minor : undefined,
+      allocatedMinor: a?.amount_minor,
       allocationId: a?.allocation_id,
+      allocationCount: list?.length ?? 0,
     });
   }
   return { nodes: [...nodes.values()], edges };
