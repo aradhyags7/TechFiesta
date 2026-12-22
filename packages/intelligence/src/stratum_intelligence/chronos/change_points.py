@@ -80,7 +80,7 @@ def _forwarding_counts(metrics: SnapshotMetrics, aegis: AegisResult, run_id: str
     if run.budget_exhausted:
         return {}
     allocations = {row.allocation_id: row.transaction for row in run.allocations}
-    window_ids = {tx.transaction_id for tx in metrics.snapshot.observed_transfers}
+    window_ids = {tx.transaction_id for tx in metrics.observed_transfers}
     counts: dict[str, int] = defaultdict(int)
     for row in assessments.values():
         holds = [
@@ -98,7 +98,7 @@ def _signal_values(
     metrics: SnapshotMetrics, point: SnapshotIntelligence | None, run_id: str | None
 ) -> dict[tuple[str, str], int | Fraction]:
     payers: dict[str, set[str]] = defaultdict(set)
-    for transfer in metrics.snapshot.observed_transfers:
+    for transfer in metrics.observed_transfers:
         if transfer.source_account_id != transfer.destination_account_id:
             payers[transfer.destination_account_id].add(transfer.source_account_id)
     values: dict[tuple[str, str], int | Fraction] = {

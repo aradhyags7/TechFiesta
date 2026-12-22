@@ -225,6 +225,7 @@ def _attach(metrics: SnapshotMetrics, spectra: SpectraResult) -> SnapshotIntelli
         for transfer in inputs.observed_transfers
         if first < _timestamp_key(transfer.timestamp) <= cutoff
     }
+    # Match Spectra against the original graph, including transfers outside the ring's metrics.
     if in_window != {row.transaction_id: row for row in snapshot.observed_transfers}:
         raise ValueError(f"Spectra transactions differ in the window for {snapshot.snapshot_id}")
     aegis = run_aegis(spectra)

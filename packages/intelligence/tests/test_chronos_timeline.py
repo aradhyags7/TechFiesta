@@ -61,6 +61,62 @@ def test_lineage_enables_intelligence_comparisons_through_ring_rename(payload):
     assert result.evolution.changes[-1].candidate_score_change is None
 
 
+def test_unrelated_growth_does_not_trigger_a_ring_alert(payload):
+    unrelated = {
+        f"tx-{day}-{index}": {
+            "source_account_id": f"outside-payer-{index}",
+            "destination_account_id": "outside-recipient",
+            "currency": "USD",
+        }
+        for day in (5, 6) for index in range(2, 6)
+    }
+    for transaction in payload["transactions"]:
+        transaction.update(unrelated.get(transaction["transaction_id"], {}))
+    for spectra in payload["spectra"]:
+        for transaction in spectra["transactions"]:
+            changes = unrelated.get(transaction["transaction_id"])
+            if changes:
+                transaction.update(changes)
+                spectra["graph"]["account_ids"].append(changes["source_account_id"])
+        if spectra["snapshot"]["snapshot_id"] == "snap-05":
+            spectra["graph"]["account_ids"].append("outside-recipient")
+    payload["detections"] = []
+
+    result = replay_fixture(payload)
+    points = result.evolution.snapshots
+    assert [point.metrics.transaction_count for point in points] == [1] * 6
+    assert all(point.metrics.directed_edge_count == 1 for point in points)
+    assert all(point.metrics.value_by_currency_minor == {"INR": 100} for point in points)
+    assert result.change_points == result.emergence == ()
+    assert len(result.lineage[4].snapshot.observed_transfers) == 5
+    assert points[4].aegis is not None
+
+    payload["spectra"][1]["graph"]["transaction_ids"].remove("tx-5-2")
+    with pytest.raises(ValueError, match="Spectra transactions differ"):
+        replay_fixture(payload)
+
+
+def test_scoped_activity_uses_each_snapshots_membership_and_keeps_boundary_transfers(payload):
+    early = payload["transactions"][0]
+    late = payload["transactions"][-1]
+    payload["candidate_rings"][-1]["account_ids"].append("C")
+    payload["transactions"] += [
+        early | {"transaction_id": "early-incoming", "source_account_id": "C"},
+        early | {"transaction_id": "early-outgoing", "destination_account_id": "D"},
+        early | {"transaction_id": "unrelated-early", "source_account_id": "C", "destination_account_id": "D"},
+        late | {"transaction_id": "related-late", "source_account_id": "C", "destination_account_id": "D"},
+    ]
+    result = replay_fixture(payload)
+    first, *_, last = result.evolution.observed.snapshots
+    assert result.identity == CommunityRef("snap-01", "ring-start")
+    assert {transfer.transaction_id for transfer in first.observed_transfers} == {
+        "tx-1-1", "early-incoming", "early-outgoing",
+    }
+    assert {transfer.transaction_id for transfer in last.observed_transfers} == {
+        "tx-6-1", "tx-6-2", "tx-6-3", "tx-6-4", "tx-6-5", "related-late",
+    }
+
+
 def test_replay_is_deterministic_and_requires_the_confirmation_snapshot(payload):
     original = replay_fixture(payload)
     for key in ("snapshots", "transactions", "candidate_rings", "spectra"):

@@ -116,11 +116,11 @@ def run_chronos(
     if anchor not in communities:
         raise ValueError(f"timeline anchor is absent from lineage: {anchor}")
     identity = communities[anchor].identity
-    by_snapshot = {
-        community.ref.snapshot_id: community
+    members_by_snapshot = {
+        community.ref.snapshot_id: community.account_ids
         for community in communities.values() if community.identity == identity
     }
-    selected = [step.snapshot for step in lineage if step.snapshot.snapshot_id in by_snapshot]
+    selected = [step.snapshot for step in lineage if step.snapshot.snapshot_id in members_by_snapshot]
     supporting_spectra = []
     for result in spectra_results:
         inputs = result.inputs
@@ -137,7 +137,7 @@ def run_chronos(
             supporting_spectra.append(result)
 
     evolution = enrich_evolution(
-        compute_evolution(selected), supporting_spectra,
+        compute_evolution(selected, members_by_snapshot=members_by_snapshot), supporting_spectra,
         continuations=(link for step in lineage for link in step.continuations),
     )
     changes = detect_change_points(evolution, runs_by_snapshot=runs_by_snapshot, config=change_config)

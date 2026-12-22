@@ -531,9 +531,12 @@ For Python callers, `run_chronos` accepts prepared snapshots and candidate
 rings. Select a community by snapshot ID and ring ID with `anchor=CommunityRef(...)`.
 Chronos resolves the anchor to its originating identity. The result retains
 the full supplied lineage, including terminal events, and limits the exported
-snapshot list to that identity. Observed metrics summarize the transaction
-windows supplied by the caller. Use windows for the investigation graph in
-scope.
+snapshot list to that identity. Observed metrics and alert signals include
+transfers with at least one endpoint in the selected ring's membership at
+that snapshot. This includes transfers to and from external counterparties.
+`point.metrics.observed_transfers` contains the transfers used for those
+metrics. The original snapshot windows provide graph provenance and allow
+Chronos to verify the Spectra handoff.
 
 Supply validated `SpectraResult` objects as `spectra_results` to attach account
 roles and Aegis evidence. The fixture uses the optional `spectra` list of
