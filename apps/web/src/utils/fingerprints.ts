@@ -4,13 +4,10 @@
  */
 import type { Fingerprint, Snapshot } from "@/api/generated/contracts";
 import { isReplaying, type PlaybackState } from "@/stores/playback";
+import { seriesPalette } from "@/styles/tokens";
 
-/**
- * Ring colours, dataviz dark categorical slots 1-4, checked with the palette
- * validator against the workstation surface #0d1422 (lightness, chroma, CVD,
- * contrast all pass). Each colour goes with a direct label and the legend.
- */
-export const RING_PALETTE = ["#338ced", "#e76624", "#00a888", "#d28e05"] as const;
+/** Ring colours. Each goes with a direct label and the legend. */
+export const RING_PALETTE = seriesPalette;
 export const MAX_COMPARED = RING_PALETTE.length;
 
 /**

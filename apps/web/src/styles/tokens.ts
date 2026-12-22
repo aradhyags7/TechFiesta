@@ -16,6 +16,13 @@ export const color = {
   simulated: "#c084fc",
 } as const;
 
+/**
+ * Categorical series colours, dataviz dark slots 1-4 in fixed order. Checked with
+ * the palette validator against `surface` (lightness, chroma, CVD, contrast all
+ * pass). Each use pairs them with a legend or direct labels.
+ */
+export const seriesPalette = ["#338ced", "#e76624", "#00a888", "#d28e05"] as const;
+
 /** Role mode legend. Each role also has a distinct glyph so color is never the only channel. */
 export const roleStyle: Record<AccountRoleKind, { color: string; glyph: string; label: string }> = {
   collector: { color: color.risk, glyph: "▲", label: "Collector" },

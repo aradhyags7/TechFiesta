@@ -14,6 +14,9 @@ export const snapshotsQuery = () => queryOptions({ queryKey: qk.snapshots(), que
 export const casesQuery = () => queryOptions({ queryKey: qk.cases(), queryFn: () => src().listCases() });
 export const afceQuery = (runId: string) =>
   queryOptions({ queryKey: qk.afce(runId), queryFn: async () => (await src().getAfceResult(runId)) ?? null });
+/** A run with no metrics is cached as null: missing, not an error. */
+export const searchMetricsQuery = (runId: string) =>
+  queryOptions({ queryKey: qk.searchMetrics(runId), queryFn: async () => (await src().getSearchMetrics(runId)) ?? null });
 export const transactionsQuery = (asOf?: string) =>
   queryOptions({ queryKey: qk.transactions(asOf), queryFn: () => src().listTransactions({ asOf }) });
 export const rolesQuery = (ringId: string, snapshotId: string) =>
@@ -54,7 +57,7 @@ export const useAfceResult = (runId: string | null) =>
 export const useFlowAllocations = (runId: string | null) =>
   useQuery({ queryKey: qk.allocations(runId ?? ""), queryFn: () => src().listFlowAllocations(runId!), enabled: !!runId });
 export const useSearchMetrics = (runId: string | null) =>
-  useQuery({ queryKey: qk.searchMetrics(runId ?? ""), queryFn: () => src().getSearchMetrics(runId!), enabled: !!runId });
+  useQuery({ ...searchMetricsQuery(runId ?? ""), enabled: !!runId });
 export const useEvidence = (ids: string[]) =>
   useQuery({ ...evidenceQuery(ids), enabled: ids.length > 0 });
 export const useBystanders = (runId: string | null) =>
