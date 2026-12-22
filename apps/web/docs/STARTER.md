@@ -23,7 +23,7 @@ Fixture mode is the default and needs no server. To try the backend on `origin/b
 2. Copy `apps/web/.env.example` to `apps/web/.env.local` (Git ignores it) and fill in:
    - `STRATUM_API_URL`: where the dev proxy sends `/api` (default `http://127.0.0.1:8000`).
    - `STRATUM_TEST_REVIEWER_ID`: the backend's test-only reviewer header, which the proxy adds. Leave it empty to see the API's 401.
-   - `VITE_STRATUM_REPLAY_GENERATION`: the event generation to stream. Empty: the live stream shows Unavailable.
+   - `VITE_STRATUM_REPLAY_GENERATION`: the event generation to stream. Empty: the live stream shows Unavailable. Dev server only: `pnpm build` always leaves it out, so a built bundle never carries a local generation.
 3. Run `pnpm dev`, then choose **Live API** under Data source in the top bar. Switching clears every cached record, the open case and the replay.
 
 Live mode uses only the routes the backend implements (`src/api/httpSource.ts`). Anything else, or any answer missing a required schema field, shows "Unavailable" with the reason. It never falls back to fixture data.

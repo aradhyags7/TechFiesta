@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   // Every variable, VITE_ or not, from apps/web/.env.local and the shell. Only
   // VITE_ ones reach the bundle; STRATUM_API_URL and STRATUM_TEST_REVIEWER_ID
   // stay here on the dev server.
@@ -13,6 +13,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    // The replay generation in .env.local is for the dev server only. Any build,
+    // whatever the mode, gets no generation, so live replay there shows
+    // Unavailable instead of a number baked in from someone's local env.
+    define: command === "build" ? { "import.meta.env.VITE_STRATUM_REPLAY_GENERATION": "undefined" } : {},
     resolve: {
       alias: { "@": path.resolve(import.meta.dirname, "src") },
     },
