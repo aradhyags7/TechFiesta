@@ -68,3 +68,6 @@ export const useEmergence = (ringId: string | null) =>
   useQuery({ queryKey: qk.emergence(ringId ?? ""), queryFn: async () => (await src().getEmergence(ringId!)) ?? null, enabled: !!ringId });
 export const useFingerprints = () => useQuery({ queryKey: qk.fingerprints(), queryFn: () => src().listFingerprints() });
 export const useNetworkLinks = () => useQuery({ queryKey: qk.networkLinks(), queryFn: () => src().listNetworkLinks() });
+/** A case with no report is cached as null. The payload is checked by utils/report.ts before use. */
+export const useReport = (caseId: string | null) =>
+  useQuery({ queryKey: qk.report(caseId ?? ""), queryFn: async () => (await src().getReport(caseId!)) ?? null, enabled: !!caseId });

@@ -46,6 +46,7 @@ export const mockSource: DataSource = {
   getEmergence: (ringId) => delay(fx.emergences.find((e) => e.ring_id === ringId)),
   listFingerprints: () => delay(fx.fingerprints),
   listNetworkLinks: () => delay(fx.networkLinks),
+  getReport: (caseId) => delay(fx.reports.find((r) => r.case_id === caseId)),
 
   // The fixture cannot run the engine. It looks the request up among the
   // synthetic results and answers with exactly what the v1 counterfactual-result

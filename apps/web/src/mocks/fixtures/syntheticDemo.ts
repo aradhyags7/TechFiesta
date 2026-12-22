@@ -21,6 +21,7 @@ import type {
   FlowAllocation,
   GroundTruth,
   NetworkLink,
+  Report,
   RiskScore,
   Scenario,
   SearchMetrics,
@@ -322,6 +323,21 @@ export const fingerprints: Fingerprint[] = [
 export const networkLinks: NetworkLink[] = [
   { schema_version: V, source_ring_id: "SYN-C2", target_ring_id: "SYN-C1", kind: "observed_transfer", evidence_ids: ["EV-004"] },
   { schema_version: V, source_ring_id: "SYN-C1", target_ring_id: "SYN-C2", kind: "similarity", evidence_ids: [] },
+];
+
+/**
+ * SYNTHETIC report for CASE-001 only, so the report route has something to
+ * pass on. investigation/report has no ID field, so the summary carries the
+ * label, and it says nothing else. CASE-002 has no report.
+ */
+export const reports: Report[] = [
+  {
+    schema_version: V,
+    case_id: "CASE-001",
+    evidence_ids: ["EV-001", "EV-002", "EV-003", "SYN-EV-201"],
+    summary: "SYNTHETIC fixture report, not produced by the report pipeline",
+    generated_at: "2026-01-01T11:05:00Z",
+  },
 ];
 
 /** Withheld truth. Only the Lab's evaluation mode loads it, through DataSource.getGroundTruth. */

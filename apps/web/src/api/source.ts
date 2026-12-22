@@ -26,6 +26,7 @@ import type {
   FlowAllocation,
   GroundTruth,
   NetworkLink,
+  Report,
   RiskScore,
   Scenario,
   SearchMetrics,
@@ -62,6 +63,12 @@ export interface DataSource {
   getEmergence(ringId: string): Promise<Emergence | undefined>;
   listFingerprints(): Promise<Fingerprint[]>;
   listNetworkLinks(): Promise<NetworkLink[]>;
+  /**
+   * investigation/report for a case, or undefined if it has none. Planned as
+   * GET /cases/{case_id}/report; fixture only until Shrikar publishes it (M8).
+   * Callers check the payload (utils/report.ts) before passing it on.
+   */
+  getReport(caseId: string): Promise<Report | undefined>;
   /**
    * Prism. Resolves to undefined when there is no result for this run and set of
    * excluded accounts. No route is planned yet, nor a way to say "no result"

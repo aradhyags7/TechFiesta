@@ -19,6 +19,7 @@ export const qk = {
   emergence: (ringId: string) => ["emergence", ringId] as const,
   fingerprints: () => ["fingerprints"] as const,
   networkLinks: () => ["networkLinks"] as const,
+  report: (caseId: string) => ["report", caseId] as const,
   /** Lab evaluation mode only. */
   groundTruth: (scenarioId: string) => ["groundTruth", scenarioId] as const,
   /** Mutation key: the counterfactual scenarios submitted on a case. ["counterfactual"] matches every case. */
