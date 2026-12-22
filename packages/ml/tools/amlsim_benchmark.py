@@ -11,6 +11,7 @@ from importlib.metadata import version
 from amlsim_extract import DATASET_ID, external_path, file_info
 from amlsim_inputs import daily_ledger
 from amlsim_labels import midnight, read_jsonl
+from amlsim_selection import selected_graphsage
 from stratum_ml.evaluation.benchmark import run_graph_benchmark
 from stratum_ml.features import FEATURE_NAMES, FEATURE_VERSION, AccountFeatureBatch, AccountFeatureRow
 from stratum_ml.graphs.account_graph import AccountGraph
@@ -110,14 +111,8 @@ def run(extract_dir, label_dir, input_dir, output, review_budget, selection=None
     model_version = "amlsim-24k-graphsage-v1"
     if selection is not None:
         validation = json.loads(selection.read_bytes())
-        if (validation["mode"] != "amlsim_graphsage_validation_only"
-                or validation["provenance_sha256"] != hashes):
-            raise ValueError("GraphSAGE selection must come from validation on these frozen inputs")
-        chosen = validation["selected_graphsage_variant"]
-        candidate = validation["graphsage"][chosen]
-        if candidate["metrics"]["review_budget"] != review_budget:
-            raise ValueError("GraphSAGE selection used a different review budget")
-        config = GraphSAGEConfig(**candidate["config"])
+        chosen, settings = selected_graphsage(validation, hashes, review_budget)
+        config = GraphSAGEConfig(**settings)
         model_version = f"amlsim-24k-graphsage-{chosen}"
         hashes["graphsage_selection"] = file_info(selection)["sha256"]
     report = run_graph_benchmark(

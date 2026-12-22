@@ -41,3 +41,21 @@ python -B packages/ml/tools/compare_amlsim_test.py `
 ```
 
 The comparison checks the input and selection hashes, runtime, split coverage, and exact LightGBM reference metrics before reporting the three rankings. Each model must score the same test cohort at the same review budget. The selected test run uses the configuration chosen on validation without further tuning.
+
+## Test the top-100 validation winner
+
+Use the [top-100 validation report](amlsim-graphsage-validation.md#top-100-follow-up) to select the best standalone GraphSAGE. In this experiment it used balanced positive-class weighting, seven days of message history, and 80 epochs. The same frozen test cohort has already been evaluated for earlier models. This run compares configurations on that cohort.
+
+```powershell
+$top100Selection = Join-Path $root 'amlsim-24k-top100-validation.json'
+$balanced = Join-Path $root 'amlsim-24k-benchmark-balanced-7d-80epochs.json'
+python -B packages/ml/tools/amlsim_benchmark.py `
+  (Join-Path $root 'amlsim-24k-v1') `
+  (Join-Path $root 'amlsim-24k-labels-v1') `
+  (Join-Path $root 'amlsim-24k-inputs-v1') `
+  $balanced --review-budget 100 --graphsage-selection $top100Selection
+python -B packages/ml/tools/compare_amlsim_test.py `
+  (Join-Path $root 'amlsim-24k-benchmark-v1.json') $balanced $top100Selection --previous $selected
+```
+
+`--previous` compares against the earlier validation-selected GraphSAGE test report. The comparison verifies its selection hash and requires identical LightGBM metrics and test coverage across the reports.
