@@ -7,6 +7,7 @@
  * sent as investigation/feedback, which can only name the case: the form says
  * so, and that no account action is taken.
  */
+import { SnapshotsRetry } from "@/components/feedback/SnapshotsRetry";
 import { useMemo, useState } from "react";
 import { useBystanders } from "@/api/queries";
 import { EmptyState, ErrorState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
@@ -104,7 +105,7 @@ export function AegisView() {
             {runIsLater ? (
               <EmptyState title={`No AFCE run up to ${formatUtc(asOf)}`} hint="Assessments belong to a run. They appear once the replay reaches its snapshot." />
             ) : !runId && runsUnavailable ? (
-              <EmptyState title="Unavailable: AFCE run" hint={runsUnavailable} />
+              <EmptyState title="Unavailable: AFCE run" hint={runsUnavailable} action={<SnapshotsRetry />} />
             ) : !runId ? (
               <EmptyState title="No AFCE run for this case" hint="The case does not name its run yet (H-001)." />
             ) : bystanders.isLoading ? (

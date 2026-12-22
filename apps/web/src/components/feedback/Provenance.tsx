@@ -40,10 +40,16 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
 /**
  * A request failed. Not the same as an empty result, so it always says so.
  * Live mode: a route the API does not serve, or an answer outside the contract,
- * shows "Unavailable" with the reason and no retry; an API error shows the
- * server's code and message as sent.
+ * shows "Unavailable" with the reason, and Try again only when the source keeps
+ * that answer (`retryable`, live /snapshots); an API error shows the server's
+ * code and message as sent.
  */
 export function ErrorState({ what, onRetry, error }: { what: string; onRetry: () => void; error?: unknown }) {
+  // Try again also asks again for answers the source keeps (live: /snapshots).
+  const retry = () => {
+    getSource().refresh?.();
+    onRetry();
+  };
   if (isUnavailable(error)) {
     return (
       <div role="status" className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
@@ -51,6 +57,8 @@ export function ErrorState({ what, onRetry, error }: { what: string; onRetry: ()
           <strong>Unavailable</strong>: {what}
         </p>
         <p className="max-w-md break-words text-xs text-fg-muted">{error.message}</p>
+        {/* Only an answer the source keeps can change by asking again. */}
+        {error.retryable && <Button size="sm" variant="outline" className="mt-1" onClick={retry}>Try again</Button>}
       </div>
     );
   }
@@ -58,8 +66,7 @@ export function ErrorState({ what, onRetry, error }: { what: string; onRetry: ()
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
       <p className="text-sm text-fg">Couldn't load {what}</p>
       {isApiProblem(error) && <p className="max-w-md break-words font-mono text-xs text-fg-muted">{error.message}</p>}
-      {/* Try again also asks again for answers the source keeps (live: /snapshots). */}
-      <Button size="sm" variant="outline" onClick={() => { getSource().refresh?.(); onRetry(); }}>Try again</Button>
+      <Button size="sm" variant="outline" onClick={retry}>Try again</Button>
     </div>
   );
 }
@@ -90,11 +97,12 @@ export function StreamNotice() {
   );
 }
 
-export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
       <p className="text-sm text-fg">{title}</p>
       {hint && <p className="max-w-sm text-xs text-fg-muted">{hint}</p>}
+      {action && <div className="mt-1">{action}</div>}
     </div>
   );
 }

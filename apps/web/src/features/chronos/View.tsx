@@ -7,6 +7,7 @@
  * roles and run of the newest snapshot the replay has reached. Network Explorer
  * is the view that follows every transfer.
  */
+import { SnapshotsRetry } from "@/components/feedback/SnapshotsRetry";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Transaction } from "@/api/generated/contracts";
@@ -60,7 +61,8 @@ export function ChronosView() {
   const context = useCaseContext(caseId).data;
   const runs = context?.runs;
   const runId = shown && runs ? newestRun(runs, shown.as_of) : null;
-  const snapshotsFailed = useSnapshots().isError;
+  const snapshotsQuery = useSnapshots();
+  const snapshotsFailed = snapshotsQuery.isError;
   const { graph, around, ringSet, forcePositions } = useCaseGraph({
     transactions: (ringRecord && snapshotTransfers.data) || NO_TRANSFERS,
     ringId,
@@ -109,6 +111,7 @@ export function ChronosView() {
           <>
             <ProvenanceBadge kind="incomplete">Incomplete: loaded data only</ProvenanceBadge>
             <span className="font-mono text-xs text-fg-muted">{runId ? `run ${runId}` : context?.runsUnavailable ? "AFCE run: Unavailable" : "No AFCE run at this snapshot"}</span>
+            <SnapshotsRetry />
             <Button size="sm" variant="outline" onClick={() => setGraphTable((v) => !v)}>{graphTable ? "Graph" : "Table"}</Button>
           </>
         }
@@ -120,9 +123,10 @@ export function ChronosView() {
               snapshots[0]
                 ? `The first is ${snapshots[0].snapshot_id} at ${formatUtc(snapshots[0].as_of)}.`
                 : snapshotsFailed
-                  ? "Snapshots are Unavailable: the API's snapshots are outside the v1 contract (H-018)."
+                  ? `${snapshotsQuery.error.message}`
                   : "No snapshots are loaded."
             }
+            action={<SnapshotsRetry />}
           />
         ) : snapshotTransfers.isLoading ? (
           <LoadingState label={`Loading snapshot ${shown.snapshot_id}…`} />

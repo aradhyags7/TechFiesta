@@ -4,6 +4,7 @@
  * Observed and attributed amounts stay side by side and are never mixed, and
  * allocations are never added up, because some may be alternative hypotheses.
  */
+import { SnapshotsRetry } from "@/components/feedback/SnapshotsRetry";
 import { useMemo, useState } from "react";
 import { useAfceResult, useEvidence, useFlowAllocations, useSearchMetrics, useSnapshots } from "@/api/queries";
 import { EmptyState, ErrorState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
@@ -73,7 +74,7 @@ export function AfceView() {
       />
     );
   }
-  if (!runId && runsUnavailable) return <EmptyState title="Unavailable: AFCE run" hint={runsUnavailable} />;
+  if (!runId && runsUnavailable) return <EmptyState title="Unavailable: AFCE run" hint={runsUnavailable} action={<SnapshotsRetry />} />;
   if (!runId) {
     return (
       <EmptyState

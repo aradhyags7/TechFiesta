@@ -2,6 +2,7 @@
  * Right-hand context inspector. Reads the shared selection and shows ONLY
  * supplied values, with explicit "Unavailable" for anything missing.
  */
+import { SnapshotsRetry } from "@/components/feedback/SnapshotsRetry";
 import { X } from "lucide-react";
 import { useLocation } from "react-router";
 import { useCounterfactuals } from "@/api/mutations";
@@ -66,7 +67,7 @@ function Context() {
   return (
     <div className="rounded border border-border p-2 text-xs">
       <Row k="Ring" v={ringId ?? <Missing what="None" />} />
-      <Row k="Snapshot" v={snapshotId ?? <Missing what={noSnapshot(ringId, snapshotsFailed)} />} />
+      <Row k="Snapshot" v={snapshotId ?? <span className="inline-flex items-center gap-2"><Missing what={noSnapshot(ringId, snapshotsFailed)} />{ringId && snapshotsFailed && <SnapshotsRetry />}</span>} />
       {/* Same rule as the top bar: an open case whose run is unknown shows Unavailable. */}
       <Row k="Run" v={runId ?? <Missing what={runIsLater ? "After the replay time" : caseId ? "Unavailable" : "None"} />} />
     </div>
@@ -314,7 +315,7 @@ function RoleDetail({ role }: { role: RoleKey }) {
       <ProvenanceBadge kind="predicted">{role === "none" ? "No prediction" : "Predicted role"}</ProvenanceBadge>
       <div>
         <Row k="Ring" v={ringId ?? <Missing what="None" />} />
-        <Row k="Snapshot" v={snapshotId ?? <Missing what={noSnapshot(ringId, snapshotsFailed)} />} />
+        <Row k="Snapshot" v={snapshotId ?? <span className="inline-flex items-center gap-2"><Missing what={noSnapshot(ringId, snapshotsFailed)} />{ringId && snapshotsFailed && <SnapshotsRetry />}</span>} />
       </div>
       {!snapshotId ? null : isLoading || roles.isLoading ? (
         <Missing what="Loading…" />

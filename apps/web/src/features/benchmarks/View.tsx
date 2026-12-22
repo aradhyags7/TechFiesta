@@ -5,6 +5,7 @@
  * no metrics is a gap marked Unavailable, never a zero. ML results and run
  * context have no contract yet, so they are Unavailable.
  */
+import { SnapshotsRetry } from "@/components/feedback/SnapshotsRetry";
 import { useQueries } from "@tanstack/react-query";
 import { getSource } from "@/api/client";
 import type { AfceResult, SearchMetrics } from "@/api/generated/contracts";
@@ -70,7 +71,7 @@ export function BenchmarksView() {
           }
         >
           {empty ? (
-            <p className="p-3 text-sm">{empty}</p>
+            <div className="space-y-2 p-3 text-sm"><p>{empty}</p><SnapshotsRetry /></div>
           ) : failed ? (
             <ErrorState what="search metrics" onRetry={() => void failed.refetch()} error={failed.error} />
           ) : loading ? (

@@ -13,12 +13,20 @@ export const API_BASE = "/api/v1";
  */
 export class Unavailable extends Error {
   readonly kind = "unavailable";
+  /**
+   * True when asking again can change the answer because the source keeps it
+   * (live: /snapshots, until refresh()). Then the view offers Try again; a
+   * route that is not served, or a field outside the contract, does not.
+   */
+  readonly retryable: boolean;
   constructor(
     readonly what: string,
     readonly reason: string,
+    opts: { retryable?: boolean } = {},
   ) {
     super(`${what}: ${reason}`);
     this.name = "Unavailable";
+    this.retryable = opts.retryable ?? false;
   }
 }
 

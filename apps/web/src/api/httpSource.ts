@@ -12,7 +12,7 @@
 import type { DataSource } from "./source";
 import type { Case, Snapshot } from "./generated/contracts";
 import { checkAs, type SpecTypes } from "./liveChecks";
-import { ApiProblem, notServed, outsideContract, pageItems, requestJson, Unavailable } from "./http";
+import { ApiProblem, isUnavailable, notServed, outsideContract, pageItems, requestJson, Unavailable } from "./http";
 
 const enc = encodeURIComponent;
 const MAX_PAGES = 100;
@@ -85,7 +85,15 @@ export function createHttpSource(): DataSource {
   // after refresh() (Try again, a stream reconnect) or a mode switch (a new source).
   let snapshots: Promise<unknown[]> | null = null;
   const rawSnapshots = () => (snapshots ??= list("Snapshots", "/snapshots"));
-  const rows = async () => snapshotRows(await rawSnapshots());
+  /** Uses the kept answer. Its Unavailable is retryable: Try again asks again. */
+  const fromSnapshots = async <T,>(use: (raw: unknown[]) => T): Promise<T> => {
+    try {
+      return use(await rawSnapshots());
+    } catch (e) {
+      throw isUnavailable(e) && !e.retryable ? new Unavailable(e.what, e.reason, { retryable: true }) : e;
+    }
+  };
+  const rows = () => fromSnapshots(snapshotRows);
 
   return {
     mode: "live",
@@ -98,7 +106,7 @@ export function createHttpSource(): DataSource {
     getScenario: () => Promise.reject(notServed("Scenario")),
 
     async listSnapshots(): Promise<Snapshot[]> {
-      return checkAll("snapshot", "Snapshots", await rawSnapshots());
+      return fromSnapshots((raw) => checkAll("snapshot", "Snapshots", raw));
     },
 
     // GET /transactions answers an empty page for every as_of; it is not served.
@@ -132,7 +140,7 @@ export function createHttpSource(): DataSource {
       if (accountIds.length === 0) return [];
       const datasets = [...new Set((await rows()).map((r) => r.dataset_id))];
       if (datasets.length !== 1) {
-        throw new Unavailable("Risk scores", `the route needs one dataset_id and the snapshots name ${datasets.length}`);
+        throw new Unavailable("Risk scores", `the route needs one dataset_id and the snapshots name ${datasets.length}`, { retryable: true });
       }
       // The latest score at or before the replay time, or now. The API compares
       // as_of as text, so the replay time is sent exactly as its event gave it,

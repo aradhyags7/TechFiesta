@@ -11,7 +11,13 @@ export const caseQuery = (caseId: string) =>
   queryOptions({ queryKey: qk.case(caseId), queryFn: async () => (await src().getCase(caseId)) ?? null });
 export const candidateRingsQuery = (snapshotId?: string) =>
   queryOptions({ queryKey: qk.rings(snapshotId), queryFn: () => src().listCandidateRings(snapshotId) });
-export const snapshotsQuery = () => queryOptions({ queryKey: qk.snapshots(), queryFn: () => src().listSnapshots() });
+/**
+ * A failed snapshots answer is not fetched again when another view mounts
+ * (retryOnMount: false): the live source keeps it until Try again, a stream
+ * reconnect or a mode switch, which invalidate or clear the cache. Without this,
+ * each new observer refetched it and flipped the views from Unavailable to loading.
+ */
+export const snapshotsQuery = () => queryOptions({ queryKey: qk.snapshots(), queryFn: () => src().listSnapshots(), retryOnMount: false });
 export const casesQuery = () => queryOptions({ queryKey: qk.cases(), queryFn: () => src().listCases() });
 export const afceQuery = (runId: string) =>
   queryOptions({ queryKey: qk.afce(runId), queryFn: async () => (await src().getAfceResult(runId)) ?? null });

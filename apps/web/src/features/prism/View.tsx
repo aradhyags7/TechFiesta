@@ -7,6 +7,7 @@
  * The UI never works out a result or a difference. engine/counterfactual-result
  * carries run IDs and affected accounts only, so deltas are "not supplied".
  */
+import { SnapshotsRetry } from "@/components/feedback/SnapshotsRetry";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { CounterfactualRequest, CounterfactualResult } from "@/api/generated/contracts";
@@ -73,7 +74,7 @@ export function PrismView() {
       <div className="flex min-h-0 flex-col gap-3">
         <Panel title="New scenario" className="max-h-[55%]">
           {noBaseline || !runId ? (
-            <p className="p-3 text-xs text-fg-muted">{noBaseline}</p>
+            <div className="space-y-2 p-3 text-xs text-fg-muted"><p>{noBaseline}</p><SnapshotsRetry /></div>
           ) : (
             <ScenarioBuilder key={`${caseId}/${runId}`} runId={runId} accounts={accounts} ringSet={base.ringSet} next={() => nextScenarioId(qc)} onSubmit={onSubmit} />
           )}

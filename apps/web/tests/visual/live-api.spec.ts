@@ -29,6 +29,10 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 interface Mock {
   events: (lastEventId: string | null, n: number) => { status: number; body: string; contentType: string };
   noAuth?: boolean;
+  /** The /snapshots items; default: the backend's rows, which lack schema_version and graph_id. */
+  snapshots?: () => unknown[];
+  /** Counts /snapshots requests. */
+  onSnapshots?: () => void;
 }
 
 /** Answers every /api/v1 route as the backend does. Records event requests. */
@@ -45,7 +49,12 @@ async function mockApi(page: Page, mock: Mock) {
       return route.fulfill({ status: r.status, contentType: r.contentType, body: r.body });
     }
     if (path === "/api/v1/cases") return json(route, page1([caseRow]));
-    if (path === "/api/v1/snapshots") return json(route, page1([snapshotRow]));
+    if (path === "/api/v1/cases/SYN-CASE-1") return json(route, caseRow);
+    if (path === "/api/v1/evidence") return json(route, page1([]));
+    if (path === "/api/v1/snapshots") {
+      mock.onSnapshots?.();
+      return json(route, page1(mock.snapshots?.() ?? [snapshotRow]));
+    }
     if (path === "/api/v1/rings") return json(route, page1([]));
     return json(route, apiError("not_found", `Route '${path}' not found`), 404);
   });
@@ -116,6 +125,27 @@ test("a 401 stops the stream and shows the server's error", async ({ page }) => 
   await expect(page.getByText("Event stream disconnected.")).toBeVisible();
   await expect(page.getByText("HTTP 401 · unauthorized · Missing authenticated reviewer context (error body missing request_id)").first()).toBeVisible();
   await expect(page.locator("header").first().getByText("disconnected")).toBeVisible();
+});
+
+test("an unusable /snapshots answer offers Try again, which asks once more", async ({ page }) => {
+  let usable = false;
+  let asked = 0;
+  await mockApi(page, {
+    events: () => sse(""),
+    onSnapshots: () => asked++,
+    snapshots: () => [usable ? { ...snapshotRow, schema_version: "1.0.0", graph_id: "SYN-GRAPH-1" } : snapshotRow],
+  });
+  await goLive(page, 1);
+  await page.getByRole("button", { name: "Open in Network Explorer" }).first().click();
+  const inspector = page.getByRole("complementary", { name: "Context inspector" });
+  const retry = inspector.getByRole("button", { name: "Try again: snapshots" });
+  await expect(retry).toBeVisible({ timeout: 10_000 });
+  await expect(inspector.getByText("Unavailable", { exact: true }).first()).toBeVisible();
+  expect(asked).toBe(1);
+  usable = true;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  expect(asked).toBe(2);
 });
 
 test("without a server generation the stream is Unavailable and asks nothing", async ({ page }) => {
