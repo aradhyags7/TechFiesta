@@ -43,6 +43,8 @@ Requires Node 22+ and pnpm 10+.
 | Chronos (snapshot timeline, emergence marks, controls, graph per snapshot) | `src/features/chronos/View.tsx` | Working (D3 timeline, AntV G6); emergence timing awaiting Mayur (H-011) |
 | Spectra (role overlay, counts per snapshot, selectable roles) | `src/features/spectra/View.tsx` | Working (AntV G6) |
 | Aegis (exposure layer and panel, reviewer decision) | `src/features/aegis/View.tsx` | Working (AntV G6); bystander review values awaiting Shrikar (H-010) |
+| Prism (baseline and hypothetical graphs, scenario review, results tied to their run) | `src/features/prism/View.tsx` | Working on synthetic results (AntV G6 ×2); route, scenario IDs and deltas awaiting Aradhya and Shrikar (H-012) |
+| Stratum Lab (checked configuration, fixture-demo lifecycle, replay controls, evaluation mode) | `src/features/laboratory/View.tsx` | Working as a fixture demo; job status and ground-truth release awaiting Mayur and Shrikar (H-013) |
 | Every other view | `src/features/*/View.tsx` | Placeholder listing purpose, renderer, contracts and gaps |
 | Design tokens | `src/styles/globals.css`, `src/styles/tokens.ts` | Working |
 | Tests | `tests/unit/`, `tests/visual/` | Run `pnpm test` and `pnpm test:e2e` |
@@ -58,4 +60,4 @@ Requires Node 22+ and pnpm 10+.
 
 ## Not done yet (next milestones)
 
-Prism, Lab, Genome, Nexus, telemetry, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.
+Genome, Nexus, telemetry, HTTP/WebSocket `DataSource`. See the Claude Code prompt for the order.

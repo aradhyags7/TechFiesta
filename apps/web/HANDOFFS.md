@@ -470,3 +470,113 @@ Missing-data example (valid: an assessment with no reasons supplied, shown as "N
 - Chronos treats an emergence record as known from its `detected_at`. Before the replay reaches that time, it shows neither the estimated mark nor the detected one.
 - Aegis shows exposure as supplied, says that exposure is not involvement, and shows reasons as "None supplied (awaiting Mayur, H-011)".
 - Chronos shows the ring timeline as supplied, and says when a snapshot has no ring record.
+
+## H-012: a counterfactual route, scenario IDs, status, deltas and "no result"
+
+- **Owner:** Aradhya (Prism engine), with Shrikar (backend APIs)
+- **Status:** open
+- **Contract:** `engine/counterfactual-request`, `engine/counterfactual-result`, `contracts/api/README.md` (no counterfactual route is planned)
+
+**Problem.**
+
+- There is no planned route for sending an `engine/counterfactual-request` or getting its result.
+- The request needs a `scenario_id`, but nothing says who assigns it.
+- Nothing says how long a scenario takes, how to follow it, or whether it can be cancelled.
+- `engine/counterfactual-result` requires `simulated_run_id` and `affected_account_ids`, so there is no way to say "no result for this selection" apart from a failure.
+- The result carries no deltas. The workstation must not work them out, so Prism shows "Deltas: not supplied".
+
+**What we need.**
+
+1. A route to submit a request and to read its result.
+2. Who assigns `scenario_id`: the client, as Prism does now, or the server, as `POST /simulations` does.
+3. A status for a scenario that is not finished (for example pending, completed, failed), and whether it can be cancelled.
+4. A way to say that there is no result for this run and set of excluded accounts, distinct from a failure.
+5. Optional deltas, if the engine produces them: per account, in integer minor units with a currency, never added up across currencies or alternative hypotheses.
+6. Confirmation that the simulated run's `engine/afce-result` and allocations are served like any other run (`GET /analysis/afce/{run_id}`), on the baseline's snapshot.
+
+Field names below are suggestions.
+
+Valid example (a completed scenario with deltas supplied):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "SYN-CF-1",
+  "baseline_run_id": "R-001",
+  "simulated_run_id": "SYN-R-901",
+  "affected_account_ids": ["B", "M"],
+  "status": "completed",
+  "deltas": [{ "account_id": "B", "attributed_out_change_minor": -200000, "currency": "INR" }]
+}
+```
+
+Missing-data example (needs a schema change, because today `simulated_run_id` and `affected_account_ids` are required: no result for this selection, which Prism shows as "Unavailable", never as a made-up graph):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "SYN-CF-2",
+  "baseline_run_id": "R-001",
+  "status": "unavailable"
+}
+```
+
+**Until then.**
+
+- Prism makes scenario IDs in the browser (`SYN-CF-<n>`), one per submission.
+- The fixture source looks results up by baseline run and the set of excluded accounts, in any order. Only two synthetic results exist, both on R-001: excluding M (SYN-R-901) and excluding C (SYN-R-902). Any other selection, and every selection on SYN-R-002, has none and shows "Unavailable".
+- A scenario is shown only against the run it was submitted with. A result that arrives after the case or the run changed is ignored.
+- Deltas show as "Not supplied".
+
+## H-013: following a simulation job, and releasing ground truth for evaluation
+
+- **Owner:** Mayur (simulation), with Shrikar (backend APIs)
+- **Status:** open
+- **Contract:** `simulation/configuration`, `simulation/simulation-result`, `simulation/ground-truth`, `contracts/interfaces/simulation-to-engine.md`, `contracts/api/README.md` (`POST /simulations`)
+
+**Problem.**
+
+- `POST /simulations` is planned to answer 202 with a `scenario_id`, but no route says how the job is going, whether it failed, or where its `simulation/simulation-result` is.
+- `simulation-to-engine.md` says to withhold the planted ground truth for independent evaluation, but no route or rule says when it may be released, or to whom.
+
+**What we need.**
+
+1. A status route for a simulation job (for example `GET /simulations/{scenario_id}`): queued, running, completed or failed, with the result once completed.
+2. Whether running the same configuration again gives the same dataset, and who assigns `dataset_id`.
+3. An approved way to release ground truth for evaluation: the route, who may call it, and the condition, for example only after detection output for that scenario has been recorded. Confirmation that detection services never receive it.
+4. Optionally, a way to record the captured detection output on the server, so that an evaluation can be checked later.
+
+Field names below are suggestions.
+
+Valid example (a completed job):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "SCN-layered-01",
+  "status": "completed",
+  "result": {
+    "schema_version": "1.0.0",
+    "scenario_id": "SCN-layered-01",
+    "dataset_id": "synthetic-demo-01",
+    "event_count": 17,
+    "synthetic": true
+  }
+}
+```
+
+Missing-data example (valid: a running job has no result yet, which the Lab shows as waiting, never as a guessed event count):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "SCN-layered-02",
+  "status": "running"
+}
+```
+
+**Until then.**
+
+- The Lab says "Fixture demo: no backend job was started". Its lifecycle is three static steps: configuration checked, handled by the fixture, then the synthetic result or "Unavailable". The fixture answers one configuration: SCN-layered-01, seed 7, 17 events.
+- Ground truth is loaded only in the Lab's evaluation mode, after detection output is captured and the toggle is turned on. It is hidden and dropped from the cache when the case or dataset changes, when output is captured again, and when the Lab is left. A unit test fails if any other module uses it.
+- The comparison lists both sides with "also in the other list" markers and computes no precision, recall or score.
