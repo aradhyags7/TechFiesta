@@ -1,0 +1,17 @@
+[package]
+name = "stratum-prism"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+stratum-core.workspace = true
+stratum-flow.workspace = true
+stratum-afce = { path = "../stratum-afce" }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+
+[dev-dependencies]
+stratum-data.workspace = true
+stratum-graph.workspace = true

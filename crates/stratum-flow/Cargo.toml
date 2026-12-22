@@ -1,0 +1,12 @@
+[package]
+name = "stratum-flow"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+stratum-core.workspace = true
+stratum-graph.workspace = true
+
+[dev-dependencies]
+stratum-data.workspace = true

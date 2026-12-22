@@ -1,0 +1,75 @@
+{
+  "batch": [
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "TX-01",
+      "dataset_id": "synthetic-01",
+      "source_account_id": "A",
+      "destination_account_id": "B",
+      "amount_minor": 10000000,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:00:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "TX-02",
+      "dataset_id": "synthetic-01",
+      "source_account_id": "B",
+      "destination_account_id": "C",
+      "amount_minor": 9000000,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:05:00Z"
+    }
+  ],
+  "manifest": {
+    "dataset_id": "synthetic-01",
+    "graph": {
+      "schema_version": "1.0.0",
+      "graph_id": "G1",
+      "account_ids": [
+        "A",
+        "B",
+        "C"
+      ],
+      "transaction_ids": [
+        "TX-01",
+        "TX-02"
+      ],
+      "as_of": "2026-01-01T10:05:00Z"
+    },
+    "snapshot": {
+      "schema_version": "1.0.0",
+      "graph_id": "G1",
+      "snapshot_id": "S1",
+      "as_of": "2026-01-01T10:05:00Z"
+    }
+  },
+  "request": {
+    "schema_version": "1.0.0",
+    "run_id": "R1",
+    "snapshot_id": "S1",
+    "ring_id": "C1",
+    "seed_transaction_ids": [
+      "TX-01"
+    ],
+    "max_states": 100
+  },
+  "config": {
+    "candidate": {
+      "schema_version": "1.0.0",
+      "snapshot_id": "S1",
+      "ring_id": "C1",
+      "account_ids": [
+        "A",
+        "B"
+      ],
+      "score": 0.82
+    },
+    "observed_at": "2026-01-01T10:06:00Z",
+    "depth": 3,
+    "gap_seconds": 600,
+    "horizon_seconds": 1200,
+    "max_paths": 50,
+    "overlap_bps": 5000
+  }
+}

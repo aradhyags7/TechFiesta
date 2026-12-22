@@ -1,0 +1,40 @@
+{
+  "scenario": {
+    "schema_version": "1.0.0",
+    "scenario_id": "SYN-1",
+    "dataset_id": "synthetic-01",
+    "synthetic": true
+  },
+  "configuration": {
+    "schema_version": "1.0.0",
+    "scenario_id": "SYN-1",
+    "seed": 42,
+    "event_count": 2
+  },
+  "generator_version": "fixture-1",
+  "opening_balances": [
+    {"account_id": "A", "currency": "INR", "amount_minor": 2000},
+    {"account_id": "B", "currency": "INR", "amount_minor": 0},
+    {"account_id": "C", "currency": "INR", "amount_minor": 0}
+  ],
+  "transfers": [
+    {
+      "sequence": 2,
+      "timestamp": "2026-01-01T10:00:00Z",
+      "source_account_id": "B",
+      "destination_account_id": "C",
+      "currency": "INR",
+      "min_minor": 800,
+      "max_minor": 800
+    },
+    {
+      "sequence": 1,
+      "timestamp": "2026-01-01T10:00:00Z",
+      "source_account_id": "A",
+      "destination_account_id": "B",
+      "currency": "INR",
+      "min_minor": 1000,
+      "max_minor": 1500
+    }
+  ]
+}
