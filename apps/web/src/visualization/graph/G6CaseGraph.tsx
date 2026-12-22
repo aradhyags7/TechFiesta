@@ -34,6 +34,8 @@ export interface CaseGraphProps {
   label: string;
   /** Extra marks on some accounts, such as Aegis exposure. Never colour alone: a text badge and the button's name. */
   marks?: ReadonlyMap<string, AccountMark>;
+  /** "simulated": a hypothetical graph (Prism). Attributed transfers take the simulated colour. */
+  tone?: "simulated";
 }
 
 export interface AccountMark {
@@ -41,6 +43,8 @@ export interface AccountMark {
   badge: string;
   /** Added to the account's accessible name. */
   label: string;
+  /** Badge colour. Default: the bystander colour. */
+  fill?: string;
 }
 
 const NO_MARKS: ReadonlyMap<string, AccountMark> = new Map();
@@ -53,7 +57,7 @@ const PADDING = 48;
 const FAR_ZOOM = 0.6;
 
 export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void }) {
-  const { graph, positions, mode, highlight, ringAccounts, hidden, fitKey, label, marks = NO_MARKS } = props;
+  const { graph, positions, mode, highlight, ringAccounts, hidden, fitKey, label, marks = NO_MARKS, tone } = props;
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const g6 = useRef<Graph | null>(null);
@@ -62,8 +66,8 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
   const select = useInvestigation((s) => s.select);
 
   const data = useMemo(
-    () => toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks }, selection),
-    [graph, positions, mode, highlight, ringAccounts, hidden, marks, selection],
+    () => toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }, selection),
+    [graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, selection],
   );
   const latest = useRef({ data, fitKey, props });
   const redraw = useRef(() => {});
@@ -212,11 +216,12 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
   );
 }
 
-type Drawn = Pick<CaseGraphProps, "graph" | "positions" | "mode" | "highlight" | "ringAccounts" | "hidden"> & {
+type Drawn = Pick<CaseGraphProps, "graph" | "positions" | "mode" | "highlight" | "ringAccounts" | "hidden" | "tone"> & {
   marks: ReadonlyMap<string, AccountMark>;
 };
 
-function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks }: Drawn, selection: Selection): GraphData {
+function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }: Drawn, selection: Selection): GraphData {
+  const attributedColor = tone === "simulated" ? color.simulated : color.accent;
   const width = edgeWidthScale(graph.edges);
   const curve = parallelCurves(graph.edges);
   const nodes = graph.nodes.flatMap((n): NodeData[] => {
@@ -227,7 +232,7 @@ function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks }
     const mark = marks.get(n.id);
     const badges = [
       ...(more === undefined ? [] : [{ text: `+${more}`, placement: "right-top" as const }]),
-      ...(mark ? [{ text: mark.badge, placement: "top" as const, backgroundFill: color.bystander }] : []),
+      ...(mark ? [{ text: mark.badge, placement: "top" as const, backgroundFill: mark.fill ?? color.bystander }] : []),
     ];
     return [
       {
@@ -271,7 +276,7 @@ function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks }
     const selected = isSelected(selection, "transaction", e.id);
     const bright = selected || !!highlight?.transactions.has(e.id);
     const attributed = mode === "flow" && e.allocatedMinor !== undefined;
-    const stroke = bright || attributed ? color.accent : color.unknown;
+    const stroke = bright ? color.accent : attributed ? attributedColor : color.unknown;
     return [
       {
         id: e.id,

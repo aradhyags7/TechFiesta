@@ -22,7 +22,9 @@ interface Props {
   pulseEdgeIds?: ReadonlySet<string>;
   label?: string;
   /** Extra text on some accounts, such as Aegis exposure. */
-  marks?: ReadonlyMap<string, { badge: string; label: string }>;
+  marks?: ReadonlyMap<string, { badge: string; label: string; fill?: string }>;
+  /** "simulated": a hypothetical graph (Prism). */
+  tone?: "simulated";
 }
 
 interface Pos { x: number; y: number }
@@ -48,7 +50,7 @@ function useLayout(graph: GraphVM, width: number, height: number) {
   }, [key, width, height]);
 }
 
-export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, pulseEdgeIds, label = "Account network", marks }: Props) {
+export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, pulseEdgeIds, label = "Account network", marks, tone }: Props) {
   const pos = useLayout(graph, width, height);
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
@@ -83,7 +85,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
           <g key={e.id}>
             <line
               x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-              stroke={sel || pulse ? color.accent : showAlloc ? color.accent : color.border}
+              stroke={sel || pulse ? color.accent : showAlloc ? (tone === "simulated" ? color.simulated : color.accent) : color.border}
               strokeOpacity={mode === "flow" && !showAlloc ? 0.35 : 1}
               strokeWidth={width01(e.observedMinor)}
               markerEnd={sel ? "url(#arrow-sel)" : "url(#arrow)"}
@@ -127,7 +129,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
               {n.id}
             </text>
             {marks?.get(n.id) && (
-              <text y={-r - 6} textAnchor="middle" fontSize={10} fill={color.bystander}>
+              <text y={-r - 6} textAnchor="middle" fontSize={10} fill={marks.get(n.id)!.fill ?? color.bystander}>
                 {marks.get(n.id)!.badge}
               </text>
             )}

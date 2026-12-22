@@ -14,7 +14,7 @@ export function CaseGraph(props: CaseGraphProps) {
   if (!works) {
     return (
       <div className="relative h-full" data-testid="svg-fallback">
-        <PreviewGraph graph={props.graph} mode={props.mode} label={props.label} pulseEdgeIds={props.highlight?.transactions} marks={props.marks} />
+        <PreviewGraph graph={props.graph} mode={props.mode} label={props.label} pulseEdgeIds={props.highlight?.transactions} marks={props.marks} tone={props.tone} />
         <div className="absolute top-3 right-3">
           <ProvenanceBadge kind="incomplete">Simplified view: parallel transfers overlap, use the table</ProvenanceBadge>
         </div>

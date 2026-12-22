@@ -133,3 +133,21 @@ export function buildGraphVM(input: {
   }
   return { nodes: [...nodes.values()], edges };
 }
+
+/**
+ * Prism's hypothetical graph: the same accounts and observed transfers as the
+ * baseline, with the attributed amounts of another run (the simulated one). No
+ * score or role is carried over, because a counterfactual result supplies none.
+ * Returns a new graph; the baseline is never changed.
+ */
+export function withRun(base: GraphVM, allocations: readonly FlowAllocation[]): GraphVM {
+  const alloc = allocationsByTransaction(allocations);
+  return {
+    nodes: base.nodes.map((n) => ({ id: n.id, degree: n.degree })),
+    edges: base.edges.map((e) => {
+      const list = alloc.get(e.id);
+      const a = singleAllocation(list, e.currency);
+      return { ...e, allocatedMinor: a?.amount_minor, allocationId: a?.allocation_id, allocationCount: list?.length ?? 0 };
+    }),
+  };
+}

@@ -3,6 +3,8 @@
  * supplied values, with explicit "Unavailable" for anything missing.
  */
 import { X } from "lucide-react";
+import { useLocation } from "react-router";
+import { useCounterfactuals } from "@/api/mutations";
 import { useInvestigation } from "@/stores/investigation";
 import { useAccountRoles, useAfceResult, useBystanders, useCase, useEvidence, useFlowAllocations, useRiskScores } from "@/api/queries";
 import { formatMinor } from "@/utils/money";
@@ -93,6 +95,7 @@ function AccountDetail({ id }: { id: string }) {
         <Row k="Role" v={role ? `${roleStyle[role.role].glyph} ${roleStyle[role.role].label}` : noRole} />
         <Row k="Confidence" v={role ? role.confidence.toFixed(2) : noRole} />
       </div>
+      <ScenarioNote id={id} />
       {bystanders.isLoading && <Missing what="Loading bystander review…" />}
       {bystander && (
         <div className="rounded border border-bystander/40 p-2">
@@ -102,6 +105,31 @@ function AccountDetail({ id }: { id: string }) {
           <p className="mt-1 text-[11px] text-fg-muted">Exposure is not involvement. It does not show that this account took part.</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Prism only: what the shown scenario's result says about this account. Only
+ * for a result on the run the baseline shows, and only the supplied lists.
+ */
+function ScenarioNote({ id }: { id: string }) {
+  const onPrism = useLocation().pathname === "/prism";
+  const caseId = useInvestigation((s) => s.caseId);
+  const scenarioId = useInvestigation((s) => s.scenarioId);
+  const { runId } = useCaseAtCursor();
+  const scenario = useCounterfactuals(caseId).find((s) => s.request.scenario_id === scenarioId);
+  const outcome = scenario?.outcome;
+  if (!onPrism || !scenario || outcome?.kind !== "result" || scenario.request.run_id !== runId) return null;
+  const excluded = scenario.request.excluded_account_ids.includes(id);
+  const affected = outcome.result.affected_account_ids.includes(id);
+  return (
+    <div className="space-y-1 rounded border border-dashed border-simulated p-2">
+      <ProvenanceBadge kind="simulated">Hypothetical · simulated · synthetic</ProvenanceBadge>
+      <Row k="Scenario" v={scenario.request.scenario_id} />
+      <Row k="Simulated run" v={outcome.result.simulated_run_id} />
+      <Row k="In this scenario" v={excluded ? (affected ? "Excluded, listed as affected" : "Excluded") : affected ? "Listed as affected" : "Not listed"} />
+      <p className="text-[11px] text-fg-muted">The score and role above are the baseline's. The counterfactual result supplies none.</p>
     </div>
   );
 }
