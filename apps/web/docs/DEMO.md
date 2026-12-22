@@ -26,7 +26,7 @@ Views are opened from the left navigation. Do not reload between steps.
 | 1 | **Stratum Lab.** Enter `scenario_id` = `SCN-layered-01`, `seed` = `8`, `event_count` = `17`, then **Request simulation**. | "Fixture demo: no backend job was started". The request steps end with "The fixture has no result for this configuration". |
 | | Change `seed` to `7`, then **Request simulation** again. | "Synthetic result: scenario SCN-layered-01". The **Reveal ground truth (evaluation mode)** switch stays disabled, and no evaluation comparison appears. |
 | 2 | **Replay.** In the bottom bar, set **Speed** to 8×, then **Play replay**. Wait. | The bottom bar ends at `status: ended`, `as-of: 11:00:00 UTC`, `events: 17`. The last transfer is at 10:58; the clock then runs on to the last snapshot. |
-| 3 | **Command Center**, then **Open in Network Explorer** on the first case. | The address ends in `/explorer?case_id=CASE-001`, the top bar says `case: CASE-001`, and the graph is ring SYN-C1. |
+| 3 | **Command Center**, then **Open in Network Explorer** on the first case. | The address ends in `/explorer?case_id=CASE-001`, the top bar says `case: CASE-001`, and the graph is ring SYN-C1. Wait for all three before you go on: a view opened sooner has no case. |
 | 4 | **AFCE Reconstruction.** Click row **AL-005** in the Allocations table. | Run `R-001`. The inspector shows AL-005 with ₹2,35,000.00 observed and ₹1,80,000.00 attributed, as two separate amounts. |
 | 5 | **Spectra Roles.** Click **Table**. | The roles table lists an "Unknown" role. Account Y3's row says "— No role supplied". |
 | 6 | **Aegis Bystanders.** | Account M: exposure ₹2,000.00, review required. The assessments say "Exposure is not involvement." |
