@@ -115,7 +115,7 @@ export function ChronosView() {
       >
         {!shown ? (
           <EmptyState
-            title="No snapshot reached yet"
+            title={snapshotsFailed ? "Unavailable: snapshot" : "No snapshot reached yet"}
             hint={
               snapshots[0]
                 ? `The first is ${snapshots[0].snapshot_id} at ${formatUtc(snapshots[0].as_of)}.`
