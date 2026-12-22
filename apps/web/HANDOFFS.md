@@ -5,7 +5,7 @@ Contract gaps that block or limit the workstation. Each entry is a request to th
 ## H-001: link a case to its AFCE run
 
 - **Owner:** Shrikar (backend APIs), with Aradhya, whose engine produces the runs
-- **Status:** open
+- **Status:** answered on `origin/backend` (f315b10), not on main yet: `investigation/case` has an optional `run_id`, and `GET /cases` returns it. Our types keep it in `src/api/backendContracts.ts` until the schema reaches main. The workstation still finds runs through the case's evidence, which needs snapshot times (H-018 §1).
 - **Schema:** `contracts/schemas/v1/investigation/case.schema.json`
 
 **Problem.** `investigation/case` has no `run_id`, and it does not allow extra fields, so the API cannot say which AFCE run a case is based on. The workstation needs the run to load attributed amounts, search metrics and bystander assessments.
@@ -57,7 +57,7 @@ Invalid example (an empty string is not a run ID):
 ## H-002: event stream format and connection status
 
 - **Owner:** Shrikar (replay transport)
-- **Status:** open
+- **Status:** partly answered on `origin/backend` (f315b10), not on main yet: SSE on `GET /api/v1/events?generation=N`, an `events/envelope` schema, `Last-Event-ID` resume and `: keepalive` heartbeats. The workstation reads it (`src/visualization/simulation/liveReplay.ts`) and shows reconnecting, stale and stopped states. Still open: finding a generation, seeking, payload schemas and a distinct resume error (H-018 §5).
 - **Contract:** `contracts/events/README.md`
 
 **Problem.** The README lists the channels and envelope fields, but there is no JSON Schema, no chosen transport (WebSocket or SSE) and no way to learn that a stream is lost. The workstation has a "disconnected" state ready, but only a real stream can trigger it.
@@ -152,7 +152,7 @@ Missing-data example (valid: the 10:01 bucket has not been processed, so it is l
 ## H-004: earlier risk scores for replay
 
 - **Owner:** Shrikar (backend APIs), with Harsh, whose models produce the scores
-- **Status:** open
+- **Status:** answered on `origin/backend` (f315b10), not on main yet: `GET /risk-scores?account_ids&as_of&dataset_id` returns the latest score per account as of a time, and marks accounts with none as `status: "missing"`. The workstation leaves those out; it never shows them as 0. The extra fields need a schema (H-018 §2).
 - **Schema:** `contracts/schemas/v1/ml/risk-score.schema.json` (no change needed)
 
 **Problem.** A replay must not show a score dated after its cursor. If the API returns only the newest score for each account, every account stays unscored for most of the replay. The contract has `as_of`, but nothing says whether earlier scores are kept or returned.
@@ -179,7 +179,7 @@ Missing-data example (valid: nothing was scored by then, so the list is empty ra
 ## H-005: feedback decisions and the reviewer's identity
 
 - **Owner:** Shrikar (backend APIs). Harsh's `packages/ml/integration-handoff.md` also asks for this to be settled.
-- **Status:** open
+- **Status:** answered on `origin/backend` (f315b10), not on main yet: `POST /cases/{case_id}/feedback` takes only `{"decision": "approve" | "clear"}`, takes the reviewer from auth, and returns the audit event. Neither decision changes accounts or the case status. Live mode sends only the decision and shows the reviewer the server recorded.
 - **Schema:** `contracts/schemas/v1/investigation/feedback.schema.json`
 
 **Problem.** `decision` accepts any text, so the workstation cannot know which decisions the backend supports or what each one does to the case status. `reviewer_id` is required, but nothing says where it comes from, so a reviewer can type any ID.
@@ -218,7 +218,7 @@ Missing-data example (invalid: without `reviewer_id` the decision cannot be audi
 ## H-006: case list and case history
 
 - **Owner:** Shrikar (backend APIs)
-- **Status:** open
+- **Status:** partly answered on `origin/backend` (f315b10), not on main yet: `GET /cases` lists cases with a cursor (up to 100 a page). Still open: a route for a case's earlier decisions (the repository has `list_audit_events`, but no route serves it).
 - **Contract:** `contracts/api/README.md`
 
 **Problem.** The planned routes return one case by ID. The case queue needs a list, and reviewers need to see earlier decisions on a case. Only the audit event for a decision just submitted can be shown today.
@@ -584,7 +584,7 @@ Missing-data example (valid: a running job has no result yet, which the Lab show
 ## H-014: descriptor feature names, link timing and evidence, and operations
 
 - **Owner:** Mayur (fingerprints, links, chronology)
-- **Status:** open
+- **Status:** partly answered on `origin/backend` (f315b10), not on main yet: `GET /network-links` gives each link a `snapshot_id` and `run_id`, which says when it was seen, and `GET /operations` exists. Still open: descriptor feature names (no fingerprint route yet), and the new link fields need a schema (H-018 §2).
 - **Contract:** `intelligence/fingerprint`, `intelligence/network-link`, `intelligence/operation`, `contracts/api/README.md`
 
 **Problem.**
@@ -783,8 +783,8 @@ The workstation now has a live mode that calls the v1 API through a local proxy.
 |---|---|---|---|
 | `GET /snapshots` | `domain/snapshot` | `schema_version`, `graph_id` | Snapshots are Unavailable, and so are the replay cursor and every view that depends on a snapshot time |
 | `GET /rings/{ring_id}/roles` | `intelligence/account-role` | `schema_version` | Roles are Unavailable |
-| `GET /analysis/afce/{run_id}` | `engine/afce-result` | the route returns a wrapper (`result`, `metrics`, `bystander_assessments`) instead of the schema | The workstation reads the three parts out of the wrapper (see below) |
-| same, `metrics` | `engine/search-metrics` | `schema_version`, `run_id` inside `metrics` | `run_id` is taken from the wrapper; `schema_version` is missing, so search metrics are Unavailable |
+| `GET /analysis/afce/{run_id}` | `engine/afce-result` | the route returns a wrapper (`result`, `metrics`, `bystander_assessments`) instead of the schema | The AFCE result is read from the wrapper's own `schema_version`, `run_id` and `snapshot_id` plus the fields in `result`; the other two parts are checked as they are |
+| same, `metrics` | `engine/search-metrics` | `schema_version`, `run_id` inside `metrics` | Search metrics are Unavailable. Nothing is copied in from the wrapper |
 | same, `bystander_assessments[]` | `intelligence/bystander-assessment` | `schema_version`, `run_id` on each item | Bystander assessments are Unavailable |
 | every error body | `common/error` | `request_id` | The code and message are shown, with "request_id missing" |
 
@@ -811,6 +811,10 @@ What the route returns today (invalid: no `schema_version`, no `graph_id`):
 ```
 
 Either add the missing fields, or change the schemas in a reviewed contract PR so that they are optional. For `GET /analysis/afce/{run_id}`, either return `engine/afce-result` as the planned table in `contracts/api/README.md` says, or publish the wrapper as a schema.
+
+Because snapshot times are Unavailable, the workstation cannot place a case's runs in time: a case still opens, but its run shows as Unavailable, and so does everything that needs the run (attributed amounts, search metrics, bystanders, Prism's baseline).
+
+`GET /rings/{ring_id}/timeline` returns one `intelligence/timeline` per snapshot and run, but the workstation needs one per ring. When there is more than one it shows Unavailable rather than pick one. Please say which record is current, or return one.
 
 ### 2. Extra fields that the schemas do not allow
 
@@ -887,6 +891,15 @@ There is no way to start the server from the repository yet:
 - There is no CORS support. The workstation uses a Vite dev proxy, which is fine for development; please say how the API and the web app will be served together later.
 
 Suggestion: `python -m stratum_api.dev_server --host 127.0.0.1 --port 8000 --seed synthetic`, using `TestAuthProvider`, a connection per thread (or `check_same_thread=False` with a lock), and a synthetic dataset with `SYN-` IDs that covers every read route and a few events.
+
+What we saw when we ran `create_wsgi_app` from an export of `f315b10` on 127.0.0.1, unchanged, with synthetic data, a threaded `wsgiref` server and one connection opened with `check_same_thread=False`:
+
+- Two reads at the same moment on that one connection failed with `sqlite3.InterfaceError: bad parameter or other API misuse`, and the request answered 500. A connection per request (or a lock) is needed.
+- That 500 body is `wsgiref`'s plain text, not a `common/error`.
+- The event stream sets `Connection: keep-alive`. `wsgiref` rejects hop-by-hop headers with an `AssertionError` unless Python runs with `-O`. Please drop the header, or name the server the API should run on.
+- `LineageRepository` has no insert methods for candidate rings, account roles, timelines, bystander assessments, network links or operations, so a seed has to write those tables directly.
+
+Everything else answered as the code says: the 401 without the header, paging, the AFCE wrapper, `missing` risk scores, SSE replay from the start of a generation, resume after `Last-Event-ID`, and the 400 for an unknown one.
 
 ### 7. Authentication
 
