@@ -23,7 +23,7 @@ const series = (samples: TelemetrySample[], pick: (s: TelemetrySample) => number
     return v === null ? [] : [[s.t, v] as Point];
   });
 
-const Measured = () => <ProvenanceBadge kind="observed">Measured in this browser</ProvenanceBadge>;
+const Measured = () => <ProvenanceBadge kind="observed">Measured</ProvenanceBadge>;
 
 export function TelemetryView() {
   const t = useBrowserTelemetry();
@@ -43,7 +43,7 @@ export function TelemetryView() {
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto p-3">
       <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
         <Badge>Event stream: {streamLabel[stream]}</Badge>
-        <Measured />
+        <ProvenanceBadge kind="observed">Measured in this browser</ProvenanceBadge>
         <span className="text-fg-muted">
           {t.sampling ? `Sampling once a second while this view is open, last ${WINDOW_SAMPLES} s.` : "Paused while the tab is hidden."} Nothing here is sent anywhere.
         </span>
@@ -58,7 +58,7 @@ export function TelemetryView() {
         <Panel title="JS heap" actions={t.memory ? <Measured /> : <ProvenanceBadge kind="unavailable" />}>
           {t.memory ? chart(heap, "line", "Used JS heap, measured", "MB") : <EmptyState title={NOT_SUPPORTED} hint="performance.memory is reported by Chromium-based browsers only." />}
         </Panel>
-        <Panel title={`Replay display buffer (limit ${bufferLimit})`} actions={<Measured />}>
+        <Panel title={`Replay buffer (limit ${bufferLimit})`} actions={<Measured />}>
           {chart(buffer, "line", "Events in the replay display buffer", "events")}
         </Panel>
         <Panel title="Replay events applied" actions={<Measured />}>

@@ -77,8 +77,8 @@ export function AlignedBars({ labels, series, label }: Props) {
           </li>
         ))}
       </ul>
-      <div ref={host} className="relative px-1">
-        <svg width={width} height={height} role="img" aria-label={`${label}. ${labels.length} positions for ${series.map((s) => s.id).join(", ")}. Values as supplied. Open the table for each value.`}>
+      <div ref={host} className="relative">
+        <svg width={width} height={height} className="block" role="img" aria-label={`${label}. ${labels.length} positions for ${series.map((s) => s.id).join(", ")}. Values as supplied. Open the table for each value.`}>
           <g aria-hidden>
             {ticks.map((t) => (
               <g key={t}>

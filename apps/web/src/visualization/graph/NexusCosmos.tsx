@@ -66,7 +66,7 @@ export default function NexusCosmos({ graph, focus, openRing, onPick, onFail }: 
       pointDefaultSize: 26,
       linkDefaultWidth: 2,
       linkDefaultArrows: true,
-      linkArrowsSizeScale: 1.2,
+      linkArrowsSizeScale: 2.5,
       curvedLinks: true,
       linkDashLength: 8,
       linkDashGap: 6,
@@ -120,7 +120,7 @@ export default function NexusCosmos({ graph, focus, openRing, onPick, onFail }: 
 
   return (
     <div className="relative h-full w-full overflow-hidden" role="group" aria-label={graphLabel(graph)}>
-      <div ref={host} className="absolute inset-0" data-testid="nexus-cosmos" data-ready={ready && graph.rings.length > 0} />
+      <div ref={host} className="absolute inset-0 [&_canvas]:block [&_canvas]:h-full [&_canvas]:w-full" data-testid="nexus-cosmos" data-ready={ready && graph.rings.length > 0} />
       <div ref={labels} className="pointer-events-none absolute inset-0 overflow-hidden">
         {graph.rings.map((r) => (
           <span key={r.id} data-ring={r.id} className="absolute top-0 left-0" style={{ transform: "translate(-999px, -999px)" }}>

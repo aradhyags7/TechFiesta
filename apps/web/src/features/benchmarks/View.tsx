@@ -74,9 +74,9 @@ export function BenchmarksView() {
             <LoadingState />
           ) : (
             <div className="grid grid-cols-2 gap-3 p-3">
-              <figure className="h-64 rounded border border-border">
-                <figcaption className="px-3 pt-2 text-xs text-fg-muted">Explored and pruned, per run</figcaption>
-                <CategoryBarChart
+              <figure className="flex h-72 flex-col rounded border border-border">
+                <figcaption className="px-3 pt-2 text-xs text-fg-muted">Explored and pruned, per run (count)</figcaption>
+                <div className="min-h-0 flex-1"><CategoryBarChart
                   label="Explored and pruned per run"
                   unit="count"
                   categories={ids}
@@ -84,16 +84,16 @@ export function BenchmarksView() {
                     { name: "explored", color: seriesPalette[0], values: m.map((x) => x?.explored ?? null) },
                     { name: "pruned", color: seriesPalette[1], values: m.map((x) => x?.pruned ?? null) },
                   ]}
-                />
+                /></div>
               </figure>
-              <figure className="h-64 rounded border border-border">
-                <figcaption className="px-3 pt-2 text-xs text-fg-muted">Elapsed time, per run</figcaption>
-                <CategoryBarChart
+              <figure className="flex h-72 flex-col rounded border border-border">
+                <figcaption className="px-3 pt-2 text-xs text-fg-muted">Elapsed time, per run (ms)</figcaption>
+                <div className="min-h-0 flex-1"><CategoryBarChart
                   label="Elapsed time per run"
                   unit="ms"
                   categories={ids}
                   series={[{ name: "elapsed_ms", color: seriesPalette[0], values: m.map((x) => x?.elapsed_ms ?? null) }]}
-                />
+                /></div>
               </figure>
             </div>
           )}

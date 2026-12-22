@@ -54,9 +54,9 @@ export function CategoryBarChart({ categories, series, label, unit }: Props) {
       {
         animation: false,
         grid: { left: 56, right: 16, top: many ? 32 : 16, bottom: 28 },
-        legend: many ? { top: 4, left: 8, itemWidth: 10, itemHeight: 10, textStyle: { color: color.fg, fontSize: 11 } } : { show: false },
+        legend: many ? { top: 4, right: 8, itemWidth: 10, itemHeight: 10, textStyle: { color: color.fg, fontSize: 11 } } : { show: false },
         xAxis: { type: "category", data: categories, axisLabel: axisText, axisLine: { lineStyle: { color: color.border } }, axisTick: { show: false } },
-        yAxis: { type: "value", name: unit, nameTextStyle: axisText, axisLabel: axisText, splitLine: { lineStyle: { color: color.border } } },
+        yAxis: { type: "value", axisLabel: axisText, splitLine: { lineStyle: { color: color.border } } },
         tooltip: {
           trigger: "axis",
           axisPointer: { type: "shadow" },
