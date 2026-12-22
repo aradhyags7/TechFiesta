@@ -10,7 +10,7 @@ pnpm install
 pnpm dev            # http://localhost:5173
 pnpm typecheck
 pnpm test           # Vitest unit tests
-pnpm exec playwright install chromium && pnpm test:e2e   # smoke test
+pnpm exec playwright install chromium && pnpm test:e2e   # browser tests, on their own server at :5180
 ```
 
 Requires Node 22+ and pnpm 10+.
