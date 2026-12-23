@@ -69,7 +69,7 @@ export function CommandCenterView() {
                 {asList ? <AccountTable nodes={graph.nodes} /> : <NetworkOverview graph={graph} positions={positions} mode={mode} pulseEdgeIds={pulse} />}
                 {isEmpty && (
                   <div className="absolute inset-0">
-                    <EmptyState title="No events yet" hint="Press play in the bottom bar to start the replay." />
+                    <EmptyState title="No events yet" hint="Press Run live demo in the bottom bar to start the replay." />
                   </div>
                 )}
               </div>

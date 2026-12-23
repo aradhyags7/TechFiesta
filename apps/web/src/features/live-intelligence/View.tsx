@@ -38,7 +38,7 @@ function TransactionsPerMinute() {
       ) : query.isError ? (
         <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />
       ) : data.length === 0 ? (
-        <EmptyState title="No transactions up to this point" hint="Press play in the bottom bar to start the replay." />
+        <EmptyState title="No transactions up to this point" hint="Press Run live demo in the bottom bar to start the replay." />
       ) : (
         <div className="flex h-full flex-col">
           {data.length === MAX_MINUTES && <p className="px-3 pt-2 text-xs text-fg-muted">Showing the last 24 hours of event time.</p>}
@@ -62,7 +62,7 @@ function EventRate() {
   return (
     <Panel title="Event rate, by arrival time (last 60 s)" className="flex-1" actions={<Badges />}>
       {arrivals.length === 0 ? (
-        <EmptyState title="No events received yet" hint="Press play in the bottom bar to start the replay." />
+        <EmptyState title="No events received yet" hint="Press Run live demo in the bottom bar to start the replay." />
       ) : (
         <TimeSeriesChart data={data} kind="line" label="Event rate, by arrival time" unit="events per second" />
       )}
