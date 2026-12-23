@@ -109,25 +109,28 @@ class GraphSAGEMLAdapter(MLInferenceAdapter):
             ) from exc
 
 
-def candidate_to_afce_inputs(
+def candidates_to_afce_inputs(
     handoff: Any,
     *,
     run_id: str,
     observed_at: str,
+    max_candidates: int = 10,
     depth: int = 3,
     gap_seconds: int = 600,
     horizon_seconds: int = 1200,
     max_paths: int = 50,
     overlap_bps: int = 5000,
     max_states: int = 1000,
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Map the first seeded ``CandidateHandoff`` in ``WorkerHandoff`` to AFCE request + config.
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Map up to ``max_candidates`` seeded ``CandidateHandoff`` entries to AFCE inputs.
 
-    Never fabricates candidates or seed transactions; raises ``MLInferenceError``
-    if no seeded candidate is present.
+    Skips unseeded candidates and never fabricates candidates or seed transactions.
+    Raises ``MLInferenceError`` if no seeded candidate is present.
     """
-    candidates = getattr(handoff, "candidates", ())
-    for cand in candidates:
+    if max_candidates < 1:
+        raise ValueError("max_candidates must be >= 1")
+    results: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for cand in getattr(handoff, "candidates", ()):
         seeds = tuple(getattr(cand.hints, "seed_transaction_ids", ()))
         if not seeds:
             continue
@@ -155,8 +158,42 @@ def candidate_to_afce_inputs(
             "max_paths": max_paths,
             "overlap_bps": overlap_bps,
         }
-        return afce_request, afce_config
+        results.append((afce_request, afce_config))
+        if len(results) >= max_candidates:
+            break
+    if not results:
+        raise MLInferenceError(
+            "WorkerHandoff produced no candidate ring with seed_transaction_ids for AFCE"
+        )
+    return results
 
-    raise MLInferenceError(
-        "WorkerHandoff produced no candidate ring with seed_transaction_ids for AFCE"
-    )
+
+def candidate_to_afce_inputs(
+    handoff: Any,
+    *,
+    run_id: str,
+    observed_at: str,
+    depth: int = 3,
+    gap_seconds: int = 600,
+    horizon_seconds: int = 1200,
+    max_paths: int = 50,
+    overlap_bps: int = 5000,
+    max_states: int = 1000,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Map the first seeded ``CandidateHandoff`` in ``WorkerHandoff`` to AFCE request + config.
+
+    Never fabricates candidates or seed transactions; raises ``MLInferenceError``
+    if no seeded candidate is present.
+    """
+    return candidates_to_afce_inputs(
+        handoff,
+        run_id=run_id,
+        observed_at=observed_at,
+        max_candidates=1,
+        depth=depth,
+        gap_seconds=gap_seconds,
+        horizon_seconds=horizon_seconds,
+        max_paths=max_paths,
+        overlap_bps=overlap_bps,
+        max_states=max_states,
+    )[0]
