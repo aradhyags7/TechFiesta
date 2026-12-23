@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLiveReplay, NO_GENERATION } from "@/visualization/simulation/liveReplay";
+import { createLiveReplay } from "@/visualization/simulation/liveReplay";
 import { usePlayback } from "@/stores/playback";
 import * as B from "./backendShapes";
 
@@ -59,11 +59,11 @@ describe("live replay driver", () => {
         }
         return new Promise<Response>((resolve) => {
           const url = new URL(input, "http://localhost");
-          const headers = new Headers(init?.headers);
+          const headers = (init?.headers ?? {}) as Record<string, string>;
+          const enc = new TextEncoder();
           let controller!: ReadableStreamDefaultController<Uint8Array>;
-          const body = new ReadableStream<Uint8Array>({ start: (c) => (controller = c) });
-          const c = { url, headers, signal: init?.signal ?? undefined, send: (s: string) => controller.enqueue(enc.encode(s)), close: () => controller.close(), drop: (e: unknown) => controller.error(e) };
-          conns.push(c);
+          const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+          conns.push({ url, headers, push: (s) => controller.enqueue(enc.encode(s)), close: () => controller.close() });
           resolve(new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
         });
       }),

@@ -11,6 +11,6 @@ export function parseGeneration(raw: string | undefined): number | null {
 }
 
 export const liveConfig = {
-  /** No route lists or creates generations yet (H-018), so it is configured. */
+  /** Optional, dev only: pins the replayed generation. Unset, the newest one the API lists is replayed. */
   serverGeneration: parseGeneration(import.meta.env.VITE_STRATUM_REPLAY_GENERATION as string | undefined),
 };

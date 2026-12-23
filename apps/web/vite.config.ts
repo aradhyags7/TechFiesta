@@ -14,8 +14,8 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     // The replay generation in .env.local is for the dev server only. Any build,
-    // whatever the mode, gets no generation, so live replay there shows
-    // Unavailable instead of a number baked in from someone's local env.
+    // whatever the mode, gets no generation, so live replay there replays the newest
+    // one the API lists instead of a number baked in from someone's local env.
     define: {
       ...(command === "build" ? { "import.meta.env.VITE_STRATUM_REPLAY_GENERATION": "undefined" } : {}),
       // `pnpm dev --mode synthetic-clusters --port 5174`: the 250-account ring fixture, one command on any shell.

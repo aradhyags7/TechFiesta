@@ -3,8 +3,9 @@
  * contract as fixtureReplay.ts. Route, query and headers are as the backend
  * implements them (origin/backend f315b10; H-018).
  *
- * - Generation: the server's is read from VITE_STRATUM_REPLAY_GENERATION, because
- *   no route lists or creates one yet. Unset: the stream is Unavailable.
+ * - Generation: VITE_STRATUM_REPLAY_GENERATION when it is set (dev only), else the
+ *   newest one GET /api/v1/events/generations lists. None listed: the stream fails
+ *   and says so.
  * - Dedupe by event_id (the store's `seen`). Per-run order is the order the
  *   server sends: contracts/events/README.md says replay "emits events in
  *   source order per run", and a resume continues after the cursor, so events
@@ -27,9 +28,6 @@ import type { ReplayDriver } from "./fixtureReplay";
 
 export const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 export const STALE_MS = 10_000;
-
-export const NO_GENERATION =
-  "Unavailable: no server generation to replay. Set VITE_STRATUM_REPLAY_GENERATION in apps/web/.env.local; no route lists generations yet (awaiting Shrikar, H-018).";
 
 export interface LiveReplayOptions {
   serverGeneration: number | null;
