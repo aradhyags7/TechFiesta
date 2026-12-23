@@ -14,6 +14,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts.build_amlsim_demo_db import (
     _check_artifacts,
+    aggregate_afce_outputs,
     build_demo_db,
     derive_snapshot_as_of,
     enriched_checkpoint_if_needed,
@@ -244,6 +245,63 @@ class BuildAmlsimDemoDbTests(unittest.TestCase):
                 )
             finally:
                 conn.close()
+
+    def test_aggregate_afce_outputs_deduplicates_and_sums_metrics(self) -> None:
+        from stratum_worker.pipeline.adapters import AFCEOutput
+
+        o1 = AFCEOutput(
+            run_id="r1",
+            dataset_id="ds1",
+            snapshot_id="s1",
+            currency="USD",
+            result={"run_id": "r1", "allocation_ids": ["a1"], "evidence_ids": ["e1"], "budget_exhausted": False},
+            metrics={"explored": 3, "pruned": 1, "elapsed_ms": 5, "run_id": "r1"},
+            afce_evidence=({"evidence_id": "e1", "transaction_ids": ["tx1"]},),
+            identifier_associations=(),
+            lineage_ring_ids={"s1": "ring-1"},
+        )
+        o2 = AFCEOutput(
+            run_id="r1",
+            dataset_id="ds1",
+            snapshot_id="s1",
+            currency="USD",
+            result={"run_id": "r1", "allocation_ids": ["a1", "a2"], "evidence_ids": ["e1", "e2"], "budget_exhausted": True},
+            metrics={"explored": 4, "pruned": 2, "elapsed_ms": 7, "run_id": "r1"},
+            afce_evidence=(
+                {"evidence_id": "e1", "transaction_ids": ["tx1"]},
+                {"evidence_id": "e2", "transaction_ids": ["tx2"]},
+            ),
+            identifier_associations=(),
+            lineage_ring_ids={"s1": "ring-1", "s2": "ring-2"},
+        )
+        merged = aggregate_afce_outputs([o1, o2])
+        self.assertEqual(merged.result["allocation_ids"], ["a1", "a2"])
+        self.assertEqual(merged.result["evidence_ids"], ["e1", "e2"])
+        self.assertTrue(merged.result["budget_exhausted"])
+        self.assertEqual(merged.metrics["explored"], 7)
+        self.assertEqual(merged.metrics["pruned"], 3)
+        self.assertEqual(merged.metrics["elapsed_ms"], 12)
+        self.assertEqual(len(merged.afce_evidence), 2)
+        self.assertEqual(merged.lineage_ring_ids, {"s1": "ring-1", "s2": "ring-2"})
+
+    def test_aggregate_afce_outputs_preserves_zero_evidence(self) -> None:
+        from stratum_worker.pipeline.adapters import AFCEOutput
+
+        o1 = AFCEOutput(
+            run_id="r1",
+            dataset_id="ds1",
+            snapshot_id="s1",
+            currency="USD",
+            result={"run_id": "r1", "allocation_ids": [], "evidence_ids": [], "budget_exhausted": False},
+            metrics={"explored": 1, "pruned": 0, "elapsed_ms": 0, "run_id": "r1"},
+            afce_evidence=(),
+            identifier_associations=(),
+            lineage_ring_ids={},
+        )
+        merged = aggregate_afce_outputs([o1])
+        self.assertEqual(merged.result["evidence_ids"], [])
+        self.assertEqual(merged.afce_evidence, ())
+        self.assertEqual(merged.lineage_ring_ids, {})
 
 
 if __name__ == "__main__":

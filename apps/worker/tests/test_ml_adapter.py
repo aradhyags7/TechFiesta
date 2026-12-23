@@ -46,10 +46,12 @@ def test_loads_real_amlsim_checkpoint_if_present() -> None:
     local_app_data = os.environ.get("LOCALAPPDATA")
     if not local_app_data:
         pytest.skip("LOCALAPPDATA not set")
-    ckpt = pathlib.Path(local_app_data) / "STRATUM" / "models" / "amlsim-24k-graphsage-std-v1.pt"
+    ckpt = pathlib.Path(os.environ.get("STRATUM_TEST_CHECKPOINT") or (
+        pathlib.Path(local_app_data) / "STRATUM" / "models" / "amlsim-24k-graphsage-std-v1.pt"
+    ))
     if not ckpt.is_file():
         pytest.skip("Trained AMLSim checkpoint not present locally")
 
     model = load_graphsage_checkpoint(ckpt)
-    assert model.model_version == "amlsim-24k-graphsage-std-v1"
+    assert model.model_version == os.environ.get("STRATUM_TEST_MODEL_VERSION", "amlsim-24k-graphsage-std-v1")
     assert model.input_standardizer is not None

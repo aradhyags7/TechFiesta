@@ -72,6 +72,7 @@ def materialize_live_case_records(
     evidence_ids: list[str],
     risk_scores: list[dict[str, Any]],
     model_version: str,
+    candidate: dict[str, Any] | None = None,
     status: str = "open",
 ) -> dict[str, Any]:
     """Insert minimal live-UI records derived strictly from real pipeline outputs.
@@ -83,6 +84,14 @@ def materialize_live_case_records(
     unique_evidence = list(dict.fromkeys(e for e in evidence_ids if e))
 
     with conn:
+        if candidate is not None:
+            conn.execute(
+                """INSERT INTO candidate_rings
+                   (dataset_id, snapshot_id, run_id, currency, ring_id, account_ids_json, score)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (dataset_id, snapshot_id, run_id, currency, candidate["ring_id"],
+                 json.dumps(candidate["account_ids"]), candidate["score"]),
+            )
         conn.execute(
             """
             INSERT OR IGNORE INTO cases
@@ -339,6 +348,72 @@ def _check_artifacts(
     return missing
 
 
+def aggregate_afce_outputs(outputs: list[Any]) -> Any:
+    """Aggregate multiple ``AFCEOutput`` objects without duplicating evidence or rings."""
+    if not outputs:
+        raise ValueError("aggregate_afce_outputs requires at least one AFCEOutput")
+    first = outputs[0]
+    seen_alloc_ids: dict[str, None] = {}
+    seen_ev_ids: dict[str, None] = {}
+    seen_afce_ev: dict[str, dict[str, Any]] = {}
+    seen_id_assoc: dict[str, dict[str, Any]] = {}
+    allocations: list[dict[str, Any]] = []
+    lineage_ring_ids: dict[str, str] = {}
+    explored = 0
+    pruned = 0
+    elapsed_ms = 0
+    budget_exhausted = False
+
+    for out in outputs:
+        res = out.result
+        for aid in res.get("allocation_ids", []):
+            seen_alloc_ids.setdefault(str(aid), None)
+        for eid in res.get("evidence_ids", []):
+            seen_ev_ids.setdefault(str(eid), None)
+        if res.get("budget_exhausted", False):
+            budget_exhausted = True
+        for alloc in getattr(out, "allocations", ()):
+            allocations.append(dict(alloc))
+        for ev in getattr(out, "afce_evidence", ()):
+            if isinstance(ev, dict) and "evidence_id" in ev:
+                seen_afce_ev.setdefault(str(ev["evidence_id"]), dict(ev))
+        for assoc in getattr(out, "identifier_associations", ()):
+            if isinstance(assoc, dict) and "evidence_id" in assoc:
+                seen_id_assoc.setdefault(str(assoc["evidence_id"]), dict(assoc))
+        for k, v in (getattr(out, "lineage_ring_ids", None) or {}).items():
+            if k not in lineage_ring_ids:
+                lineage_ring_ids[str(k)] = str(v)
+        metrics = getattr(out, "metrics", None) or {}
+        explored += int(metrics.get("explored", 0))
+        pruned += int(metrics.get("pruned", 0))
+        elapsed_ms += int(metrics.get("elapsed_ms", 0))
+
+    merged_result = dict(first.result)
+    merged_result["allocation_ids"] = list(seen_alloc_ids.keys())
+    merged_result["evidence_ids"] = list(seen_ev_ids.keys())
+    merged_result["budget_exhausted"] = budget_exhausted
+
+    merged_metrics = {
+        "schema_version": "1.0.0",
+        "run_id": first.metrics.get("run_id", merged_result.get("run_id", "")),
+        "explored": explored,
+        "pruned": pruned,
+        "elapsed_ms": elapsed_ms,
+    }
+    return type(first)(
+        run_id=first.run_id,
+        dataset_id=first.dataset_id,
+        snapshot_id=first.snapshot_id,
+        currency=first.currency,
+        result=merged_result,
+        metrics=merged_metrics,
+        afce_evidence=tuple(seen_afce_ev.values()),
+        identifier_associations=tuple(seen_id_assoc.values()),
+        lineage_ring_ids=lineage_ring_ids,
+        allocations=tuple(allocations),
+    )
+
+
 def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     output_path = pathlib.Path(args.output)
     if output_path.exists():
@@ -376,7 +451,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     )
     from stratum_worker.pipeline.ml_adapter import (
         GraphSAGEMLAdapter,
-        candidate_to_afce_inputs,
+        candidates_to_afce_inputs,
     )
     from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
 
@@ -401,37 +476,77 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     }
     with enriched_checkpoint_if_needed(checkpoint, metadata=ckpt_metadata) as loadable_ckpt:
         ml_adapter = GraphSAGEMLAdapter.from_checkpoint(loadable_ckpt)
-    ml_output = ml_adapter.infer(snapshot, run_id=run_id)
+    # AMLSim timestamps have daily resolution. Use a two-day tracing window so
+    # a next-day continuation has positive temporal reward.
+    override = {"gap_seconds": 172800, "horizon_seconds": 172800, "depth": 2}
+    if args.afce_config:
+        supplied = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
+        if not isinstance(supplied, dict):
+            raise ValueError("--afce-config must contain a JSON object.")
+        override.update(supplied)
+    ml_output = ml_adapter.infer(snapshot, run_id=run_id,
+                                 max_forward_gap_seconds=min(override["gap_seconds"], override["horizon_seconds"]))
 
-    afce_request, afce_config = candidate_to_afce_inputs(
+    selection = ml_output
+    if args.seed_transaction_id:
+        from dataclasses import replace
+
+        seed = next((tx for tx in snapshot.payload["batch"]
+                     if tx["transaction_id"] == args.seed_transaction_id), None)
+        if seed is None:
+            raise ValueError("Requested seed is outside the visible snapshot")
+        candidate = next((item for item in ml_output.candidates
+                          if seed["destination_account_id"] in item.ring.account_ids), None)
+        if candidate is None:
+            raise ValueError("Requested seed does not enter a Leiden candidate")
+        hints = replace(candidate.hints, seed_transaction_ids=(args.seed_transaction_id,))
+        selection = replace(ml_output, candidates=(replace(candidate, hints=hints),))
+
+    candidate_pairs = candidates_to_afce_inputs(
         ml_output,
         run_id=run_id,
         observed_at=snapshot.as_of,
+        max_candidates=getattr(args, "max_candidates", 10),
     )
+    override: dict[str, Any] = {}
     if args.afce_config:
-        override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
-        if not isinstance(override, dict):
+        loaded_override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
+        if not isinstance(loaded_override, dict):
             raise ValueError("--afce-config must contain a JSON object.")
-        afce_config = {**afce_config, **override}
-    envelope = prepare_afce_envelope_payload(
-        snapshot=snapshot,
-        job_configuration={"afce_config": afce_config},
-    )
-    afce_snapshot = type(snapshot)(
-        dataset_id=snapshot.dataset_id,
-        dataset_version=snapshot.dataset_version,
-        snapshot_id=snapshot.snapshot_id,
-        as_of=snapshot.as_of,
-        currency=snapshot.currency,
-        payload=envelope,
-    )
+        override = loaded_override
+
     afce_adapter = SubprocessAFCEAdapter(cli_path=cli_binary)
-    afce_output = afce_adapter.run(afce_request, snapshot=afce_snapshot)
+    afce_outputs: list[Any] = []
+    primary_request: dict[str, Any] | None = None
+    primary_config: dict[str, Any] | None = None
+    primary_snapshot: Any = None
+
+    for afce_request, afce_config in candidate_pairs:
+        merged_config = {**afce_config, **override} if override else afce_config
+        envelope = prepare_afce_envelope_payload(
+            snapshot=snapshot,
+            job_configuration={"afce_config": merged_config},
+        )
+        afce_snapshot = type(snapshot)(
+            dataset_id=snapshot.dataset_id,
+            dataset_version=snapshot.dataset_version,
+            snapshot_id=snapshot.snapshot_id,
+            as_of=snapshot.as_of,
+            currency=snapshot.currency,
+            payload=envelope,
+        )
+        afce_outputs.append(afce_adapter.run(afce_request, snapshot=afce_snapshot))
+        if primary_request is None:
+            primary_request = afce_request
+            primary_config = merged_config
+            primary_snapshot = afce_snapshot
+
+    afce_output = aggregate_afce_outputs(afce_outputs)
 
     spectra_payload = build_spectra_payload(
-        snapshot=afce_snapshot,
-        afce_request=afce_request,
-        afce_config=afce_config,
+        snapshot=primary_snapshot,
+        afce_request=primary_request,
+        afce_config=primary_config,
         afce_output=afce_output,
     )
     spectra_snapshot = type(snapshot)(
@@ -461,7 +576,8 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             intelligence_output=intelligence_output,
         )
 
-        ring_ids = list(afce_output.lineage_ring_ids.values())
+        candidate = afce_config["candidate"]
+        ring_ids = [afce_request["ring_id"]]
         evidence_ids = list(afce_output.result.get("evidence_ids", []))
         risk_scores = list(getattr(ml_output, "risk_scores", None) or [])
         model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
@@ -475,6 +591,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             as_of=snapshot.as_of,
             case_id=args.case_id or f"CASE-{args.snapshot_id}",
             ring_ids=ring_ids,
+            candidate=candidate,
             evidence_ids=evidence_ids,
             risk_scores=risk_scores,
             model_version=model_version,
@@ -512,6 +629,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--checkpoint", default=None)
     parser.add_argument("--cli-binary", default=None)
     parser.add_argument("--afce-config", default=None)
+    parser.add_argument("--seed-transaction-id", help="Investigate a visible receipt into a Leiden candidate")
+    parser.add_argument("--max-candidates", type=int, default=10)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 

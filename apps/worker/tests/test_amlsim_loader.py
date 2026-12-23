@@ -128,7 +128,9 @@ def test_real_24k_loader_loads_account_graph_and_scores_if_available() -> None:
     if not local_app_data:
         pytest.skip("LOCALAPPDATA not set")
     root = pathlib.Path(local_app_data) / "STRATUM" / "benchmarks"
-    ckpt = pathlib.Path(local_app_data) / "STRATUM" / "models" / "amlsim-24k-graphsage-std-v1.pt"
+    ckpt = pathlib.Path(os.environ.get("STRATUM_TEST_CHECKPOINT") or (
+        pathlib.Path(local_app_data) / "STRATUM" / "models" / "amlsim-24k-graphsage-std-v1.pt"
+    ))
     if not (root / "amlsim-24k-inputs-v1" / "amlsim-24k-2017-02-11" / "features.jsonl").is_file() or not ckpt.is_file():
         pytest.skip("Local AMLSim 24K inputs or checkpoint not available")
 
@@ -167,7 +169,9 @@ def test_real_24k_prefreeze_snapshot_is_rejected() -> None:
     if not local_app_data:
         pytest.skip("LOCALAPPDATA not set")
     root = pathlib.Path(local_app_data) / "STRATUM" / "benchmarks"
-    ckpt = pathlib.Path(local_app_data) / "STRATUM" / "models" / "amlsim-24k-graphsage-std-v1.pt"
+    ckpt = pathlib.Path(os.environ.get("STRATUM_TEST_CHECKPOINT") or (
+        pathlib.Path(local_app_data) / "STRATUM" / "models" / "amlsim-24k-graphsage-std-v1.pt"
+    ))
     if not (root / "amlsim-24k-inputs-v1" / "amlsim-24k-2017-01-14" / "features.jsonl").is_file() or not ckpt.is_file():
         pytest.skip("Local AMLSim 24K inputs or checkpoint not available")
 

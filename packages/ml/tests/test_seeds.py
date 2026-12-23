@@ -37,12 +37,14 @@ class SeedHintsTest(unittest.TestCase):
         self.assertEqual(one.seed_transaction_ids, ("L2-TX-01",))
         self.assertEqual(all_eligible.seed_transaction_ids, ("L2-TX-01", "L2-TX-03"))
 
-    def test_gap_limit_is_inclusive_and_ignores_tied_timestamps(self):
+    def test_positive_reward_excludes_exact_gap_and_tied_timestamps(self):
         batch = replace(self.batch, rings=(replace(self.ring, account_ids=("A", "B")),))
-        supported, = suggest_seed_transactions(self.graph, batch, max_forward_gap_seconds=300)
-        unsupported, = suggest_seed_transactions(self.graph, batch, max_forward_gap_seconds=299)
+        supported, = suggest_seed_transactions(self.graph, batch, max_forward_gap_seconds=301)
+        unsupported, = suggest_seed_transactions(self.graph, batch, max_forward_gap_seconds=300)
         self.assertEqual(supported.seed_transaction_ids, ("L2-TX-01",))
         self.assertEqual(unsupported.seed_transaction_ids, ("L2-TX-03",))
+        self.assertTrue(supported.has_supported_seed)
+        self.assertFalse(unsupported.has_supported_seed)
         first, second, third = self.graph.transfers
         tied = replace(self.graph, transfers=(first, replace(second, timestamp=first.timestamp), third))
         hints, = suggest_seed_transactions(tied, batch)
