@@ -10,7 +10,7 @@ import { FOCUS, NOTES, type Key } from "../content";
 import { accountById, inr, observed, roleLabel, scoreLabel } from "../data";
 import type { Focus } from "../sections/Sections";
 import { buildSite, type Site } from "./site";
-import { clamp, frameDelta, keyAt, lerp, sceneProgress, type PageMetrics } from "./motion";
+import { blackFrame, clamp, ease, finite, frameDelta, keyAt, lerp, sceneProgress, type PageMetrics } from "./motion";
 
 export interface StageProps {
   active: boolean;
@@ -35,7 +35,7 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
   const site = useRef<Site | null>(null);
   const live = useRef(props);
   live.current = props;
-  const m = useRef({ first: true, qs: 0, last: 0, slow: 0, dpr: Math.min(window.devicePixelRatio || 1, 1.5), C: [0, 0, 0, 0, 0, 0, 0, 0] as Key, dragX: 0, dragV: 0, down: null as null | { x: number; x0: number; moved: boolean }, hover: null as string | null, mouse: null as null | [number, number], frames: 0, tagKey: "", tagWidths: [] as number[], focusKey: {} as Record<string, number[]> });
+  const m = useRef({ first: true, qs: 0, last: 0, slow: 0, dpr: Math.min(window.devicePixelRatio || 1, 1.5), C: [0, 0, 0, 0, 0, 0, 0, 0] as Key, dragX: 0, dragV: 0, down: null as null | { x: number; x0: number; moved: boolean }, hover: null as string | null, mouse: null as null | [number, number], frames: 0, errors: 0, dark: 0, px: new Uint8Array(12), tagKey: "", tagWidths: [] as number[], focusKey: {} as Record<string, number[]> });
 
   useEffect(() => {
     const s = buildSite(gl);
@@ -127,7 +127,36 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
     };
   }, [camera, overlay]);
 
+  // A frame that throws is retried from a clean camera; if frames keep failing, or keep
+  // coming out black, the page swaps to the still image rather than show an empty scene.
   useFrame(() => {
+    const st = m.current;
+    try {
+      frame();
+      st.errors = 0;
+    } catch (err) {
+      st.first = true;
+      if (++st.errors === 4) {
+        console.warn("3D scene failed repeatedly, showing the still image.", err);
+        live.current.onFail();
+      }
+    }
+  }, 1);
+
+  /** Samples three pixels of the frame just drawn, every few seconds (a read stalls the GPU); two black samples in a row end the scene. */
+  function checkBlack(W: number, H: number) {
+    const st = m.current, c = gl.getContext(), b = gl.domElement;
+    const w = b.width, h = b.height;
+    if (!w || !h || !W || !H) return;
+    [[2, 2], [w >> 1, h >> 1], [w - 3, h - 3]].forEach(([x, y], i) => c.readPixels(x!, y!, 1, 1, c.RGBA, c.UNSIGNED_BYTE, st.px.subarray(i * 4, i * 4 + 4)));
+    st.dark = blackFrame(st.px) ? st.dark + 1 : 0;
+    if (st.dark === 2) {
+      console.warn("3D scene drew black frames, showing the still image.");
+      live.current.onFail();
+    }
+  }
+
+  function frame() {
     const s = site.current, st = m.current, p = live.current;
     if (!s) return;
     // The page clock, not the renderer's: the renderer restarts its clock from 0 whenever the scene pauses.
@@ -143,7 +172,7 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
     const still = reduced();
     const q = sceneProgress(p.metrics());
     if ((q === 5 && st.qs < 4.5) || (q <= 4 && st.qs > 4.5)) st.first = true;
-    st.qs = st.first || still ? q : lerp(st.qs, q, 1 - Math.exp(-dt / 150));
+    st.qs = st.first || still || !Number.isFinite(st.qs) ? q : lerp(st.qs, q, ease(dt, 150));
     s.pose(st.qs);
     p.onLight(s.state.night, "#" + (s.scene.background as THREE.Color).getHexString());
 
@@ -176,24 +205,27 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
       st.dragV *= 0.93;
       if (!focus) st.dragX *= 0.995;
     }
-    const e = still || st.first ? 1 : 1 - Math.exp(-dt / 260);
-    for (let j = 0; j < 8; j++) st.C[j] = lerp(st.C[j]!, g[j]!, e);
+    st.dragX = finite(st.dragX, 0);
+    st.dragV = finite(st.dragV, 0);
+    const e = still || st.first || !st.C.every(Number.isFinite) ? 1 : ease(dt, 260);
+    for (let j = 0; j < 8; j++) st.C[j] = finite(lerp(st.C[j]!, g[j]!, e), g[j]!);
     st.first = false;
     const C = st.C;
-    const az = C[0] + st.dragX + (still ? 0 : Math.sin(now / 9000) * 0.07), el = C[1], d = C[2];
+    const az = finite(C[0] + st.dragX + (still ? 0 : Math.sin(now / 9000) * 0.07), C[0]), el = C[1], d = C[2];
     const cam = camera as THREE.PerspectiveCamera;
     cam.position.set(C[3] + Math.sin(az) * Math.cos(el) * d, C[4] + Math.sin(el) * d, C[5] + Math.cos(az) * Math.cos(el) * d);
     cam.lookAt(C[3], C[4], C[5]);
     cam.setViewOffset(W, H, -C[6] * W, -C[7] * H, W, H);
     cam.updateMatrixWorld();
 
-    s.emphasise(focus, st.hover || p.selected, still ? 1 : 1 - Math.exp(-dt / 220));
+    s.emphasise(focus, st.hover || p.selected, still ? 1 : ease(dt, 220));
     if (s.state.bake > 0) {
       gl.shadowMap.needsUpdate = true;
       s.state.bake--;
     }
     gl.render(s.scene, cam);
     st.frames++;
+    if (st.frames % 240 === 30) checkBlack(W, H);
     if (st.frames === 2) p.onLive();
     const stage = overlay.current.stage;
     if (stage) {
@@ -201,7 +233,7 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
       stage.dataset.azimuth = az.toFixed(5);
     }
     notes(s, st, cam, W, H, narrow, !!(focus || p.selected));
-  }, 1);
+  }
 
   /** Leader notes for the nearest scroll stop, fading between stops. */
   function notes(s: Site, st: typeof m.current, cam: THREE.Camera, W: number, H: number, narrow: boolean, quiet: boolean) {

@@ -2,6 +2,8 @@
 import { KEYS, type Key } from "../content";
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+/** x when it is a finite number, else the fallback: one bad value must never reach the renderer. */
+export const finite = (x: number, fallback: number) => (Number.isFinite(x) ? x : fallback);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a));
@@ -25,15 +27,18 @@ export interface PageMetrics {
  */
 export function sceneProgress(m: PageMetrics): number {
   if (m.endTop < m.vh) return 5;
-  if (m.scrollY < m.chaptersTop - m.vh * 0.1 && m.scrollY < m.vh) return clamp(m.scrollY / (m.vh * 1.02));
-  return clamp(1 + (m.scrollY - m.chaptersTop) / m.chapterHeight, 1, 4);
+  if (m.scrollY < m.chaptersTop - m.vh * 0.1 && m.scrollY < m.vh) return finite(clamp(m.scrollY / (m.vh * 1.02)), 0);
+  return finite(clamp(1 + (m.scrollY - m.chaptersTop) / m.chapterHeight, 1, 4), 1);
 }
 
 /** 0 = day, 1 = night. Night falls between 2.2 and 2.8 and lifts again before "Break ground". */
-export const nightAt = (q: number) => smooth(2.2, 2.8, q) * (q > 4.4 ? 1 - smooth(4.5, 4.9, q) : 1);
+export const nightAt = (q: number) => {
+  const x = finite(q, 0);
+  return smooth(2.2, 2.8, x) * (x > 4.4 ? 1 - smooth(4.5, 4.9, x) : 1);
+};
 
 /** Core height as a share of full height: the cores rise between the first two chapters. */
-export const coreRiseAt = (q: number) => lerp(0.1, 1, smooth(1.1, 1.8, q));
+export const coreRiseAt = (q: number) => lerp(0.1, 1, smooth(1.1, 1.8, finite(q, 0)));
 
 /**
  * Milliseconds since the last frame, for easing: 16 on the first frame, never negative,
@@ -44,11 +49,24 @@ export const frameDelta = (now: number, last: number) => (last > 0 && now >= las
 
 /** Camera key at a scene position, holding near each stop so each chapter settles. */
 export function keyAt(q: number, keys: Key[] = KEYS): Key {
-  const i = Math.min(keys.length - 2, Math.floor(clamp(q, 0, keys.length - 1)));
-  const f = smooth(0.12, 0.88, q - i);
+  const x = clamp(finite(q, 0), 0, keys.length - 1);
+  const i = Math.min(keys.length - 2, Math.floor(x));
+  const f = smooth(0.12, 0.88, x - i);
   const a = keys[i]!, b = keys[i + 1]!;
   return a.map((v, j) => lerp(v, b[j]!, f)) as Key;
 }
+
+/** Eases toward 1 over time: finite and within 0..1 whatever the step, so a bad clock cannot blank the scene. */
+export const ease = (dt: number, ms: number) => clamp(finite(1 - Math.exp(-dt / ms), 1));
+
+/**
+ * True when every sampled pixel is pure black and opaque. The scene never draws black
+ * (its darkest colour, the night sky, is #1f241f), so this means the frame came out empty.
+ */
+export const blackFrame = (px: ArrayLike<number>) => {
+  for (let i = 0; i + 3 < px.length; i += 4) if (px[i]! + px[i + 1]! + px[i + 2]! > 12 || px[i + 3]! < 250) return false;
+  return px.length >= 4;
+};
 
 /** Mixes two #rrggbb colours. */
 export function mixHex(a: string, b: string, t: number): string {
