@@ -311,7 +311,16 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     }
     with enriched_checkpoint_if_needed(checkpoint, metadata=ckpt_metadata) as loadable_ckpt:
         ml_adapter = GraphSAGEMLAdapter.from_checkpoint(loadable_ckpt)
-    ml_output = ml_adapter.infer(snapshot, run_id=run_id)
+    # AMLSim timestamps have daily resolution. Use a two-day tracing window so
+    # a next-day continuation has positive temporal reward.
+    override = {"gap_seconds": 172800, "horizon_seconds": 172800, "depth": 2}
+    if args.afce_config:
+        supplied = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
+        if not isinstance(supplied, dict):
+            raise ValueError("--afce-config must contain a JSON object.")
+        override.update(supplied)
+    ml_output = ml_adapter.infer(snapshot, run_id=run_id,
+                                 max_forward_gap_seconds=min(override["gap_seconds"], override["horizon_seconds"]))
 
     selection = ml_output
     if args.seed_transaction_id:
@@ -333,11 +342,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         run_id=run_id,
         observed_at=snapshot.as_of,
     )
-    if args.afce_config:
-        override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
-        if not isinstance(override, dict):
-            raise ValueError("--afce-config must contain a JSON object.")
-        afce_config = {**afce_config, **override}
+    afce_config.update(override)
     envelope = prepare_afce_envelope_payload(
         snapshot=snapshot,
         job_configuration={"afce_config": afce_config},

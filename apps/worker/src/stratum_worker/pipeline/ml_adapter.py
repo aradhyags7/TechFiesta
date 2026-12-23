@@ -82,7 +82,7 @@ class GraphSAGEMLAdapter(MLInferenceAdapter):
     def from_checkpoint(cls, checkpoint_path: str | pathlib.Path) -> "GraphSAGEMLAdapter":
         return cls(load_graphsage_checkpoint(checkpoint_path))
 
-    def infer(self, snapshot: LoadedSnapshot, *, run_id: str) -> Any:
+    def infer(self, snapshot: LoadedSnapshot, *, run_id: str, max_forward_gap_seconds: int = 600) -> Any:
         try:
             from stratum_ml.graphs.account_graph import AccountGraph
             from stratum_ml.inference.handoff import prepare_worker_handoff
@@ -102,7 +102,7 @@ class GraphSAGEMLAdapter(MLInferenceAdapter):
             )
 
         try:
-            return prepare_worker_handoff(self._model, graph)
+            return prepare_worker_handoff(self._model, graph, max_forward_gap_seconds=max_forward_gap_seconds)
         except Exception as exc:
             raise MLInferenceError(
                 f"GraphSAGE inference failed for snapshot '{snapshot.snapshot_id}' (run '{run_id}'): {exc}"
@@ -127,7 +127,7 @@ def candidate_to_afce_inputs(
     if no seeded candidate is present.
     """
     candidates = getattr(handoff, "candidates", ())
-    for cand in candidates:
+    for cand in sorted(candidates, key=lambda item: not getattr(item.hints, "has_supported_seed", False)):
         seeds = tuple(getattr(cand.hints, "seed_transaction_ids", ()))
         if not seeds:
             continue

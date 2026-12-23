@@ -15,6 +15,7 @@ class RingSeedHints:
     snapshot_id: str
     ring_id: str
     seed_transaction_ids: tuple[str, ...]
+    has_supported_seed: bool = False
 
     def as_afce_request(self, *, run_id: str, max_states: int) -> dict[str, str | list[str] | int]:
         """Materialize a v1 request using the caller's run ID and state budget."""
@@ -86,7 +87,7 @@ def suggest_seed_transactions(
         has_continuation = False
         if next_index < len(outgoing):
             seconds, fraction = outgoing[next_index]
-            has_continuation = (seconds - time[0], fraction) <= (gap, time[1])
+            has_continuation = (seconds - time[0], fraction) < (gap, time[1])
         priority = 0 if has_continuation else 2
         if ring_by_account.get(transfer.source_account_id) == ring_id:
             priority += 1
@@ -97,5 +98,6 @@ def suggest_seed_transactions(
     hints = []
     for ring in batch.rings:
         ranked_ids = [tx_id for bucket in ranked[ring.ring_id] for tx_id in bucket]
-        hints.append(RingSeedHints(graph.snapshot_id, ring.ring_id, tuple(ranked_ids[:max_seeds])))
+        hints.append(RingSeedHints(graph.snapshot_id, ring.ring_id, tuple(ranked_ids[:max_seeds]),
+                                   bool(ranked[ring.ring_id][0] or ranked[ring.ring_id][1])))
     return tuple(hints)
