@@ -106,11 +106,6 @@ class ReadAPIRouter:
             if parts == ["snapshots"]:
                 return _paginated(self._repo.list_snapshots(dataset_id=params.get("dataset_id")), None)
 
-            if parts == ["transactions"]:
-                if not params.get("as_of"):
-                    return _error(400, "invalid_request", "Missing required query parameter 'as_of'")
-                return _error(501, "not_implemented", "Transactions are not served yet")
-
             if parts == ["rings"]:
                 snapshot_id = params.get("snapshot_id")
                 if not snapshot_id:
@@ -182,8 +177,31 @@ class ReadAPIRouter:
                     self._repo.list_operations(dataset_id=params.get("dataset_id")), None
                 )
 
+            if parts == ["transactions"]:
+                dataset_id = params.get("dataset_id", "").strip()
+                if not dataset_id:
+                    return _error(400, "invalid_request", "Missing required query parameter 'dataset_id'")
+                raw_limit = params.get("limit")
+                if raw_limit is None or raw_limit == "":
+                    limit = DEFAULT_PAGE_SIZE
+                else:
+                    try:
+                        limit = int(raw_limit)
+                    except ValueError:
+                        return _error(400, "invalid_request", "Query parameter 'limit' must be an integer")
+                items, next_cursor = self._repo.list_transactions(
+                    dataset_id=dataset_id,
+                    snapshot_id=params.get("snapshot_id"),
+                    account_id=params.get("account_id"),
+                    limit=limit,
+                    cursor=params.get("cursor"),
+                )
+                return _paginated(items, next_cursor)
+
             return _error(404, "not_found", f"Route '{path}' not found")
         except InvalidCursorError as exc:
             return _error(400, "invalid_cursor", str(exc))
+        except LookupError as exc:
+            return _error(404, "not_found", str(exc))
         except ValueError as exc:
             return _error(400, "invalid_request", str(exc))

@@ -132,10 +132,49 @@ describe("live source on the backend's real shapes", () => {
   });
 
   it("serves nothing from the fixture for routes the backend lacks", async () => {
-    for (const p of [src.getScenario(), src.listTransactions({}), src.listFlowAllocations("x"), src.listExplanations("x"), src.getEmergence("x"), src.listFingerprints(), src.getGroundTruth("x")]) {
+    for (const p of [src.getScenario(), src.listFlowAllocations("x"), src.listExplanations("x"), src.getEmergence("x"), src.listFingerprints(), src.getGroundTruth("x")]) {
       expect(await reason(p)).toBe("not served by the API yet (awaiting Shrikar, H-018)");
     }
     expect(calls).toEqual([]);
+  });
+
+  it("fetches one bounded page of live transactions and validates against v1 schema", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([B.snapshotRow("SYN-S1")]));
+    routes["/api/v1/transactions"] = () =>
+      B.json(
+        B.page([
+          {
+            schema_version: "1.0.0",
+            dataset_id: "SYN-D1",
+            transaction_id: "SYN-TX-1",
+            source_account_id: "A",
+            destination_account_id: "B",
+            amount_minor: 500,
+            currency: "USD",
+            timestamp: "2026-01-01T10:00:00Z",
+          },
+        ], "next-cur"),
+      );
+    const txs = await src.listTransactions({});
+    expect(txs).toHaveLength(1);
+    expect(txs[0]!.transaction_id).toBe("SYN-TX-1");
+    const txCall = calls.find((c) => c.url.pathname === "/api/v1/transactions")!;
+    expect(txCall.url.searchParams.get("dataset_id")).toBe("SYN-D1");
+    expect(txCall.url.searchParams.get("snapshot_id")).toBe("SYN-S1");
+    expect(txCall.url.searchParams.get("limit")).toBe("100");
+    // Single bounded page only: must not follow next_cursor.
+    expect(calls.filter((c) => c.url.pathname === "/api/v1/transactions")).toHaveLength(1);
+
+    routes["/api/v1/transactions"] = () => B.json(B.page([]));
+    expect(await src.listTransactions({})).toEqual([]);
+
+    routes["/api/v1/transactions"] = () => B.json(B.page([{ schema_version: "1.0.0", transaction_id: "BAD" }]));
+    expect(await reason(src.listTransactions({}))).toContain("outside the v1 contract");
+  });
+
+  it("reports Transactions Unavailable when no dataset_id is available from /snapshots", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([]));
+    expect(await reason(src.listTransactions({}))).toBe("no dataset_id available from /snapshots");
   });
 
   it("loads a valid report, maps 404 to undefined, and rejects invalid payloads", async () => {

@@ -189,6 +189,105 @@ _REQUIRED_CKPT_META = (
     "training_label_cutoff",
 )
 
+_TX_REQUIRED_STR_KEYS = (
+    "transaction_id",
+    "source_account_id",
+    "destination_account_id",
+    "currency",
+    "timestamp",
+    "dataset_id",
+)
+
+
+def _validate_transaction_record(raw: Any, *, line_no: int, expected_dataset_id: str) -> tuple[Any, ...]:
+    if not isinstance(raw, dict):
+        raise ValueError(f"Line {line_no}: transaction record must be a JSON object")
+    if raw.get("schema_version") != "1.0.0":
+        raise ValueError(f"Line {line_no}: unsupported schema_version {raw.get('schema_version')!r}")
+    for key in _TX_REQUIRED_STR_KEYS:
+        val = raw.get(key)
+        if not isinstance(val, str) or not val:
+            raise ValueError(f"Line {line_no}: field '{key}' must be a non-empty string")
+    if raw["dataset_id"] != expected_dataset_id:
+        raise ValueError(
+            f"Line {line_no}: dataset_id '{raw['dataset_id']}' does not match '{expected_dataset_id}'"
+        )
+    amount = raw.get("amount_minor")
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1:
+        raise ValueError(f"Line {line_no}: 'amount_minor' must be an integer >= 1")
+    currency = raw["currency"]
+    if len(currency) != 3 or not currency.isupper():
+        raise ValueError(f"Line {line_no}: 'currency' must be a 3-letter uppercase ISO-4217 code")
+    ts = raw["timestamp"]
+    if not ts.endswith("Z"):
+        raise ValueError(f"Line {line_no}: 'timestamp' must be UTC ending with 'Z'")
+    channel = raw.get("channel")
+    if channel is not None and (not isinstance(channel, str) or not channel):
+        raise ValueError(f"Line {line_no}: optional 'channel' must be a non-empty string when present")
+    return (
+        raw["dataset_id"],
+        raw["transaction_id"],
+        raw["source_account_id"],
+        raw["destination_account_id"],
+        amount,
+        currency,
+        ts,
+        channel,
+        "1.0.0",
+    )
+
+
+def persist_transactions_from_jsonl(
+    conn: sqlite3.Connection,
+    jsonl_path: pathlib.Path,
+    *,
+    dataset_id: str,
+    batch_size: int = 5000,
+    cutoff: str | None = None,
+) -> int:
+    """Stream canonical ``domain/transaction`` v1 records into SQLite idempotently.
+
+    Reads ``jsonl_path`` line by line with bounded memory and inserts in batches
+    using ``INSERT OR IGNORE`` keyed on ``(dataset_id, transaction_id)``.
+    Returns the number of new rows inserted.
+    """
+    if batch_size < 1:
+        raise ValueError("batch_size must be >= 1")
+    sql = """
+        INSERT OR IGNORE INTO transactions
+            (dataset_id, transaction_id, source_account_id, destination_account_id,
+             amount_minor, currency, timestamp, channel, schema_version)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    before = int(
+        conn.execute("SELECT COUNT(*) FROM transactions WHERE dataset_id = ?", (dataset_id,)).fetchone()[0]
+    )
+    batch: list[tuple[Any, ...]] = []
+    with jsonl_path.open("r", encoding="utf-8") as fh:
+        for line_no, line in enumerate(fh, start=1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                raw = json.loads(stripped)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Line {line_no}: invalid JSON ({exc})") from exc
+            row = _validate_transaction_record(raw, line_no=line_no, expected_dataset_id=dataset_id)
+            if cutoff is not None and row[6] > cutoff:
+                continue
+            batch.append(row)
+            if len(batch) >= batch_size:
+                with conn:
+                    conn.executemany(sql, batch)
+                batch.clear()
+    if batch:
+        with conn:
+            conn.executemany(sql, batch)
+    after = int(
+        conn.execute("SELECT COUNT(*) FROM transactions WHERE dataset_id = ?", (dataset_id,)).fetchone()[0]
+    )
+    return after - before
+
 
 @contextlib.contextmanager
 def enriched_checkpoint_if_needed(
@@ -364,7 +463,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
 
         ring_ids = list(afce_output.lineage_ring_ids.values())
         evidence_ids = list(afce_output.result.get("evidence_ids", []))
-        risk_scores = list(getattr(ml_output, "scores", None) or [])
+        risk_scores = list(getattr(ml_output, "risk_scores", None) or [])
         model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
 
         summary = materialize_live_case_records(
@@ -380,10 +479,15 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             risk_scores=risk_scores,
             model_version=model_version,
         )
+        summary["transaction_count_inserted"] = persist_transactions_from_jsonl(
+            conn,
+            benchmark_dir / "transactions.jsonl",
+            dataset_id=snapshot.dataset_id,
+            batch_size=5000,
+        )
         summary["database_path"] = str(output_path)
         summary["run_status"] = "completed"
         summary["unavailable_outputs"] = [
-            "transactions",
             "flow_allocations",
             "explanations",
             "emergence",
