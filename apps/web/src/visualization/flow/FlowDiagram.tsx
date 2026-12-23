@@ -374,7 +374,7 @@ function Tooltip({ band: b, x, y, host, fromColor, toColor, accent, share }: Too
     bottom: y > height - 190 ? height - y + 14 : undefined,
   };
   return (
-    <div role="tooltip" className="pointer-events-none absolute z-10 w-72 rounded-lg border border-border bg-surface-2 p-3 text-xs shadow-lg" style={style}>
+    <div role="tooltip" className="pointer-events-none absolute z-10 w-72 rounded-lg border border-border/60 bg-surface-2/55 p-3 text-xs shadow-lg backdrop-blur-md" style={style}>
       <p className="flex items-center justify-between font-mono text-fg-muted">
         <span>{b.id}</span>
         <span>{formatUtc(b.timestamp, { withDate: true })}</span>
