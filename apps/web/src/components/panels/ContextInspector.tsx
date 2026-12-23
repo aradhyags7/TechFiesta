@@ -28,7 +28,7 @@ export function ContextInspector({ onClose, className, title }: { onClose: () =>
   return (
     <aside className={cn("flex h-full shrink-0 flex-col bg-surface", className)} aria-label="Context inspector">
       <header className="flex items-center justify-between border-b border-border px-3 py-2">
-        {title ?? <h2 className="text-xs font-semibold uppercase tracking-wider text-fg-muted">Inspector</h2>}
+        {title ?? <h2 className="text-xs font-bold uppercase tracking-wider text-fg-muted">Inspector</h2>}
         <Button variant="ghost" size="icon" aria-label="Close inspector" onClick={onClose}>
           <X />
         </Button>

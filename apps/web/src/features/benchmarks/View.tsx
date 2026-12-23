@@ -16,7 +16,7 @@ import { Panel } from "@/components/ui/panel";
 import { useReplayCursor } from "@/hooks/useVisibleTransactions";
 import { useInvestigation } from "@/stores/investigation";
 import { isReplaying, usePlayback } from "@/stores/playback";
-import { seriesPalette } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
 import { formatUtc } from "@/utils/time";
 import { CategoryBarChart } from "@/visualization/charts/CategoryBarChart";
 
@@ -31,6 +31,7 @@ export function runsAt(runs: CaseRun[], replaying: boolean, asOf: string | null)
 
 export function BenchmarksView() {
   const caseId = useInvestigation((s) => s.caseId);
+  const { seriesPalette } = useTokens();
   const ctx = useCaseContext(caseId);
   const status = usePlayback((s) => s.status);
   const asOf = useReplayCursor();
@@ -124,12 +125,12 @@ function RunTable({ runs, metrics, results }: { runs: CaseRun[]; metrics: (Searc
         <table className="w-full" aria-label="AFCE runs and search metrics">
           <thead className="text-left text-fg-muted">
             <tr>
-              <th className="font-medium">Run</th>
-              <th className="font-medium">Snapshot</th>
-              <th className="text-right font-medium">explored</th>
-              <th className="text-right font-medium">pruned</th>
-              <th className="text-right font-medium">elapsed_ms</th>
-              <th className="pl-4 font-medium">budget_exhausted</th>
+              <th className="font-bold">Run</th>
+              <th className="font-bold">Snapshot</th>
+              <th className="text-right font-bold">explored</th>
+              <th className="text-right font-bold">pruned</th>
+              <th className="text-right font-bold">elapsed_ms</th>
+              <th className="pl-4 font-bold">budget_exhausted</th>
             </tr>
           </thead>
           <tbody className="font-mono">
@@ -142,7 +143,7 @@ function RunTable({ runs, metrics, results }: { runs: CaseRun[]; metrics: (Searc
                   <td className="text-right">{n(metrics[i]?.explored)}</td>
                   <td className="text-right">{n(metrics[i]?.pruned)}</td>
                   <td className="text-right">{n(metrics[i]?.elapsed_ms)}</td>
-                  <td className="pl-4 font-sans">
+                  <td className="pl-4 font-serif">
                     {!res ? <Missing /> : res.budget_exhausted ? <ProvenanceBadge kind="incomplete">Yes: stopped at its search budget</ProvenanceBadge> : "No"}
                   </td>
                 </tr>

@@ -22,7 +22,7 @@ export function AllocationTable({ rows, highlightIds }: { rows: AllocationRow[];
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs" role="table" aria-label="Allocations" aria-rowcount={rows.length}>
-      <div className={cn(COLS, "border-b border-border px-3 py-1.5 font-medium text-fg-muted")} role="row">
+      <div className={cn(COLS, "border-b border-border px-3 py-1.5 font-bold text-fg-muted")} role="row">
         <span role="columnheader">Allocation</span>
         <span role="columnheader">Transfer</span>
         <span role="columnheader">From → To</span>
@@ -60,7 +60,7 @@ export function AllocationTable({ rows, highlightIds }: { rows: AllocationRow[];
                 <span role="cell">{t ? formatUtc(t.timestamp).replace(" UTC", "") : <Missing what="—" />}</span>
                 <span role="cell" className="text-right">{t ? formatMinorExact(t.amount_minor, t.currency) : <Missing />}</span>
                 <span role="cell" className="text-right">{a ? formatMinorExact(a.amount_minor, a.currency) : <Missing />}</span>
-                <span role="cell" className="truncate font-sans text-fg-muted">{note(rows[vi.index]!, onTransfer)}</span>
+                <span role="cell" className="truncate font-serif text-fg-muted">{note(rows[vi.index]!, onTransfer)}</span>
               </div>
             );
           })}

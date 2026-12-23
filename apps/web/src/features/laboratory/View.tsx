@@ -278,7 +278,7 @@ function RevealToggle({ checked, disabled, onChange }: { checked: boolean; disab
 function CaptureLists({ capture }: { capture: DetectionCapture }) {
   return (
     <section aria-label="Captured detection output" className="space-y-1">
-      <h3 className="font-semibold text-fg">Captured detection output</h3>
+      <h3 className="font-bold text-fg">Captured detection output</h3>
       <p className="text-fg-muted">
         Rings: {capture.ringIds.length ? capture.ringIds.join(", ") : "none on the snapshot reached"}. Evidence transfers:{" "}
         {capture.transactionIds.length ? capture.transactionIds.join(", ") : "none from runs reached"}.
@@ -313,7 +313,7 @@ function GroundTruthComparison({ scenarioId, capture }: { scenarioId: string; ca
 function Compare({ title, detected, truth }: { title: string; detected: string[]; truth: string[] }) {
   return (
     <div>
-      <h3 className="mb-1 font-semibold text-fg">{title}</h3>
+      <h3 className="mb-1 font-bold text-fg">{title}</h3>
       <div className="grid grid-cols-2 gap-3">
         <IdList label={`${title}: captured detection output`} ids={detected} other={new Set(truth)} empty="None captured." />
         <IdList label={`${title}: ground truth`} ids={truth} other={new Set(detected)} empty="None in the ground truth." />

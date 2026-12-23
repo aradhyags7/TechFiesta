@@ -8,7 +8,7 @@ import { minorDigits, parseMajor } from "@/utils/money";
 import type { GraphVM } from "@/visualization/graph/viewModel";
 
 const ROLE_FILTERS = [...ACCOUNT_ROLES, "none"] as const;
-const input = "h-7 rounded border border-control bg-surface-2 px-1.5 font-mono text-fg [color-scheme:dark] aria-invalid:border-risk";
+const input = "h-7 rounded border border-control bg-surface-2 px-1.5 font-mono text-fg aria-invalid:border-risk";
 
 /** `graph` is the unfiltered graph: it decides which roles and currencies are offered. */
 export function GraphFilters({ graph }: { graph: GraphVM }) {

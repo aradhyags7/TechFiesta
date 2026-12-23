@@ -1,12 +1,15 @@
 import { ACCOUNT_ROLES } from "@/api/generated/contracts";
 import { useInvestigation, type EncodingMode } from "@/stores/investigation";
-import { color, noRoleStyle, roleStyle } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
+import { noRoleStyle, roleStyle } from "@/styles/tokens";
 import { cn } from "@/utils/cn";
+import { clusterName } from "@/visualization/graph/clusters";
 
 /** The legend always describes exactly the active encoding. `inline` lays it out as a strip that covers nothing. */
 export function Legend({ inline = false }: { inline?: boolean }) {
   const mode = useInvestigation((s) => s.mode);
   const setMode = useInvestigation((s) => s.setMode);
+  const { color, roleColor, noRoleColor, clusterColor } = useTokens();
   const list = inline ? "flex flex-wrap items-center gap-x-3 gap-y-0.5" : "space-y-0.5";
   const note = cn("text-fg-muted", !inline && "pt-1");
   return (
@@ -17,7 +20,7 @@ export function Legend({ inline = false }: { inline?: boolean }) {
       )}
     >
       <div className="flex gap-1" role="radiogroup" aria-label="Encoding mode">
-        {(["risk", "role", "flow"] as EncodingMode[]).map((m) => (
+        {(["risk", "role", "flow", "cluster"] as EncodingMode[]).map((m) => (
           <button
             key={m}
             role="radio"
@@ -41,9 +44,19 @@ export function Legend({ inline = false }: { inline?: boolean }) {
       {mode === "role" && (
         <ul className={list}>
           {ACCOUNT_ROLES.map((r) => (
-            <Item key={r} c={roleStyle[r].color} t={`${roleStyle[r].glyph} ${roleStyle[r].label}`} />
+            <Item key={r} c={roleColor[r]} t={`${roleStyle[r].glyph} ${roleStyle[r].label}`} />
           ))}
-          <Item c={noRoleStyle.color} t={`${noRoleStyle.glyph} ${noRoleStyle.label}`} />
+          <Item c={noRoleColor} t={`${noRoleStyle.glyph} ${noRoleStyle.label}`} />
+        </ul>
+      )}
+      {mode === "cluster" && (
+        <ul className={list}>
+          {[0, 1, 2, 3, 4, 5].map((c) => <Item key={c} c={clusterColor(c)} t={`Cluster ${clusterName(c)}`} />)}
+          <Item c={clusterColor(undefined)} t="Groups under 3 accounts" />
+          <li className={note}>
+            A cluster is a group of accounts more connected to each other than to the rest of the loaded graph, found in this browser from the
+            transfers. Not a ring, not a score. Cluster A is the largest; in the overview each cluster is drawn as its own disc.
+          </li>
         </ul>
       )}
       {mode === "flow" && (

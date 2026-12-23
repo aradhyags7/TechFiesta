@@ -15,7 +15,8 @@ import { useReplayCursor } from "@/hooks/useVisibleTransactions";
 import { useInvestigation } from "@/stores/investigation";
 import { isReplaying, usePlayback } from "@/stores/playback";
 import { linkStyle } from "@/styles/tokens";
-import { assignSlot, featureLabels, fingerprintsAt, MAX_COMPARED, notComparable, RING_PALETTE } from "@/utils/fingerprints";
+import { assignSlot, featureLabels, fingerprintsAt, MAX_COMPARED, notComparable } from "@/utils/fingerprints";
+import { useTokens } from "@/stores/theme";
 import { formatUtc } from "@/utils/time";
 import { AlignedBars } from "@/visualization/charts/AlignedBars";
 
@@ -79,6 +80,7 @@ export function GenomeView() {
 }
 
 function RingPicker({ reached, slots, full, onToggle }: { reached: Fingerprint[]; slots: Record<string, number>; full: boolean; onToggle: (id: string) => void }) {
+  const { seriesPalette } = useTokens();
   const cases = useCases();
   const openCase = useOpenCase();
   return (
@@ -91,7 +93,7 @@ function RingPicker({ reached, slots, full, onToggle }: { reached: Fingerprint[]
             <li key={f.ring_id} className="space-y-1 px-3 py-2">
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={on} disabled={!on && full} onChange={() => onToggle(f.ring_id)} aria-label={`Compare ${f.ring_id}`} />
-                {on && <span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: RING_PALETTE[slots[f.ring_id]!] }} />}
+                {on && <span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: seriesPalette[slots[f.ring_id]!] }} />}
                 <span className="font-mono text-fg">{f.ring_id}</span>
               </label>
               <p className="pl-5 text-fg-muted">
@@ -122,6 +124,7 @@ function RingPicker({ reached, slots, full, onToggle }: { reached: Fingerprint[]
 }
 
 function Comparison({ reached, slots, openRing }: { reached: Fingerprint[]; slots: Record<string, number>; openRing: string | null }) {
+  const { seriesPalette } = useTokens();
   const chosen = reached.filter((f) => f.ring_id in slots).sort((a, b) => slots[a.ring_id]! - slots[b.ring_id]!);
   const ref = chosen.find((f) => f.ring_id === openRing) ?? chosen[0];
   if (!ref)
@@ -148,7 +151,7 @@ function Comparison({ reached, slots, openRing }: { reached: Fingerprint[]; slot
       <AlignedBars
         label={`Descriptor values, ${ref.descriptor_version}`}
         labels={featureLabels(ref.vector.length)}
-        series={drawn.map((f) => ({ id: f.ring_id, color: RING_PALETTE[slots[f.ring_id]!]!, values: f.vector }))}
+        series={drawn.map((f) => ({ id: f.ring_id, color: seriesPalette[slots[f.ring_id]!]!, values: f.vector }))}
       />
       {apart.length > 0 && (
         <div className="border-t border-border px-3 py-2 text-xs">

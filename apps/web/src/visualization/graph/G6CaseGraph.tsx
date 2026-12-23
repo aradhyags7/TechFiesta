@@ -13,9 +13,11 @@ import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/feedback/Provenance";
 import { isSelected, useInvestigation, type EncodingMode, type Selection } from "@/stores/investigation";
-import { color } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
+import type { ThemeTokens } from "@/styles/tokens";
 import type { Positions } from "@/visualization/layouts/useStableLayout";
 import type { Highlight } from "./moneyPath";
+import { useClusters, type Clusters } from "./clusters";
 import { nodeColor, nodeLabel } from "./nodeStyle";
 import { edgeWidthScale, parallelCurves, type GraphVM } from "./viewModel";
 
@@ -43,8 +45,8 @@ export interface AccountMark {
   badge: string;
   /** Added to the account's accessible name. */
   label: string;
-  /** Badge colour. Default: the bystander colour. */
-  fill?: string;
+  /** Badge colour: the simulated colour, or by default the bystander colour. */
+  tone?: "simulated";
 }
 
 const NO_MARKS: ReadonlyMap<string, AccountMark> = new Map();
@@ -64,10 +66,12 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
   const [ready, setReady] = useState(false);
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
+  const tokens = useTokens();
+  const clusters = useClusters(graph, mode === "cluster");
 
   const data = useMemo(
-    () => toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }, selection),
-    [graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, selection],
+    () => toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }, selection, tokens, clusters),
+    [graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, selection, tokens, clusters],
   );
   const latest = useRef({ data, fitKey, props });
   const redraw = useRef(() => {});
@@ -89,7 +93,7 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
       width: el.clientWidth,
       height: el.clientHeight,
       animation: false,
-      background: color.surface,
+      // No background: the canvas is transparent and the host's bg-surface shows, so it follows the theme.
       padding: PADDING,
       zoomRange: [0.05, 2.5],
       node: { type: "circle" },
@@ -194,7 +198,7 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
 
   return (
     <div className="relative h-full w-full overflow-hidden" role="group" aria-label={`${label}: ${graph.nodes.length} accounts, ${graph.edges.length} transfers`}>
-      <div ref={host} className="absolute inset-0" aria-hidden="true" data-testid="case-graph" data-ready={ready} />
+      <div ref={host} className="absolute inset-0 bg-surface" aria-hidden="true" data-testid="case-graph" data-ready={ready} />
       <div ref={overlay} className="group pointer-events-none absolute inset-0 overflow-hidden">
         {graph.nodes.map((n) => (
           <button
@@ -223,7 +227,8 @@ type Drawn = Pick<CaseGraphProps, "graph" | "positions" | "mode" | "highlight" |
   marks: ReadonlyMap<string, AccountMark>;
 };
 
-function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }: Drawn, selection: Selection): GraphData {
+function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }: Drawn, selection: Selection, tokens: ThemeTokens, clusters: Clusters | null): GraphData {
+  const { color } = tokens;
   const attributedColor = tone === "simulated" ? color.simulated : color.accent;
   const width = edgeWidthScale(graph.edges);
   const curve = parallelCurves(graph.edges);
@@ -235,7 +240,7 @@ function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, 
     const mark = marks.get(n.id);
     const badges = [
       ...(more === undefined ? [] : [{ text: `+${more}`, placement: "right-top" as const }]),
-      ...(mark ? [{ text: mark.badge, placement: "top" as const, backgroundFill: mark.fill ?? color.bystander }] : []),
+      ...(mark ? [{ text: mark.badge, placement: "top" as const, backgroundFill: mark.tone === "simulated" ? color.simulated : color.bystander }] : []),
     ];
     return [
       {
@@ -244,7 +249,7 @@ function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, 
           x: p[0],
           y: p[1],
           size: 22 + Math.min(16, n.degree * 3), // degree is a display quantity, not a judgment
-          fill: nodeColor(n, mode),
+          fill: nodeColor(n, mode, tokens, clusters?.of.get(n.id)),
           stroke: ringAccounts.has(n.id) ? color.fg : color.fgMuted,
           lineWidth: 1.5,
           lineDash: ringAccounts.has(n.id) ? 0 : [3, 3],
@@ -254,7 +259,7 @@ function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, 
           haloStroke: color.accent,
           haloStrokeOpacity: 0.9,
           haloLineWidth: 8,
-          labelText: nodeLabel(n, mode),
+          labelText: nodeLabel(n, mode, clusters?.of.get(n.id)),
           labelPlacement: "bottom",
           labelFill: color.fg,
           labelFontSize: 12,

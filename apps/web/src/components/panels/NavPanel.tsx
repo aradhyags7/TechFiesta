@@ -10,7 +10,7 @@ export function NavPanel({ caseId, onNavigate, className }: { caseId: string | n
     <nav className={cn("shrink-0 overflow-y-auto bg-surface py-2", className)} aria-label="Workstation views">
       {NAV.map((g) => (
         <div key={g.group} className="mb-3">
-          <p className="px-4 pb-1 text-[10px] font-semibold uppercase tracking-widest text-fg-muted">{g.group}</p>
+          <p className="px-4 pb-1 text-[10px] font-bold uppercase tracking-widest text-fg-muted">{g.group}</p>
           {g.items.map((item) => (
             <NavLink
               key={item.path}

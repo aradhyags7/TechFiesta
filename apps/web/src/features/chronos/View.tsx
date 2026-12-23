@@ -172,9 +172,9 @@ function TimelineTable({ model, ringId }: { model: TimelineModel; ringId: string
     <table className="w-full text-xs" aria-label="Timeline">
       <thead className="text-left text-fg-muted">
         <tr>
-          <th className="py-1 font-normal">Mark</th>
-          <th className="font-normal">Time (UTC)</th>
-          <th className="font-normal">State</th>
+          <th className="py-1 font-bold">Mark</th>
+          <th className="font-bold">Time (UTC)</th>
+          <th className="font-bold">State</th>
         </tr>
       </thead>
       <tbody className="font-mono">

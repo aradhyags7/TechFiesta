@@ -10,8 +10,10 @@ import { Maximize } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/feedback/Provenance";
 import { useInvestigation, type EncodingMode } from "@/stores/investigation";
-import { color } from "@/styles/tokens";
+import { currentTokens, useTokens } from "@/stores/theme";
+import { themes, type ThemeTokens } from "@/styles/tokens";
 import type { Positions } from "@/visualization/layouts/useStableLayout";
+import { clusterLayout, clusterName, useClusters, type ClusterLayout } from "./clusters";
 import { nodeColor, nodeLabel } from "./nodeStyle";
 import type { OverviewView } from "./overviewView";
 import { edgeWidthScale, type GraphNodeVM, type GraphVM } from "./viewModel";
@@ -31,19 +33,33 @@ interface Props {
 
 /** Up to this many accounts, label them all. Above it, only the hovered and selected ones. */
 const LABEL_ALL_BELOW = 40;
+/** In cluster mode, the largest clusters get a label on their halo. */
+const CLUSTER_LABELS = 40;
+/** In cluster mode, the best-connected accounts get a glow (a 2D canvas under the WebGL one). */
+const GLOW_MAX = 3000;
+/** Clusters named in the on-graph key; the rest are counted. */
+const KEY_ROWS = 6;
 
 export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, label = "Account network", view, onFail }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLDivElement>(null);
+  const glowCanvas = useRef<HTMLCanvasElement>(null);
   const cosmos = useRef<Graph | null>(null);
   const [ready, setReady] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const selection = useInvestigation((s) => s.selection);
+  const tokens = useTokens();
+  const clusters = useClusters(graph, mode === "cluster");
+  // Cluster mode draws each cluster as its own disc; the other modes keep the stable layout.
+  const layout = useMemo(() => (clusters ? clusterLayout(clusters, graph.nodes) : null), [clusters, graph]);
+  const shown = layout?.positions ?? positions;
 
   // What cosmos currently draws, by index. Event handlers read this, never React state.
-  const drawn = useDrawn(graph, positions);
+  const drawn = useDrawn(graph, shown);
   const drawnRef = useRef(drawn);
-  const positionsRef = useRef(positions);
+  const positionsRef = useRef(shown);
+  const glow = useRef<Glow | null>(null);
+  const fittedFor = useRef<"stable" | "cluster" | null>(null);
   const userMoved = useRef(false);
   const fail = useRef(onFail);
   useEffect(() => {
@@ -51,16 +67,21 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
   });
 
   const placeLabels = useRef(() => {
+    const g = cosmos.current;
     for (const el of labels.current?.children ?? []) {
-      const at = view.current?.toScreen((el as HTMLElement).dataset.account!);
-      (el as HTMLElement).style.transform = at ? `translate(${at[0]}px, ${at[1]}px)` : "translate(-999px, -999px)";
+      const { account, x, y, r } = (el as HTMLElement).dataset;
+      const at = account ? view.current?.toScreen(account) : g?.isReady ? g.spaceToScreenPosition([Number(x), Number(y)]) : null;
+      const lift = r && g?.isReady ? screenRadius(g, Number(x), Number(y), Number(r)) : 0;
+      (el as HTMLElement).style.transform = at ? `translate(${at[0]}px, ${at[1] - lift}px)` : "translate(-999px, -999px)";
     }
+    drawGlow(glowCanvas.current, g, glow.current);
   });
 
   useEffect(() => {
     let disposed = false;
     const el = host.current!;
     const select = useInvestigation.getState().select;
+    const { color } = currentTokens(); // the appearance effect follows later changes
     const g = new Graph(el, {
       enableSimulation: false,
       rescalePositions: false,
@@ -127,59 +148,86 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
   // Structure: points and links.
   useEffect(() => {
     drawnRef.current = drawn;
-    positionsRef.current = positions;
+    positionsRef.current = shown;
     const g = cosmos.current;
     if (!ready || !g) return;
     g.setPointPositions(drawn.xy, true);
     g.setPointSizes(drawn.sizes);
     g.setLinks(drawn.links);
     g.setLinkWidths(drawn.widths);
-  }, [ready, drawn, positions]);
+  }, [ready, drawn, shown]);
 
   // Appearance. Runs after the structure effect and draws both.
   useEffect(() => {
     const g = cosmos.current;
     if (!ready || !g) return;
+    const { color } = tokens;
     const selectedTx = selection.kind === "transaction" ? selection.id : null;
-    g.setPointColors(rgbaArray(drawn.nodes.map((n) => nodeColor(n, mode))));
+    const clusterOf = (id: string) => clusters?.of.get(id);
+    g.setPointColors(rgbaArray(drawn.nodes.map((n) => nodeColor(n, mode, tokens, clusterOf(n.id)))));
+    // In cluster mode a link inside a cluster takes its colour; links between clusters stay neutral.
+    const inside = (e: GraphVM["edges"][number]) => mode === "cluster" && clusterOf(e.source) !== undefined && clusterOf(e.source) === clusterOf(e.target);
     g.setLinkColors(
       rgbaArray(
         drawn.edges.map((e) =>
           e.id === selectedTx || pulseEdgeIds?.has(e.id) || (mode === "flow" && e.allocatedMinor != null)
             ? color.accent
-            : color.unknown,
+            : inside(e)
+              ? tokens.clusterColor(clusterOf(e.source))
+              : mode === "cluster"
+                ? color.fgMuted
+                : color.unknown,
         ),
-        drawn.edges.map((e) => (e.id === selectedTx || pulseEdgeIds?.has(e.id) ? 1 : mode === "flow" && e.allocatedMinor == null ? 0.25 : 0.6)),
+        drawn.edges.map((e) =>
+          e.id === selectedTx || pulseEdgeIds?.has(e.id) ? 1 : mode === "flow" && e.allocatedMinor == null ? 0.25 : mode === "cluster" ? (inside(e) ? 0.55 : 0.3) : 0.6,
+        ),
       ),
     );
     const point = selection.kind === "account" ? drawn.nodes.findIndex((n) => n.id === selection.id) : -1;
     const link = selectedTx ? drawn.edges.findIndex((e) => e.id === selectedTx) : -1;
+    // In cluster mode the WebGL canvas is see-through, so the halos and glow drawn under it show.
+    // (Transparent black: WebGL blends premultiplied, so any colour at alpha 0 would still tint the page.)
+    glow.current = layout ? glowOf(layout, drawn, tokens, clusterOf) : null;
     g.setConfigPartial({
+      backgroundColor: layout ? [0, 0, 0, 0] : color.surface,
+      hoveredPointRingColor: color.fg,
+      focusedPointRingColor: color.accent,
+      hoveredLinkColor: color.fg,
       focusedPointIndex: point >= 0 ? point : undefined,
       focusedLinkIndex: link >= 0 ? link : undefined,
     });
     g.render(undefined, 0);
 
-    // Fit once, then again only if a new account would be off screen and the user has not moved the view.
-    if (drawn.nodes.length > 0 && !userMoved.current && !allVisible(drawn.nodes, view.current, host.current!)) {
-      g.fitView(0, 0.15);
+    // Fit when the layout changes kind, then again only if a new account would be off screen and the user has not moved the view.
+    const kind = layout ? "cluster" : "stable";
+    if (drawn.nodes.length > 0 && kind !== fittedFor.current) {
+      fittedFor.current = kind;
+      userMoved.current = false;
+      g.fitView(0, layout ? 0.2 : 0.12);
+    } else if (drawn.nodes.length > 0 && !userMoved.current && !allVisible(drawn.nodes, view.current, host.current!)) {
+      g.fitView(0, layout ? 0.2 : 0.12);
     }
     placeLabels.current();
-  }, [ready, drawn, mode, pulseEdgeIds, selection, view]);
+  }, [ready, drawn, mode, pulseEdgeIds, selection, view, tokens, clusters, layout]);
+
+  const clusterLabels = useMemo(() => layout?.discs.slice(0, CLUSTER_LABELS) ?? [], [layout]);
+  useEffect(() => placeLabels.current(), [clusterLabels]);
 
   const labelled = useMemo(() => {
-    if (drawn.nodes.length <= LABEL_ALL_BELOW) return drawn.nodes;
+    // Cluster mode names the clusters on their halos instead of every account.
+    if (drawn.nodes.length <= LABEL_ALL_BELOW && mode !== "cluster") return drawn.nodes;
     const selected = selection.kind === "account" ? selection.id : null;
     return drawn.nodes.filter((n) => n.id === hovered || n.id === selected);
-  }, [drawn, hovered, selection]);
+  }, [drawn, hovered, selection, mode]);
   useEffect(() => placeLabels.current(), [labelled]);
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden"
+      className="relative h-full w-full overflow-hidden bg-surface"
       role="img"
       aria-label={`${label}: ${graph.nodes.length} accounts, ${graph.edges.length} transactions. Use the list view to select with the keyboard.`}
     >
+      <canvas ref={glowCanvas} className="absolute inset-0 h-full w-full" aria-hidden="true" />
       <div ref={host} className="absolute inset-0" data-testid="cosmos-overview" data-ready={ready && drawn.nodes.length > 0} />
       <div ref={labels} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         {labelled.map((n) => (
@@ -189,10 +237,36 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
             className="absolute top-0 left-0 font-mono text-[11px] whitespace-nowrap text-fg"
             style={{ transform: "translate(-999px, -999px)" }}
           >
-            <span className="absolute top-3 -translate-x-1/2 rounded bg-surface/70 px-1">{nodeLabel(n, mode)}</span>
+            <span className="absolute top-3 -translate-x-1/2 rounded bg-surface/70 px-1">{nodeLabel(n, mode, clusters?.of.get(n.id))}</span>
+          </span>
+        ))}
+        {clusterLabels.map((c) => (
+          <span
+            key={`c${c.cluster}`}
+            data-x={c.x}
+            data-y={c.y}
+            data-r={c.r}
+            className="absolute top-0 left-0 text-[11px] font-semibold whitespace-nowrap"
+            style={{ transform: "translate(-999px, -999px)" }}
+          >
+            <span className="absolute -translate-x-1/2 -translate-y-full rounded-full bg-canvas/70 px-2 py-0.5 text-fg">
+              Cluster {clusterName(c.cluster)} <span className="font-mono font-normal text-fg-muted">{clusters?.sizes[c.cluster]}</span>
+            </span>
           </span>
         ))}
       </div>
+      {clusters && clusters.sizes.length > 0 && (
+        <ul className="absolute top-1/2 right-3 -translate-y-1/2 space-y-2.5 rounded-lg border border-border bg-surface/75 px-3 py-3 text-xs backdrop-blur-sm" aria-hidden="true" data-testid="cluster-key">
+          {clusters.sizes.slice(0, KEY_ROWS).map((n, k) => (
+            <li key={k} className="flex items-center gap-2.5">
+              <span className="inline-block size-3 rounded-full" style={{ background: tokens.clusterColor(k), boxShadow: `0 0 8px ${tokens.clusterColor(k)}` }} />
+              <span className="font-semibold text-fg">Cluster {clusterName(k)}</span>
+              <span className="ml-auto pl-2 font-mono text-fg-muted">{n}</span>
+            </li>
+          ))}
+          {clusters.sizes.length > KEY_ROWS && <li className="text-fg-muted">+{clusters.sizes.length - KEY_ROWS} more clusters</li>}
+        </ul>
+      )}
       {graph.nodes.length > 0 && drawn.nodes.length === 0 && <div className="absolute inset-0"><LoadingState label="Laying out accounts…" /></div>}
       <Button
         size="icon"
@@ -241,6 +315,110 @@ function useDrawn(graph: GraphVM, positions: Positions): Drawn {
       widths: Float32Array.from(edges, (e) => scale * width(e)),
     };
   }, [graph, positions]);
+}
+
+interface Glow {
+  dark: boolean;
+  /** Halo per cluster: centre and radius in layout space, colour. */
+  discs: { x: number; y: number; r: number; color: string; hub: readonly [number, number]; hubSize: number }[];
+  /** Glowing accounts: layout x, y, mark size (px) and colour. */
+  points: { x: number; y: number; size: number; color: string }[];
+}
+
+function glowOf(layout: ClusterLayout, drawn: Drawn, tokens: ThemeTokens, clusterOf: (id: string) => number | undefined): Glow {
+  const index = new Map(drawn.nodes.map((n, i) => [n.id, i]));
+  const order = drawn.nodes.map((_, i) => i).filter((i) => clusterOf(drawn.nodes[i]!.id) !== undefined);
+  order.sort((a, b) => drawn.sizes[b]! - drawn.sizes[a]!);
+  const at = (i: number) => [drawn.xy[i * 2]!, drawn.xy[i * 2 + 1]!] as const;
+  return {
+    dark: tokens === themes.dark,
+    discs: layout.discs.map((d) => {
+      const i = index.get(d.hub);
+      return { x: d.x, y: d.y, r: d.r, color: tokens.clusterColor(d.cluster), hub: i === undefined ? [d.x, d.y] : at(i), hubSize: i === undefined ? 0 : drawn.sizes[i]! };
+    }),
+    points: order.slice(0, GLOW_MAX).map((i) => ({ x: at(i)[0], y: at(i)[1], size: drawn.sizes[i]!, color: tokens.clusterColor(clusterOf(drawn.nodes[i]!.id)) })),
+  };
+}
+
+const sprites = new Map<string, HTMLCanvasElement>();
+/** A soft round glow in one colour, drawn once and reused. */
+function sprite(color: string): HTMLCanvasElement {
+  let c = sprites.get(color);
+  if (c) return c;
+  c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const ctx = c.getContext("2d")!;
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, rgba(color, 1));
+  grad.addColorStop(0.25, rgba(color, 0.45));
+  grad.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  sprites.set(color, c);
+  return c;
+}
+
+/** Halos and glow under the WebGL canvas, redrawn on every pan, zoom and data change. */
+function drawGlow(canvas: HTMLCanvasElement | null, g: Graph | null, glow: Glow | null) {
+  if (!canvas) return;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!glow || !g?.isReady) return;
+  const off = (x: number, y: number, r: number) => x + r < 0 || y + r < 0 || x - r > w || y - r > h;
+  for (const d of glow.discs) {
+    const [x, y] = g.spaceToScreenPosition([d.x, d.y]);
+    const r = screenRadius(g, d.x, d.y, d.r);
+    if (off(x, y, r) || r < 2) continue;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, rgba(d.color, glow.dark ? 0.2 : 0.16));
+    grad.addColorStop(0.7, rgba(d.color, glow.dark ? 0.1 : 0.09));
+    grad.addColorStop(1, rgba(d.color, glow.dark ? 0.03 : 0.02));
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(d.color, glow.dark ? 0.25 : 0.4);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = glow.dark ? "lighter" : "source-over";
+  ctx.globalAlpha = glow.dark ? 0.55 : 0.28;
+  for (const p of glow.points) {
+    const [x, y] = g.spaceToScreenPosition([p.x, p.y]);
+    const s = p.size * 3;
+    if (off(x, y, s)) continue;
+    ctx.drawImage(sprite(p.color), x - s / 2, y - s / 2, s, s);
+  }
+  ctx.globalAlpha = glow.dark ? 0.9 : 0.45;
+  for (const d of glow.discs) {
+    const [x, y] = g.spaceToScreenPosition([d.hub[0], d.hub[1]]);
+    const s = Math.max(24, d.hubSize * 7);
+    if (off(x, y, s)) continue;
+    ctx.drawImage(sprite(d.color), x - s / 2, y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+}
+
+/** A layout-space distance in screen pixels (spaceToScreenRadius is for point sizes). */
+function screenRadius(g: Graph, x: number, y: number, r: number): number {
+  const a = g.spaceToScreenPosition([x, y]);
+  const b = g.spaceToScreenPosition([x + r, y]);
+  return Math.abs(b[0] - a[0]);
+}
+
+function rgba(hex: string, a: number): string {
+  const v = parseInt(hex.slice(1), 16);
+  return `rgba(${v >> 16}, ${(v >> 8) & 255}, ${v & 255}, ${a})`;
 }
 
 function rgbaArray(hexes: string[], alphas?: number[]): Float32Array {

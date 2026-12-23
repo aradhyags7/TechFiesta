@@ -24,7 +24,7 @@ export function SourceSwitch() {
           key={o.mode}
           className={cn(
             "flex cursor-pointer items-center gap-1 rounded-sm px-2 py-0.5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent",
-            mode === o.mode ? "bg-accent/15 font-semibold text-fg" : "text-fg-muted hover:text-fg",
+            mode === o.mode ? "bg-accent/15 font-bold text-fg" : "text-fg-muted hover:text-fg",
           )}
         >
           <input type="radio" name="data-source" value={o.mode} checked={mode === o.mode} onChange={() => switchSource(o.mode, qc)} className="sr-only" />

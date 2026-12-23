@@ -107,7 +107,7 @@ test("never adds up allocations that may be alternatives", async ({ page }) => {
   await expect(page.getByText(/^1 transfer has more than one allocation/)).toBeVisible();
   await expect(diagram(page)).toContainText("2 allocations, not combined");
   // No attributed strip on that band.
-  await expect(bandGroup(page, "TX-0005").locator('path[stroke="#2dd4bf"]')).toHaveCount(0);
+  await expect(bandGroup(page, "TX-0005").locator("path[data-attributed]")).toHaveCount(0);
   await expect(allocations(page).getByRole("row", { name: /^SYN-AL-ALT/ })).toContainText("1 of 2 on this transfer, not combined");
 
   await band(page, "TX-0005").focus();

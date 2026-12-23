@@ -17,7 +17,7 @@ export function AccountTable({ nodes }: { nodes: GraphNodeVM[] }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs" role="table" aria-label="Accounts" aria-rowcount={rows.length}>
-      <div className={cn(COLS, "border-b border-border px-3 py-1.5 font-medium text-fg-muted")} role="row">
+      <div className={cn(COLS, "border-b border-border px-3 py-1.5 font-bold text-fg-muted")} role="row">
         <span role="columnheader">Account</span>
         <span role="columnheader" className="text-right">Supplied score</span>
         <span role="columnheader" className="text-right">Loaded transfers</span>

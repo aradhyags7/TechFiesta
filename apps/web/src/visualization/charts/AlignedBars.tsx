@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { scaleLinear } from "d3";
-import { color } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
 import { zeroDomain } from "@/utils/fingerprints";
 
 export interface BarSeries {
@@ -58,6 +58,7 @@ export function AlignedBars({ labels, series, label }: Props) {
   const [host, width] = useWidth(720);
   const [hover, setHover] = useState<{ s: number; f: number } | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
+  const { color } = useTokens();
 
   const rowH = series.length * (BAR + GAP) - GAP + ROW_PAD;
   const height = M.top + labels.length * rowH + M.bottom;
@@ -102,7 +103,7 @@ export function AlignedBars({ labels, series, label }: Props) {
                 <text key={s.id} x={v >= 0 ? end + 4 : end - 4} y={barY(0, si) + BAR / 2} dy="0.32em" textAnchor={v >= 0 ? "start" : "end"} fontSize={10} fill={color.fg}>{s.id}</text>
               );
             })}
-            <line x1={x0} x2={x0} y1={M.top - 4} y2={height - M.bottom} stroke={color.fgMuted} strokeWidth={1} />
+            <line x1={x0} x2={x0} y1={M.top - 4} y2={height - M.bottom} stroke={color.fgMuted} strokeWidth={1} data-zero />
             {series.map((s, si) =>
               s.values.map((_, f) => (
                 <rect
@@ -136,14 +137,14 @@ export function AlignedBars({ labels, series, label }: Props) {
             <table className="w-full font-mono" aria-label={label}>
               <thead className="text-left text-fg-muted">
                 <tr>
-                  <th className="font-medium">Position</th>
-                  {series.map((s) => <th key={s.id} className="text-right font-medium">{s.id}</th>)}
+                  <th className="font-bold">Position</th>
+                  {series.map((s) => <th key={s.id} className="text-right font-bold">{s.id}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {labels.map((l, f) => (
                   <tr key={l}>
-                    <td className="font-sans">{l}</td>
+                    <td className="font-serif">{l}</td>
                     {series.map((s) => <td key={s.id} className="text-right">{s.values[f] === undefined ? "Unavailable" : fmt(s.values[f]!)}</td>)}
                   </tr>
                 ))}

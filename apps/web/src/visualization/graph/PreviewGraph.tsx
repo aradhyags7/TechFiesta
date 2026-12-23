@@ -9,8 +9,10 @@
 import { useMemo } from "react";
 import { forceCenter, forceLink, forceManyBody, forceSimulation, forceCollide } from "d3";
 import type { GraphVM } from "./viewModel";
+import { useClusters } from "./clusters";
 import { isSelected, useInvestigation, type EncodingMode } from "@/stores/investigation";
-import { color, noRoleStyle, riskColor, roleStyle } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
+import { noRoleStyle, roleStyle } from "@/styles/tokens";
 import { formatMinor } from "@/utils/money";
 
 interface Props {
@@ -22,7 +24,7 @@ interface Props {
   pulseEdgeIds?: ReadonlySet<string>;
   label?: string;
   /** Extra text on some accounts, such as Aegis exposure. */
-  marks?: ReadonlyMap<string, { badge: string; label: string; fill?: string }>;
+  marks?: ReadonlyMap<string, { badge: string; label: string; tone?: "simulated" }>;
   /** "simulated": a hypothetical graph (Prism). */
   tone?: "simulated";
 }
@@ -54,6 +56,8 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
   const pos = useLayout(graph, width, height);
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
+  const { color, roleColor, noRoleColor, riskColor, clusterColor } = useTokens();
+  const clusters = useClusters(graph, mode === "cluster");
 
   const maxAmt = Math.max(1, ...graph.edges.map((e) => e.observedMinor));
   const width01 = (v: number) => 1 + 5 * Math.sqrt(v / maxAmt); // bounded scale
@@ -105,7 +109,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
         if (!p) return null;
         const sel = isSelected(selection, "account", n.id);
         const fill =
-          mode === "role" ? (n.role ? roleStyle[n.role].color : noRoleStyle.color) : riskColor(n.riskScore);
+          mode === "cluster" ? clusterColor(clusters?.of.get(n.id)) : mode === "role" ? (n.role ? roleColor[n.role] : noRoleColor) : riskColor(n.riskScore);
         const r = 7 + Math.min(8, n.degree * 1.5); // size = degree (display quantity, not judgment)
         return (
           <g
@@ -131,7 +135,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
               {n.id}
             </text>
             {marks?.get(n.id) && (
-              <text y={-r - 6} textAnchor="middle" fontSize={10} fill={marks.get(n.id)!.fill ?? color.bystander}>
+              <text y={-r - 6} textAnchor="middle" fontSize={10} fill={marks.get(n.id)!.tone === "simulated" ? color.simulated : color.bystander}>
                 {marks.get(n.id)!.badge}
               </text>
             )}

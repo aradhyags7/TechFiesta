@@ -1,13 +1,13 @@
 /**
  * One count over time (Apache ECharts). The chart is created once per mount and
- * only its data changes afterwards. One series, so no legend: the panel title names it.
+ * theme, and only its data changes afterwards. One series, so no legend: the panel title names it.
  */
 import { useEffect, useRef, useState } from "react";
 import { BarChart, LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
 import { init, use as useModules, type ECharts } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import { color } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
 import { formatUtc } from "@/utils/time";
 import type { Point } from "./series";
 
@@ -22,15 +22,16 @@ interface Props {
   unit: string;
 }
 
-const axisText = { color: color.fgMuted, fontSize: 11 };
 const timeOf = (ms: number) => formatUtc(new Date(ms).toISOString());
 
 export function TimeSeriesChart({ data, kind, label, unit }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<ECharts | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
+  const { color } = useTokens();
 
   useEffect(() => {
+    const axisText = { color: color.fgMuted, fontSize: 11 };
     const c = init(host.current!);
     chart.current = c;
     c.setOption({
@@ -69,11 +70,11 @@ export function TimeSeriesChart({ data, kind, label, unit }: Props) {
       c.dispose();
       chart.current = null;
     };
-  }, [kind, unit]);
+  }, [kind, unit, color]);
 
   useEffect(() => {
     chart.current?.setOption({ series: [{ data }] });
-  }, [data, kind, unit]);
+  }, [data, kind, unit, color]);
 
   const latest = data.at(-1);
   return (
@@ -90,7 +91,7 @@ export function TimeSeriesChart({ data, kind, label, unit }: Props) {
           <div className="max-h-40 overflow-auto px-3 pb-2">
             <table className="w-full font-mono" aria-label={label}>
               <thead className="text-left text-fg-muted">
-                <tr><th className="font-medium">Time</th><th className="text-right font-medium">{unit}</th></tr>
+                <tr><th className="font-bold">Time</th><th className="text-right font-bold">{unit}</th></tr>
               </thead>
               <tbody>
                 {data.filter((d) => d[1] > 0).map((d) => (

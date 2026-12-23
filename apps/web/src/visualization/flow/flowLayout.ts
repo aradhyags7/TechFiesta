@@ -13,12 +13,13 @@ import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js";
 import { sankey } from "d3-sankey";
 import type { TimeExpandedFlow } from "./timeExpanded";
 
-export const BOX_WIDTH = 12;
+export const BOX_WIDTH = 20;
 /** The largest observed transfer is this many pixels wide. */
 const BAND_MAX = 36;
 /** So that small transfers stay visible and clickable. */
 const BAND_MIN = 2;
-const BOX_MIN = 8;
+/** Every account is a bar you can see and point at, however small its transfers. */
+const BOX_MIN = 34;
 
 export interface Rect { id: string; x0: number; y0: number; x1: number; y1: number }
 export interface BandGeometry extends Rect { width: number }
@@ -37,12 +38,12 @@ export interface FlowGeometry {
 const OPTIONS = {
   "elk.algorithm": "layered",
   "elk.direction": "RIGHT",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "150",
-  "elk.spacing.nodeNode": "28",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "170",
+  "elk.spacing.nodeNode": "60",
   "elk.spacing.componentComponent": "40",
   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
   "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
-  "elk.padding": "[top=24,left=24,bottom=24,right=110]",
+  "elk.padding": "[top=36,left=64,bottom=24,right=64]",
 };
 
 let elk: InstanceType<typeof ELK> | null = null;

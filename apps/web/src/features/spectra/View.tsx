@@ -131,9 +131,9 @@ function RoleTable({ nodes }: { nodes: GraphNodeVM[] }) {
       <table className="w-full text-xs" aria-label="Accounts and roles">
         <thead className="text-left text-fg-muted">
           <tr>
-            <th className="px-3 py-1.5 font-normal">Account</th>
-            <th className="font-normal">Role</th>
-            <th className="pr-3 text-right font-normal">Confidence (not a probability)</th>
+            <th className="px-3 py-1.5 font-bold">Account</th>
+            <th className="font-bold">Role</th>
+            <th className="pr-3 text-right font-bold">Confidence (not a probability)</th>
           </tr>
         </thead>
         <tbody className="font-mono">

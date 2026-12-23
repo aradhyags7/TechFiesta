@@ -10,7 +10,7 @@ import { usePlayback } from "@/stores/playback";
 import { cn } from "@/utils/cn";
 import { ringAsOf } from "@/utils/rings";
 
-const COLS = "grid grid-cols-[88px_64px_1fr_84px] gap-2";
+const COLS = "grid grid-cols-[88px_64px_1fr_104px] gap-2";
 
 export function CaseTable({ cases, onOpen }: { cases: Case[]; onOpen: (caseId: string) => void }) {
   const parentRef = useRef<HTMLDivElement>(null);
@@ -23,7 +23,7 @@ export function CaseTable({ cases, onOpen }: { cases: Case[]; onOpen: (caseId: s
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs" role="table" aria-label="Cases" aria-rowcount={cases.length}>
-      <div className={cn(COLS, "border-b border-border px-3 py-1.5 font-medium text-fg-muted")} role="row">
+      <div className={cn(COLS, "border-b border-border px-3 py-1.5 font-bold text-fg-muted")} role="row">
         <span role="columnheader">Case</span>
         <span role="columnheader">Status</span>
         <span role="columnheader">Ring</span>

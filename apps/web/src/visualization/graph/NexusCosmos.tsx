@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Graph } from "@cosmos.gl/graph";
 import { Maximize } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { color, linkStyle } from "@/styles/tokens";
+import { currentTokens, useTokens } from "@/stores/theme";
 import { cn } from "@/utils/cn";
 import { linkDash } from "@/utils/nexus";
 import { graphLabel, type NexusGraphProps } from "./NexusGraph";
@@ -21,6 +21,7 @@ export default function NexusCosmos({ graph, focus, openRing, onPick, onFail }: 
   const labels = useRef<HTMLDivElement>(null);
   const cosmos = useRef<Graph | null>(null);
   const [ready, setReady] = useState(false);
+  const tokens = useTokens();
   const pick = useRef(onPick);
   const fail = useRef(onFail);
   useEffect(() => {
@@ -34,7 +35,6 @@ export default function NexusCosmos({ graph, focus, openRing, onPick, onFail }: 
       ids: graph.rings.map((r) => r.id),
       xy: Float32Array.from(graph.rings.flatMap((r) => [MID + r.x, MID + r.y])),
       links: Float32Array.from(graph.links.flatMap((l) => [index.get(l.source_ring_id)!, index.get(l.target_ring_id)!])),
-      linkColors: rgba(graph.links.map((l) => linkStyle[l.kind].color)),
       linkStyles: Float32Array.from(graph.links, (l) => linkDash(l.kind)),
     };
   }, [graph]);
@@ -53,6 +53,7 @@ export default function NexusCosmos({ graph, focus, openRing, onPick, onFail }: 
   useEffect(() => {
     let disposed = false;
     const el = host.current!;
+    const { color } = currentTokens(); // the colour effect follows later changes
     const g = new Graph(el, {
       enableSimulation: false,
       rescalePositions: false,
@@ -109,7 +110,6 @@ export default function NexusCosmos({ graph, focus, openRing, onPick, onFail }: 
     if (!ready || !g) return;
     g.setPointPositions(arrays.xy, true);
     g.setLinks(arrays.links);
-    g.setLinkColors(arrays.linkColors);
     g.setLinkStyles(arrays.linkStyles);
     const point = focus ? arrays.ids.indexOf(focus) : -1;
     g.setConfigPartial({ focusedPointIndex: point >= 0 ? point : undefined });
@@ -117,6 +117,21 @@ export default function NexusCosmos({ graph, focus, openRing, onPick, onFail }: 
     g.fitView(0, 0.35);
     requestAnimationFrame(() => placeLabels.current());
   }, [ready, arrays, focus]);
+
+  // Colours, after the links they paint. Kept apart so a theme change does not refit the view.
+  useEffect(() => {
+    const g = cosmos.current;
+    if (!ready || !g) return;
+    const { color, linkColor } = tokens;
+    g.setLinkColors(rgba(graph.links.map((l) => linkColor[l.kind])));
+    g.setConfigPartial({
+      backgroundColor: color.surface,
+      pointDefaultColor: color.fgMuted,
+      hoveredPointRingColor: color.fg,
+      focusedPointRingColor: color.accent,
+    });
+    g.render(undefined, 0);
+  }, [ready, arrays, graph, tokens]);
 
   return (
     <div className="relative h-full w-full overflow-hidden" role="group" aria-label={graphLabel(graph)}>

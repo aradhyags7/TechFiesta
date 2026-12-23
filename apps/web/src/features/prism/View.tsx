@@ -20,7 +20,7 @@ import { currentBaseline, useCaseAtCursor } from "@/hooks/useCaseAtCursor";
 import { useCaseGraph } from "@/hooks/useCaseGraph";
 import { useVisibleTransactions } from "@/hooks/useVisibleTransactions";
 import { isSelected, useInvestigation } from "@/stores/investigation";
-import { color } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
 import { cn } from "@/utils/cn";
 import { formatMinor } from "@/utils/money";
 import { formatUtc } from "@/utils/time";
@@ -229,7 +229,7 @@ function ScenarioBuilder({
           <label key={id} className="flex items-center gap-2 py-0.5 font-mono">
             <input type="checkbox" aria-label={ringSet.has(id) ? `${id}, in ring` : id} checked={picked.has(id)} onChange={() => toggle(id)} />
             {id}
-            {ringSet.has(id) && <span className="font-sans text-fg-muted">in ring</span>}
+            {ringSet.has(id) && <span className="font-serif text-fg-muted">in ring</span>}
           </label>
         ))}
       </fieldset>
@@ -339,10 +339,10 @@ function HypotheticalSide({ scenario, runId, ...side }: SideProps & { scenario: 
 /** Marks for the hypothetical graph: text badges, so colour is never the only channel. */
 export function scenarioMarks(scenarioId: string, excluded: string[], affected: string[]): Map<string, AccountMark> {
   const marks = new Map<string, AccountMark>();
-  for (const id of affected) marks.set(id, { badge: "AFF", label: `listed as affected in scenario ${scenarioId}`, fill: color.simulated });
+  for (const id of affected) marks.set(id, { badge: "AFF", label: `listed as affected in scenario ${scenarioId}`, tone: "simulated" });
   for (const id of excluded) {
     const label = affected.includes(id) ? `excluded and listed as affected in scenario ${scenarioId}` : `excluded in scenario ${scenarioId}`;
-    marks.set(id, { badge: "EXCL", label, fill: color.simulated });
+    marks.set(id, { badge: "EXCL", label, tone: "simulated" });
   }
   return marks;
 }
@@ -418,9 +418,9 @@ function TransfersTable({ graph, label }: { graph: GraphVM; label: string }) {
       <table className="w-full text-xs whitespace-nowrap" aria-label={label}>
         <thead className="sticky top-0 bg-surface text-left text-fg-muted">
           <tr>
-            <th className="px-3 py-1 font-normal">Transfer</th>
-            <th className="text-right font-normal">Observed</th>
-            <th className="px-3 text-right font-normal">Attributed in this run</th>
+            <th className="px-3 py-1 font-bold">Transfer</th>
+            <th className="text-right font-bold">Observed</th>
+            <th className="px-3 text-right font-bold">Attributed in this run</th>
           </tr>
         </thead>
         <tbody className="font-mono">
@@ -458,6 +458,7 @@ function TransfersTable({ graph, label }: { graph: GraphVM; label: string }) {
 }
 
 function PrismKey({ asTable, onToggle }: { asTable: boolean; onToggle: () => void }) {
+  const { color } = useTokens();
   const line = (stroke: string, opacity = 1) => (
     <svg width="24" height="8" aria-hidden="true">
       <line x1="0" y1="4" x2="24" y2="4" stroke={stroke} strokeOpacity={opacity} strokeWidth="2" />

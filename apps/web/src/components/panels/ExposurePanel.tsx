@@ -42,7 +42,7 @@ export function ExposurePanel({ assessments }: { assessments: BystanderAssessmen
             </dl>
             <p className="mt-1.5 mb-1 text-fg-muted">Evidence</p>
             <EvidenceList ids={b.evidence_ids} />
-            <p className="mt-1.5 font-medium text-fg">{EXPOSURE_IS_NOT_INVOLVEMENT}</p>
+            <p className="mt-1.5 font-bold text-fg">{EXPOSURE_IS_NOT_INVOLVEMENT}</p>
           </li>
         );
       })}

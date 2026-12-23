@@ -16,7 +16,7 @@ export function ModulePlaceholder({ spec, children }: { spec: ModuleSpec; childr
     <div className="h-full overflow-auto p-6">
       <div className="mx-auto max-w-3xl space-y-4 rounded-lg border border-border bg-surface p-6">
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-semibold">{spec.title}</h1>
+          <h1 className="text-lg font-bold">{spec.title}</h1>
           <Badge tone={spec.priority === "P0" ? "accent" : "neutral"}>{spec.priority}</Badge>
           <Badge>{spec.milestone}</Badge>
           <Badge tone="review">Not built yet</Badge>

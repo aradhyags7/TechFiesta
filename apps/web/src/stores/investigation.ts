@@ -19,7 +19,7 @@ export type Selection =
   | { kind: "role"; id: AccountRoleKind | "none" };
 
 /** Which visual encoding is active. The legend must describe exactly this. */
-export type EncodingMode = "risk" | "role" | "flow";
+export type EncodingMode = "risk" | "role" | "flow" | "cluster";
 
 /** What the case graph and its table show. Display only. null means no limit. */
 export interface Filters {

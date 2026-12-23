@@ -5,12 +5,15 @@
  */
 import { Suspense, useLayoutEffect, useRef, useState } from "react";
 import { Outlet, useNavigate } from "react-router";
-import { Menu, PanelRight, Wifi, WifiOff } from "lucide-react";
+import { Menu, Moon, PanelRight, Play, Sun, Wifi, WifiOff } from "lucide-react";
 import { caseSearch } from "@/app/deepLink";
 import type { ShortcutId } from "@/app/shortcuts";
 import { useCaseDeepLink } from "@/app/useCaseDeepLink";
 import { useInvestigation } from "@/stores/investigation";
 import { showsPause, usePlayback } from "@/stores/playback";
+import { useTheme } from "@/stores/theme";
+import { useTour } from "@/stores/tour";
+import { GuidedTour } from "@/features/tour/GuidedTour";
 import { streamLabel, useStreamState } from "@/hooks/useStreamState";
 import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
 import { useScenario } from "@/api/queries";
@@ -96,6 +99,11 @@ export function WorkstationLayout() {
             <SheetContent side="left" className="w-64 gap-0" aria-describedby={undefined}>
               <SheetTitle className="border-b border-border px-4 py-3 text-sm">Views</SheetTitle>
               <NavPanel caseId={link.linkCaseId} onNavigate={() => setNavOpen(false)} className="min-h-0 flex-1" />
+              {/* The top bar has no room for it below 1280px. */}
+              <div className="border-t border-border p-2">
+                <DemoButton withLabel onStart={() => setNavOpen(false)} />
+                <ThemeToggle withLabel />
+              </div>
             </SheetContent>
           </Sheet>
         )}
@@ -107,6 +115,7 @@ export function WorkstationLayout() {
           {scenario?.synthetic && <ProvenanceBadge kind="synthetic">Scenario {scenario.scenario_id}</ProvenanceBadge>}
         </div>
         <div className="ml-auto flex items-center gap-4 whitespace-nowrap font-mono text-xs text-fg-muted">
+          {!isNarrow && <DemoButton />}
           <span>case: <span className="text-fg">{caseId ?? "—"}</span></span>
           <span>snapshot: <span className="text-fg">{snapshotId ?? (ringId ? "Unavailable" : "latest")}</span></span>
           <span>run: <span className="text-fg">{runId ?? (caseId ? "Unavailable" : "—")}</span></span>
@@ -131,6 +140,7 @@ export function WorkstationLayout() {
               </TooltipTrigger>
               <TooltipContent>{inspectorOpen ? "Hide" : "Show"} inspector (i)</TooltipContent>
             </Tooltip>
+            {!isNarrow && <ThemeToggle />}
           </div>
         </div>
       </header>
@@ -175,7 +185,29 @@ export function WorkstationLayout() {
       )}
 
       <PlaybackBar />
+      <GuidedTour />
     </div>
+  );
+}
+
+/** Starts the guided demo of every view. */
+function DemoButton({ withLabel = false, onStart }: { withLabel?: boolean; onStart?: () => void }) {
+  const start = useTour((s) => s.start);
+  const run = () => {
+    onStart?.();
+    start();
+  };
+  if (withLabel) {
+    return (
+      <Button variant="ghost" className="w-full justify-start" onClick={run}>
+        <Play /> Start the guided demo
+      </Button>
+    );
+  }
+  return (
+    <Button variant="outline" size="sm" className="border-accent/60 font-bold tracking-wider text-accent uppercase" onClick={run}>
+      <Play /> Demo
+    </Button>
   );
 }
 
@@ -198,5 +230,30 @@ function DeepLinkNotice({ link }: { link: ReturnType<typeof useCaseDeepLink> }) 
       {link.status === "error" && <Button size="sm" variant="outline" onClick={link.retry}>Try again</Button>}
       <Button size="sm" variant="ghost" onClick={link.dismiss}>Dismiss</Button>
     </div>
+  );
+}
+
+/** Switches between the light and dark theme. The choice is remembered on this device. */
+function ThemeToggle({ withLabel = false }: { withLabel?: boolean }) {
+  const theme = useTheme((s) => s.theme);
+  const toggle = useTheme((s) => s.toggle);
+  const next = theme === "light" ? "dark" : "light";
+  const icon = theme === "light" ? <Moon /> : <Sun />;
+  if (withLabel) {
+    return (
+      <Button variant="ghost" className="w-full justify-start" onClick={toggle}>
+        {icon} Switch to {next} theme
+      </Button>
+    );
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Switch to ${next} theme`} onClick={toggle}>
+          {icon}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Switch to {next} theme</TooltipContent>
+    </Tooltip>
   );
 }

@@ -107,10 +107,10 @@ function LinkTable({ graph, onPick }: { graph: MetaGraph; onPick: (id: string) =
       <table className="w-full" aria-label="Supplied ring links">
         <thead className="text-left text-fg-muted">
           <tr>
-            <th className="font-medium">From</th>
-            <th className="font-medium">To</th>
-            <th className="font-medium">Kind</th>
-            <th className="font-medium">Evidence</th>
+            <th className="font-bold">From</th>
+            <th className="font-bold">To</th>
+            <th className="font-bold">Kind</th>
+            <th className="font-bold">Evidence</th>
           </tr>
         </thead>
         <tbody className="font-mono">
@@ -118,7 +118,7 @@ function LinkTable({ graph, onPick }: { graph: MetaGraph; onPick: (id: string) =
             <tr key={linkKey(l)}>
               <td><RingButton id={l.source_ring_id} onPick={onPick} /></td>
               <td><RingButton id={l.target_ring_id} onPick={onPick} /></td>
-              <td className="font-sans">{linkStyle[l.kind].label}</td>
+              <td className="font-serif">{linkStyle[l.kind].label}</td>
               <td>{l.evidence_ids.length ? l.evidence_ids.join(", ") : <Missing what="none supplied" />}</td>
             </tr>
           ))}
@@ -151,7 +151,7 @@ function RingDetail({ id, graph }: { id: string; graph: MetaGraph }) {
         <dd>{ring.record.account_ids.length} in the ring record <span className="text-fg-muted">(display count)</span></dd>
       </dl>
       <section className="space-y-1">
-        <h3 className="font-semibold text-fg-muted">Open</h3>
+        <h3 className="font-bold text-fg-muted">Open</h3>
         {cases.isLoading ? (
           <Missing what="Loading cases…" />
         ) : cases.isError ? (
@@ -167,7 +167,7 @@ function RingDetail({ id, graph }: { id: string; graph: MetaGraph }) {
         )}
       </section>
       <section className="space-y-2">
-        <h3 className="font-semibold text-fg-muted">Supplied links</h3>
+        <h3 className="font-bold text-fg-muted">Supplied links</h3>
         {own.length === 0 ? <p>No supplied link to a ring shown.</p> : own.map((l) => <LinkItem key={linkKey(l)} link={l} />)}
         <p className="text-fg-muted">{LEAD_NOTE}</p>
       </section>

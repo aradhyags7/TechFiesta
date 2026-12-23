@@ -15,11 +15,12 @@ import { Panel } from "@/components/ui/panel";
 import { useCaseAtCursor } from "@/hooks/useCaseAtCursor";
 import { useVisibleTransactions } from "@/hooks/useVisibleTransactions";
 import { useInvestigation } from "@/stores/investigation";
-import { color } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
 import { formatUtc } from "@/utils/time";
 import { FlowDiagram } from "@/visualization/flow/FlowDiagram";
 import { flowInput, joinRun } from "@/visualization/flow/joinRun";
-import { timeExpand, type FlowBand } from "@/visualization/flow/timeExpanded";
+import { accountColors, accountPositions, positionLabel } from "@/visualization/flow/positions";
+import { timeExpand, type FlowBand, type TimeExpandedFlow } from "@/visualization/flow/timeExpanded";
 import { useFlowLayout } from "@/visualization/layouts/useFlowLayout";
 
 /** Above this many transfers the diagram would be unreadable and slow to lay out, so only the table is shown. */
@@ -105,7 +106,7 @@ export function AfceView() {
           <>
             {run.budget_exhausted && <ProvenanceBadge kind="incomplete">Partial</ProvenanceBadge>}
             <ProvenanceBadge kind="observed">Observed: band width</ProvenanceBadge>
-            <ProvenanceBadge kind="attributed">Attributed: solid strip</ProvenanceBadge>
+            <ProvenanceBadge kind="attributed">Attributed: bright strip</ProvenanceBadge>
             {joined.currencies.length > 1 && (
               <select
                 aria-label="Currency"
@@ -131,7 +132,9 @@ export function AfceView() {
               !!flow?.sameSecond.length && `Transfers in the same second (${someIds(flow.sameSecond)}) are drawn in ID order. That order does not show which came first.`,
             ]}
           />
-          <div className="relative min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1">
+          <FlowRail flow={flow} several={several} />
+          <div className="relative m-2 min-h-0 flex-1 overflow-hidden rounded-lg bg-canvas">
             {!input || input.transactions.length === 0 ? (
               <EmptyState title="No transfers to draw" hint="None of the run's allocations names a loaded transfer." />
             ) : tooMany ? (
@@ -158,7 +161,8 @@ export function AfceView() {
               />
             )}
           </div>
-          <FlowLegend />
+          </div>
+          <FlowNotes />
         </div>
       </Panel>
       <div className="grid min-h-0 flex-[2] grid-cols-[minmax(0,1fr)_260px] gap-3">
@@ -185,23 +189,73 @@ function Notes({ items }: { items: (string | false)[] }) {
   );
 }
 
-function FlowLegend() {
+/** The summary and key beside the diagram: counts only, never a sum of amounts. */
+function FlowRail({ flow, several }: { flow: TimeExpandedFlow | null; several: number }) {
+  const { color, categoricalPalette } = useTokens();
+  const colors = useMemo(() => (flow ? accountColors(flow, categoricalPalette, color.unknown) : new Map<string, string>()), [flow, categoricalPalette, color.unknown]);
+  const positions = useMemo(() => (flow ? accountPositions(flow) : null), [flow]);
+  const accounts = colors.size;
+  return (
+    <aside aria-label="Flow summary and key" className="flex w-48 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-3 text-xs">
+      {flow && (
+        <div className="grid grid-cols-2 gap-3">
+          <Stat value={flow.bands.length} label={flow.bands.length === 1 ? "transfer drawn" : "transfers drawn"} />
+          <Stat value={accounts} label={accounts === 1 ? "account" : "accounts"} />
+          {several > 0 && <Stat value={several} label="with alternative allocations, not combined" className="col-span-2 text-review" />}
+        </div>
+      )}
+      {positions && (
+        <div>
+          <h3 className="mb-1 font-bold text-fg-muted">Accounts</h3>
+          <ul className="space-y-0.5">
+            {[...colors].map(([account, fill]) => (
+              <li key={account} className="flex items-center gap-2">
+                <span className="inline-block h-3.5 w-2 shrink-0 rounded-sm" style={{ background: fill }} aria-hidden="true" />
+                <span className="font-mono font-bold">{account}</span>
+                <span className="truncate text-fg-muted">{positionLabel(positions.get(account)!).toLowerCase()}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function Stat({ value, label, className }: { value: number; label: string; className?: string }) {
+  return (
+    <p className={className}>
+      <span className="block font-serif text-3xl leading-none font-bold tabular-nums">{value}</span>
+      <span className="mt-1 block text-fg-muted">{label}</span>
+    </p>
+  );
+}
+
+function FlowNotes() {
+  const { color, categoricalPalette } = useTokens();
+  const [a, b, c] = categoricalPalette;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 border-t border-border px-3 py-1.5 text-[11px] text-fg-muted">
       <span className="flex items-center gap-1.5">
-        <svg width="28" height="10" aria-hidden="true"><rect y="1" width="28" height="8" fill={color.fgMuted} fillOpacity={0.3} /></svg>
-        Observed amount (band width)
+        <svg width="28" height="10" aria-hidden="true">
+          <defs>
+            <linearGradient id="afce-key-band"><stop offset="0%" stopColor={a} /><stop offset="50%" stopColor={b} /><stop offset="100%" stopColor={c} /></linearGradient>
+          </defs>
+          <rect y="1" width="28" height="8" rx="2" fill="url(#afce-key-band)" fillOpacity={0.35} />
+        </svg>
+        Observed amount (width)
       </span>
       <span className="flex items-center gap-1.5">
-        <svg width="28" height="10" aria-hidden="true"><rect y="1" width="28" height="8" fill={color.fgMuted} fillOpacity={0.3} /><rect y="1" width="28" height="4" fill={color.accent} /></svg>
-        Attributed amount, same scale
+        <svg width="28" height="10" aria-hidden="true"><rect y="1" width="28" height="8" rx="2" fill="url(#afce-key-band)" fillOpacity={0.35} /><rect y="1" width="28" height="5" fill="url(#afce-key-band)" /><line x1="0" y1="6.5" x2="28" y2="6.5" stroke={color.accent} strokeWidth="1.5" /></svg>
+        Attributed (bright, same scale)
       </span>
       <span className="flex items-center gap-1.5">
         <svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke={color.fgMuted} strokeDasharray="4 4" /></svg>
         Same account, later
       </span>
+      <span><b className="font-mono text-fg">%</b> share of what a bar received</span>
       <span>
-        A box is an account between sends. An account that receives again after sending gets a new box, so a loop shows it twice. Box
+        A bar is an account between sends. An account that receives again after sending gets a new bar, so a loop shows it twice. Bar
         height is layout only.
       </span>
       <span>No step-by-step search replay: the engine publishes no trace events yet (awaiting Aradhya and Shrikar, H-007).</span>

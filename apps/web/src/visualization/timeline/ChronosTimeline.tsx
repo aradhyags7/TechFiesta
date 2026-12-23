@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { scaleUtc, utcFormat } from "d3";
-import { color } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
 import { formatUtc } from "@/utils/time";
 import type { TimelineModel } from "./timelineModel";
 
@@ -30,6 +30,7 @@ const diamond = (x: number, y: number, r = 7) => `M${x},${y - r}L${x + r},${y}L$
 const triangle = (x: number, y: number, r = 7) => `M${x},${y - r}L${x + r},${y + r * 0.8}L${x - r},${y + r * 0.8}Z`;
 
 export function ChronosTimeline({ model, ringId, shownId, onSeek }: Props) {
+  const { color } = useTokens();
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
   useEffect(() => {
@@ -182,6 +183,7 @@ export function ChronosTimeline({ model, ringId, shownId, onSeek }: Props) {
 }
 
 function TimelineKey({ lagMinutes }: { lagMinutes: number | null }) {
+  const { color } = useTokens();
   const glyph = (child: React.ReactNode) => (
     <svg width={14} height={14} viewBox="-7 -7 14 14" aria-hidden="true" className="shrink-0">{child}</svg>
   );

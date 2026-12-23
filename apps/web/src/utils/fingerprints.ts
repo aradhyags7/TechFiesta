@@ -4,11 +4,10 @@
  */
 import type { Fingerprint, Snapshot } from "@/api/generated/contracts";
 import { isReplaying, type PlaybackState } from "@/stores/playback";
-import { seriesPalette } from "@/styles/tokens";
+import { SERIES_SLOTS } from "@/styles/tokens";
 
-/** Ring colours. Each goes with a direct label and the legend. */
-export const RING_PALETTE = seriesPalette;
-export const MAX_COMPARED = RING_PALETTE.length;
+/** One colour slot per compared ring: the theme's series palette (useTokens().seriesPalette). Each goes with a direct label and the legend. */
+export const MAX_COMPARED = SERIES_SLOTS;
 
 /**
  * Labels for a vector's positions. No approved feature names exist in any
@@ -59,7 +58,7 @@ export function notComparable(ref: Fingerprint, fp: Fingerprint): string | null 
 export function assignSlot(slots: Record<string, number>, ringId: string): Record<string, number> | null {
   if (ringId in slots) return slots;
   const used = new Set(Object.values(slots));
-  const free = RING_PALETTE.findIndex((_, i) => !used.has(i));
+  const free = Array.from({ length: MAX_COMPARED }, (_, i) => i).findIndex((i) => !used.has(i));
   return free < 0 ? null : { ...slots, [ringId]: free };
 }
 

@@ -9,7 +9,7 @@ import { BarChart } from "echarts/charts";
 import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import { init, use as useModules, type ECharts } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import { color } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
 
 useModules([BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
@@ -28,7 +28,6 @@ interface Props {
   unit: string;
 }
 
-const axisText = { color: color.fgMuted, fontSize: 11 };
 const show = (v: number | null | undefined) => (v === null || v === undefined ? "Unavailable" : v.toLocaleString("en-IN"));
 
 export function CategoryBarChart({ categories, series, label, unit }: Props) {
@@ -36,6 +35,7 @@ export function CategoryBarChart({ categories, series, label, unit }: Props) {
   const chart = useRef<ECharts | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
   const many = series.length > 1;
+  const { color } = useTokens();
 
   useEffect(() => {
     const c = init(host.current!);
@@ -50,6 +50,7 @@ export function CategoryBarChart({ categories, series, label, unit }: Props) {
   }, []);
 
   useEffect(() => {
+    const axisText = { color: color.fgMuted, fontSize: 11 };
     chart.current?.setOption(
       {
         animation: false,
@@ -76,7 +77,7 @@ export function CategoryBarChart({ categories, series, label, unit }: Props) {
       },
       { notMerge: true },
     );
-  }, [categories, series, unit, many]);
+  }, [categories, series, unit, many, color]);
 
   const summary = categories.map((cat, i) => `${cat}: ${series.map((s) => `${many ? `${s.name} ` : ""}${show(s.values[i])}`).join(", ")}`).join("; ");
   return (
@@ -89,8 +90,8 @@ export function CategoryBarChart({ categories, series, label, unit }: Props) {
             <table className="w-full font-mono" aria-label={label}>
               <thead className="text-left text-fg-muted">
                 <tr>
-                  <th className="font-medium">Run</th>
-                  {series.map((s) => <th key={s.name} className="text-right font-medium">{s.name} ({unit})</th>)}
+                  <th className="font-bold">Run</th>
+                  {series.map((s) => <th key={s.name} className="text-right font-bold">{s.name} ({unit})</th>)}
                 </tr>
               </thead>
               <tbody>

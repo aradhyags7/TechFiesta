@@ -63,7 +63,7 @@ describe("AlignedBars", () => {
   it("draws negative values left of zero and lists every value in its table", () => {
     render(<AlignedBars label="Test bars" labels={featureLabels(2)} series={[{ id: "R1", color: "#338ced", values: [-0.4, 0.6] }]} />);
     const svg = screen.getByRole("img", { name: /^Test bars\. 2 positions for R1/ });
-    const zero = [...svg.querySelectorAll("line")].find((l) => l.getAttribute("stroke") === "#8b9ab3")!;
+    const zero = svg.querySelector("line[data-zero]")!;
     const x0 = Number(zero.getAttribute("x1"));
     const ends = [...svg.querySelectorAll("path")].map((p) => Number(/H(-?[\d.]+)/.exec(p.getAttribute("d")!)![1]));
     expect(ends[0]).toBeLessThan(x0);

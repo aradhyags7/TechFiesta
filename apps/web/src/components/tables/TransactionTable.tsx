@@ -17,7 +17,7 @@ export function TransactionTable({ rows, highlightIds }: { rows: Transaction[]; 
 
   return (
     <div className="flex h-full min-h-0 flex-col text-xs" role="table" aria-label="Transactions" aria-rowcount={rows.length}>
-      <div className={cn(COLS, "border-b border-border px-3 py-1.5 font-medium text-fg-muted")} role="row">
+      <div className={cn(COLS, "border-b border-border px-3 py-1.5 font-bold text-fg-muted")} role="row">
         <span role="columnheader">Time</span>
         <span role="columnheader">Tx ID</span>
         <span role="columnheader">Sender</span>

@@ -7,7 +7,8 @@
 import { lazy, Suspense, useCallback, useState } from "react";
 import type { NetworkLinkKind } from "@/api/generated/contracts";
 import { LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
-import { color, linkStyle } from "@/styles/tokens";
+import { useTokens } from "@/stores/theme";
+import { linkStyle } from "@/styles/tokens";
 import { cn } from "@/utils/cn";
 import { linkKey, type MetaGraph } from "@/utils/nexus";
 import { hasWebGL2 } from "./overviewView";
@@ -46,9 +47,10 @@ export function NexusGraph(props: NexusGraphProps) {
 /** A short sample of a link kind's line, for legends and lists. */
 export function LinkSwatch({ kind }: { kind: NetworkLinkKind }) {
   const s = linkStyle[kind];
+  const { linkColor } = useTokens();
   return (
     <svg width={28} height={8} aria-hidden className="shrink-0">
-      <line x1={1} y1={4} x2={27} y2={4} stroke={s.color} strokeWidth={2} strokeDasharray={s.dashed ? "5 3" : undefined} />
+      <line x1={1} y1={4} x2={27} y2={4} stroke={linkColor[kind]} strokeWidth={2} strokeDasharray={s.dashed ? "5 3" : undefined} />
     </svg>
   );
 }
@@ -73,6 +75,7 @@ function curve(x1: number, y1: number, x2: number, y2: number) {
 }
 
 export function NexusSvg({ graph, focus, openRing, onPick }: NexusGraphProps) {
+  const { color, linkColor } = useTokens();
   const xs = graph.rings.map((r) => r.x);
   const ys = graph.rings.map((r) => r.y);
   const [minX, maxX, minY, maxY] = [Math.min(0, ...xs) - PAD, Math.max(0, ...xs) + PAD, Math.min(0, ...ys) - PAD, Math.max(0, ...ys) + PAD];
@@ -82,7 +85,7 @@ export function NexusSvg({ graph, focus, openRing, onPick }: NexusGraphProps) {
       <defs>
         {(Object.keys(linkStyle) as NetworkLinkKind[]).map((k) => (
           <marker key={k} id={`nexus-arrow-${k}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M0,0 L10,5 L0,10 z" fill={linkStyle[k].color} />
+            <path d="M0,0 L10,5 L0,10 z" fill={linkColor[k]} />
           </marker>
         ))}
       </defs>
@@ -96,7 +99,7 @@ export function NexusSvg({ graph, focus, openRing, onPick }: NexusGraphProps) {
             data-kind={l.kind}
             d={curve(a.x, a.y, b.x, b.y)}
             fill="none"
-            stroke={s.color}
+            stroke={linkColor[l.kind]}
             strokeWidth={2}
             strokeDasharray={s.dashed ? "6 4" : undefined}
             markerEnd={`url(#nexus-arrow-${l.kind})`}

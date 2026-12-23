@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Application, Graphics, Sprite, type Texture } from "pixi.js";
 import { usePlayback } from "@/stores/playback";
-import { color } from "@/styles/tokens";
+import { currentTokens, useTheme } from "@/stores/theme";
 import type { OverviewView } from "@/visualization/graph/overviewView";
 import { ParticleField, type Particle } from "./particles";
 
@@ -24,6 +24,20 @@ export function MoneyFlowLayer({ view }: { view: React.RefObject<OverviewView | 
     const app = new Application();
     let texture: Texture | null = null;
     let disposed = false;
+
+    // The dot is drawn once into a texture; a change of colours draws it again and swaps it in.
+    const makeTexture = () => {
+      const { color } = currentTokens();
+      const dot = new Graphics()
+        .circle(0, 0, RADIUS)
+        .fill(color.fg)
+        .stroke({ color: color.accent, width: 2 });
+      const old = texture;
+      texture = app.renderer.generateTexture({ target: dot, resolution: 2 });
+      dot.destroy();
+      for (const s of sprites.values()) s.texture = texture;
+      old?.destroy(true);
+    };
 
     const removeSprite = (id: string) => {
       sprites.get(id)?.destroy();
@@ -66,12 +80,7 @@ export function MoneyFlowLayer({ view }: { view: React.RefObject<OverviewView | 
       })
       .then(() => {
         if (disposed) return;
-        const dot = new Graphics()
-          .circle(0, 0, RADIUS)
-          .fill(color.fg)
-          .stroke({ color: color.accent, width: 2 });
-        texture = app.renderer.generateTexture({ target: dot, resolution: 2 });
-        dot.destroy();
+        makeTexture();
         app.canvas.setAttribute("aria-hidden", "true");
         el.appendChild(app.canvas);
         app.ticker.add(tick);
@@ -103,9 +112,16 @@ export function MoneyFlowLayer({ view }: { view: React.RefObject<OverviewView | 
       }
     });
 
+    const unsubscribeTheme = useTheme.subscribe((s, prev) => {
+      if (s.theme === prev.theme || !texture) return;
+      makeTexture();
+      app.render();
+    });
+
     return () => {
       disposed = true;
       unsubscribe();
+      unsubscribeTheme();
       resize.disconnect();
       const destroy = () => app.destroy({ removeView: true }, { children: true, texture: true });
       void init.then(destroy, () => {});
