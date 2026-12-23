@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { createBrowserRouter, type RouteObject } from "react-router";
 import { WorkstationLayout } from "@/layouts/WorkstationLayout";
 import { ReportMount } from "@/app/ReportMount";
@@ -22,8 +22,11 @@ const NexusView = view(() => import("@/features/nexus/View"), "NexusView");
 const LaboratoryView = view(() => import("@/features/laboratory/View"), "LaboratoryView");
 const BenchmarksView = view(() => import("@/features/benchmarks/View"), "BenchmarksView");
 const TelemetryView = view(() => import("@/features/telemetry/View"), "TelemetryView");
+const HomepageView = view(() => import("@/features/homepage/View"), "HomepageView");
 
 export const routes: RouteObject[] = [
+  // The homepage, outside the workstation shell.
+  { path: "/welcome", element: <Suspense fallback={null}><HomepageView /></Suspense> },
   {
     path: "/",
     element: <WorkstationLayout />,
