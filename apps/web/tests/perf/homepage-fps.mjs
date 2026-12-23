@@ -6,13 +6,15 @@
  *   node tests/perf/homepage-fps.mjs [baseURL] [WxH]
  *   e.g. node tests/perf/homepage-fps.mjs http://localhost:5185 1440x900
  *
- * Uses installed Chrome; set BROWSER=msedge to use Edge instead.
+ * Uses installed Chrome; set BROWSER=msedge to use Edge instead. Throttling of covered
+ * windows is turned off, so another window on top does not cut the frame rate.
+ * Measure on mains power: on battery the integrated GPU is throttled.
  */
 import { chromium } from "@playwright/test";
 
 const base = process.argv[2] ?? "http://localhost:5180";
 const [w, h] = (process.argv[3] ?? "1440x900").split("x").map(Number);
-const browser = await chromium.launch({ channel: process.env.BROWSER ?? "chrome", headless: false, args: [`--window-size=${w},${h + 120}`] });
+const browser = await chromium.launch({ channel: process.env.BROWSER ?? "chrome", headless: false, args: [`--window-size=${w},${h + 120}`, "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"] });
 const page = await browser.newPage({ viewport: { width: w, height: h } });
 await page.goto(`${base}/welcome`);
 await page.waitForSelector('.stratum-home[data-scene="live"]', { timeout: 30_000 });
