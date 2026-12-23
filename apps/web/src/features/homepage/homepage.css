@@ -1,0 +1,168 @@
+/*
+ * STRATUM homepage, direction "Survey". Every rule and token is scoped under
+ * .stratum-home: nothing here reaches the workstation, and the workstation's
+ * tokens in globals.css are not used or changed.
+ */
+.stratum-home {
+  --scene: #a7ab9b; /* lichen stone, the scene */
+  --ivory: #dcdace; /* limestone, light sections */
+  --dark: #262b26; /* deep ground, dark sections */
+  --ink: #1e231f;
+  --copper: #7d4022;
+  --sage: #56624f;
+  --fg: #1e231f;
+  --mut: #3a4139;
+  --disp: "Sofia Sans Extra Condensed", Impact, "Arial Narrow", sans-serif;
+  --body: "Sofia Sans", Arial, sans-serif;
+  --pad: clamp(18px, 4vw, 64px);
+  position: relative;
+  min-height: 100vh;
+  background: var(--scene);
+  color: var(--fg);
+  font: 400 17px/1.5 var(--body);
+  font-feature-settings: normal;
+  overflow-x: clip;
+  color-scheme: light;
+  transition: color 0.6s;
+}
+/* Night, after the light change between chapters 2 and 3. Copper stays copper. */
+.stratum-home.dusk { --fg: #e6e4d8; --mut: #b4b8aa; --copper: #c78f6d; --sage: #94a08a; }
+
+.stratum-home *, .stratum-home *::before, .stratum-home *::after { box-sizing: border-box; min-width: 0; }
+.stratum-home :is(h1, h2, h3, p, ol, ul, dl, dd, figure) { margin: 0; padding: 0; }
+.stratum-home :is(h1, h2, h3) { font-weight: 700; }
+.stratum-home :is(ol, ul) { list-style: none; }
+.stratum-home :where(button, a.sh-btn) { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; cursor: pointer; padding: 0; text-decoration: none; }
+.stratum-home :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* ---- the model behind the page ---- */
+.sh-stage { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+.sh-still { position: absolute; inset: 0; background: var(--scene) url("/homepage/survey-still.jpg") center / cover no-repeat; }
+.sh-stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; opacity: 0; transition: opacity 0.9s; }
+.sh-stage.live canvas { opacity: 1; }
+.sh-leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.sh-leaders line { stroke: var(--fg); stroke-width: 1; opacity: 0.7; }
+.sh-leaders circle { fill: none; stroke: var(--fg); }
+.sh-tags { position: absolute; inset: 0; pointer-events: none; }
+.sh-tags div { position: absolute; left: 0; top: 0; padding: 3px 6px; background: color-mix(in srgb, var(--scene) 80%, transparent); font-size: 14px; line-height: 1.3; color: var(--fg); max-width: 190px; white-space: pre-line; font-variant-numeric: tabular-nums; }
+.sh-tags div.r { text-align: right; }
+
+.sh-site { position: relative; z-index: 1; pointer-events: none; }
+.sh-site a, .sh-site button, .sh-solid { pointer-events: auto; }
+.sh-site section { position: relative; }
+.sh-pad { padding-inline: var(--pad); }
+
+/* ---- navigation and buttons ---- */
+.sh-nav { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 8px 34px; padding-block: 20px; z-index: 2; background: linear-gradient(var(--scene) 40%, transparent); }
+.sh-nav strong { font: 600 19px/1 var(--body); letter-spacing: 0; }
+.sh-nav .sh-tag { margin-right: auto; font-size: 14px; color: var(--mut); white-space: nowrap; }
+.sh-nav :is(button, a) { white-space: nowrap; }
+.sh-tag-m { display: none; }
+.sh-nav :is(button, a) { min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; }
+.sh-nav :is(button, a):hover { text-decoration: underline; text-underline-offset: 5px; }
+.stratum-home .sh-go { display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; background: var(--fg); color: var(--scene); font-weight: 500; transition: background 0.25s, color 0.25s; }
+.stratum-home .sh-go:hover { background: var(--copper); color: #fff; }
+.sh-cap { font-size: 14px; line-height: 1.45; color: var(--mut); }
+
+/* ---- hero ---- */
+.sh-hero { height: 100vh; height: 100svh; min-height: 560px; }
+.sh-hero h1 { position: absolute; left: clamp(14px, 3.6vw, 58px); top: 74px; font: 700 min(24vw, 37vh)/0.76 var(--disp); letter-spacing: -0.025em; text-transform: uppercase; }
+.sh-hero h1 span { display: block; }
+.sh-hero .sh-cap { position: absolute; left: var(--pad); bottom: 92px; width: 290px; color: var(--fg); font-size: 15px; }
+.sh-hero .sh-go { margin-top: 16px; }
+
+/* ---- chapters: 135vh each, text in a sticky full-height column ---- */
+.sh-ch { height: 135vh; display: flex; align-items: flex-start; }
+.sh-ch > div { max-width: 350px; position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; z-index: 1; }
+.sh-ch.right { justify-content: flex-end; }
+/* light falls off behind the text, so it stays readable over the model; it follows --scene every frame */
+.sh-hero::before, .sh-ch::before, .sh-end::before { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--dir, 90deg), var(--scene) 6%, transparent 46%); opacity: 0.86; pointer-events: none; }
+.sh-ch::before { background: linear-gradient(var(--dir, 90deg), var(--scene) 12%, transparent 44%); -webkit-mask: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+.sh-ch.right { --dir: 270deg; }
+.sh-ch h2 { font: 700 clamp(52px, 7vw, 112px)/0.82 var(--disp); letter-spacing: -0.015em; text-transform: uppercase; max-width: 7ch; margin-bottom: 14px; }
+.sh-ch p + p { margin-top: 12px; }
+.sh-key { margin-top: 20px; display: grid; gap: 9px; font-size: 15px; }
+.sh-key li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: center; }
+.sh-key svg { width: 26px; height: 26px; }
+.sh-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.sh-pick button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent); font-size: 15px; transition: background 0.2s, color 0.2s; }
+.sh-pick button:hover, .sh-pick button[aria-pressed="true"] { background: var(--fg); color: var(--scene); }
+.sh-pick.accounts button { min-width: 44px; padding: 0 10px; }
+
+/* ---- hover label and account card ---- */
+.sh-tip { position: fixed; z-index: 4; left: 0; top: 0; pointer-events: none; background: var(--fg); color: var(--scene); padding: 8px 12px; font-size: 14px; line-height: 1.35; max-width: 240px; }
+.sh-card { position: fixed; z-index: 4; left: var(--pad); top: 88px; width: 310px; max-width: calc(100vw - 32px); max-height: calc(100vh - 120px); overflow: auto; background: var(--ivory); color: var(--ink); padding: 20px 22px 22px; font-size: 15px; pointer-events: auto; }
+.sh-card h3 { font: 700 34px/1 var(--disp); text-transform: uppercase; margin-bottom: 4px; }
+.sh-card dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin: 14px 0; font-variant-numeric: tabular-nums; }
+.sh-card dd { text-align: right; }
+.sh-card .sh-note { margin-top: 10px; font-size: 14px; }
+.sh-card ul { border-top: 1px solid #0003; padding-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.sh-card li { display: grid; grid-template-columns: 48px 1fr auto; padding: 3px 0; }
+.sh-card button { margin-top: 10px; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- solid sections ---- */
+.sh-solid h2 { font: 700 clamp(68px, 13vw, 220px)/0.78 var(--disp); letter-spacing: -0.02em; text-transform: uppercase; }
+.sh-light { --copper: #9c5b38; --sage: #6d7a64; --fg: var(--ink); --mut: #625d53; --pg: var(--ivory); background: var(--ivory); color: var(--ink); }
+.sh-dark { --copper: #c78f6d; --sage: #94a08a; --fg: #ece6da; --mut: #b0a99c; --pg: var(--dark); background: var(--dark); color: #ece6da; }
+.sh-light svg, .sh-dark svg { color: var(--fg); }
+.sh-steps svg, .sh-caps svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.sh-proc { padding-block: clamp(60px, 7vw, 110px) clamp(60px, 8vw, 120px); }
+.sh-prof { display: block; width: 100%; height: 150px; margin-top: 20px; }
+.sh-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 22px; background: #363d36; margin-inline: calc(-1 * var(--pad)); padding: 4px var(--pad) 44px; }
+.sh-steps h3 { font: 700 44px/0.9 var(--disp); text-transform: uppercase; margin: 14px 0 8px; }
+.sh-steps p { font-size: 15px; line-height: 1.45; }
+.sh-steps small, .sh-caps small { display: block; margin-top: 10px; font-size: 14px; color: var(--mut); }
+
+.sh-capsec { padding-block: clamp(60px, 7vw, 110px) clamp(70px, 9vw, 140px); }
+.sh-caps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: clamp(30px, 4vw, 64px); gap: 1px; background: #a9aa9d; border-block: 1px solid #a9aa9d; }
+.sh-caps li { background: var(--ivory); padding: 28px 28px 34px 0; }
+.sh-caps li:not(:nth-child(3n + 1)) { padding-left: 28px; }
+.sh-caps figure { max-width: 240px; margin-bottom: 26px; }
+.sh-caps h3 { font: 700 clamp(58px, 6.6vw, 108px)/0.8 var(--disp); text-transform: uppercase; margin-bottom: 12px; }
+
+/* ---- break ground and footer ---- */
+.sh-end { min-height: 100vh; display: flex; align-items: flex-end; }
+.sh-end > div:first-child { position: relative; padding-bottom: 180px; }
+.sh-end h2 { font: 700 clamp(72px, 14vw, 240px)/0.78 var(--disp); text-transform: uppercase; letter-spacing: -0.02em; margin-bottom: 26px; max-width: 4ch; }
+.sh-foot { position: absolute; inset: auto 0 0; padding-bottom: 92px; display: flex; flex-wrap: wrap; gap: 6px 30px; font-size: 14px; color: var(--fg); }
+.sh-foot span { background: var(--scene); padding: 2px 6px; margin-left: -6px; }
+
+.sh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 1000px) {
+  .sh-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 34px; }
+  .sh-caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sh-caps li:nth-child(n) { padding-left: 18px; }
+}
+@media (max-width: 760px) {
+  .stratum-home { font-size: 16px; }
+  .sh-nav .sh-m { display: none; }
+  .sh-ch, .sh-ch.right { justify-content: flex-start; }
+  .sh-ch > div { max-width: none; justify-content: flex-end; padding-bottom: 78px; }
+  .sh-hero::before, .sh-ch::before, .sh-end::before { --dir: 0deg; background: linear-gradient(0deg, var(--scene) 40%, transparent 66%); opacity: 0.94; }
+  .sh-ch.right { --dir: 0deg; }
+  .sh-key { margin-top: 12px; gap: 4px; font-size: 14px; }
+  .sh-pick { margin-top: 12px; gap: 6px; }
+  .sh-tags div { font-size: 13px; max-width: 120px; }
+  .sh-hero h1 { font-size: min(35vw, 30vh); }
+  .sh-hero .sh-cap { right: 18px; width: auto; bottom: 82px; }
+  .sh-card { left: auto; right: 16px; top: auto; bottom: 74px; }
+  .sh-card ul { display: none; }
+  .sh-nav { gap: 8px 16px; }
+  .sh-end > div:first-child { padding-bottom: 210px; }
+  .sh-foot { padding-bottom: 36px; gap: 4px 18px; }
+}
+@media (max-width: 560px) {
+  .sh-nav .sh-tag { display: none; }
+  .sh-nav strong { margin-right: auto; }
+  .sh-tag-m { display: block; margin-bottom: 8px; font-weight: 600; }
+  .sh-steps { grid-template-columns: 1fr; }
+  .sh-steps li { display: grid; grid-template-columns: 110px 1fr; column-gap: 18px; padding-bottom: 18px; }
+  .sh-steps li > svg { grid-row: 1 / span 3; align-self: start; }
+  .sh-steps h3 { margin-top: 4px; }
+  .sh-caps { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stratum-home, .stratum-home * { transition: none !important; }
+}
