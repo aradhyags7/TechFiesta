@@ -216,7 +216,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
 
     loader = AMLSimDatasetLoader(
-        benchmark_root=benchmark_dir.parent,
+        benchmarks_root=benchmark_dir.parent,
         inputs_version=inputs_dir.name,
     )
     snapshot = loader.load(
@@ -226,23 +226,33 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     run_id = args.run_id or f"run-{args.snapshot_id}"
-    ml_adapter = GraphSAGEMLAdapter(checkpoint_path=checkpoint)
+    ml_adapter = GraphSAGEMLAdapter.from_checkpoint(checkpoint)
     ml_output = ml_adapter.infer(snapshot, run_id=run_id)
 
-    afce_adapter = SubprocessAFCEAdapter(executable=str(cli_binary))
+    afce_request = (
+        ml_output.afce_requests[0]
+        if getattr(ml_output, "afce_requests", None)
+        else {}
+    )
     envelope = prepare_afce_envelope_payload(
         snapshot=snapshot,
-        ml_output=ml_output,
-        run_id=run_id,
-        afce_config={},
+        job_configuration=None,
     )
-    afce_output = afce_adapter.execute(envelope)
+    afce_snapshot = type(snapshot)(
+        dataset_id=snapshot.dataset_id,
+        dataset_version=snapshot.dataset_version,
+        snapshot_id=snapshot.snapshot_id,
+        as_of=snapshot.as_of,
+        currency=snapshot.currency,
+        payload=envelope,
+    )
+    afce_adapter = SubprocessAFCEAdapter(cli_path=cli_binary)
+    afce_output = afce_adapter.run(afce_request, snapshot=afce_snapshot)
 
     intelligence_adapter = StratumIntelligenceAdapter()
-    intelligence_output = intelligence_adapter.analyze(
+    intelligence_output = intelligence_adapter.process(
+        afce_output,
         snapshot=snapshot,
-        afce_output=afce_output,
-        run_id=run_id,
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
