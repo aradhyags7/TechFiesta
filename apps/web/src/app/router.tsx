@@ -22,9 +22,12 @@ const NexusView = view(() => import("@/features/nexus/View"), "NexusView");
 const LaboratoryView = view(() => import("@/features/laboratory/View"), "LaboratoryView");
 const BenchmarksView = view(() => import("@/features/benchmarks/View"), "BenchmarksView");
 const TelemetryView = view(() => import("@/features/telemetry/View"), "TelemetryView");
+const VisualsView = view(() => import("@/features/visuals/View"), "VisualsView");
 const HomepageView = view(() => import("@/features/homepage/View"), "HomepageView");
 
 export const routes: RouteObject[] = [
+  // Outside the workstation shell: the graphs lesson while it is reviewed.
+  { path: "/artifacts/visuals", element: <Suspense fallback={null}><VisualsView /></Suspense> },
   // The homepage, outside the workstation shell.
   { path: "/welcome", element: <Suspense fallback={null}><HomepageView /></Suspense> },
   {
