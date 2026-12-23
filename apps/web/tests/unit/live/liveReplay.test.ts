@@ -47,12 +47,49 @@ const tx = (id: string, at: string, extra: Partial<Parameters<typeof B.sseFrame>
   B.sseFrame({ event_id: id, occurred_at: at, payload: B.txPayload(`T-${id}`, at), ...extra });
 
 describe("live replay driver", () => {
-  it("is Unavailable without a server generation and asks the server nothing", () => {
-    createLiveReplay({ serverGeneration: null }).start();
-    const s = usePlayback.getState();
-    expect(s.status).toBe("error");
-    expect(s.streamProblem).toEqual({ status: null, code: null, message: NO_GENERATION });
-    expect(fetch).not.toHaveBeenCalled();
+  it("discovers the latest server generation when none is configured", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (String(input).includes("/events/generations")) {
+          return new Response(
+            JSON.stringify({ schema_version: "1.0.0", items: [{ generation: 1 }, { generation: 4 }, { generation: 2 }] }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Promise<Response>((resolve) => {
+          const url = new URL(input, "http://localhost");
+          const headers = new Headers(init?.headers);
+          let controller!: ReadableStreamDefaultController<Uint8Array>;
+          const body = new ReadableStream<Uint8Array>({ start: (c) => (controller = c) });
+          const c = { url, headers, signal: init?.signal ?? undefined, send: (s: string) => controller.enqueue(enc.encode(s)), close: () => controller.close(), drop: (e: unknown) => controller.error(e) };
+          conns.push(c);
+          resolve(new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+        });
+      }),
+    );
+    const d = createLiveReplay({ serverGeneration: null, ...fast });
+    d.start();
+    await vi.waitFor(() => expect(conns).toHaveLength(1));
+    expect(conns[0]!.url.searchParams.get("generation")).toBe("4");
+    d.stop();
+  });
+
+  it("fails gracefully when /events/generations returns an empty list", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ schema_version: "1.0.0", items: [] }), { status: 200, headers: { "Content-Type": "application/json" } })),
+    );
+    createLiveReplay({ serverGeneration: null, ...fast }).start();
+    await vi.waitFor(() => expect(usePlayback.getState().status).toBe("error"));
+    expect(usePlayback.getState().streamProblem?.message).toBe("No server generations available to replay.");
+  });
+
+  it("fails gracefully when /events/generations fails with a network error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    createLiveReplay({ serverGeneration: null, ...fast }).start();
+    await vi.waitFor(() => expect(usePlayback.getState().status).toBe("error"));
+    expect(usePlayback.getState().streamProblem?.message).toContain("/api/v1/events/generations");
   });
 
   it("applies contract transactions once, in the server's order, and drops the rest", async () => {

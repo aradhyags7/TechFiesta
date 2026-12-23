@@ -106,7 +106,7 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
       return store.countDropped(gen, "outsideContract");
     }
     const e = env.value;
-    if (e.generation !== opts.serverGeneration) return; // another server generation: stale
+    if (resolvedGeneration === null || e.generation !== resolvedGeneration) return; // another server generation: stale
     if (store.seen.has(e.event_id)) return;
 
     if (e.event_type === "transactions.ingested") {
@@ -127,16 +127,66 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
     }
   };
 
+  let resolvedGeneration: number | null = opts.serverGeneration;
+
+  async function discoverGeneration(gen: number, mine: number): Promise<number | null> {
+    let res: Response;
+    try {
+      res = await fetch(apiUrl("/events/generations"), { signal: ctrl?.signal, cache: "no-store" });
+    } catch {
+      if (current(gen) && mine === conn) {
+        usePlayback.getState().failStream(gen, { status: null, code: null, message: "Could not reach /api/v1/events/generations to discover replay generation." });
+      }
+      return null;
+    }
+    if (!current(gen) || mine !== conn) return null;
+    if (!res.ok) {
+      const p = await problemFrom(res);
+      if (current(gen) && mine === conn) {
+        usePlayback.getState().failStream(gen, { status: res.status, code: p.code, message: p.message });
+      }
+      return null;
+    }
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      if (current(gen) && mine === conn) {
+        usePlayback.getState().failStream(gen, { status: res.status, code: null, message: "Malformed JSON from /api/v1/events/generations." });
+      }
+      return null;
+    }
+    if (!current(gen) || mine !== conn) return null;
+    const items = (body as { items?: unknown } | null)?.items;
+    if (!Array.isArray(items) || items.length === 0) {
+      usePlayback.getState().failStream(gen, { status: null, code: null, message: "No server generations available to replay." });
+      return null;
+    }
+    const valid = items
+      .map((item) => (item as { generation?: unknown } | null)?.generation)
+      .filter((g): g is number => typeof g === "number" && Number.isSafeInteger(g) && g >= 1);
+    if (valid.length === 0) {
+      usePlayback.getState().failStream(gen, { status: null, code: null, message: "Malformed generation entries returned by /api/v1/events/generations." });
+      return null;
+    }
+    return Math.max(...valid);
+  }
+
   async function connect(gen: number) {
     if (!current(gen)) return;
     const mine = ++conn;
     const store = usePlayback.getState();
     ctrl = new AbortController();
+    if (resolvedGeneration === null) {
+      const discovered = await discoverGeneration(gen, mine);
+      if (discovered === null || !current(gen) || mine !== conn) return;
+      resolvedGeneration = discovered;
+    }
     const headers: Record<string, string> = { Accept: "text/event-stream" };
     if (store.streamCursor) headers["Last-Event-ID"] = store.streamCursor;
     let res: Response;
     try {
-      res = await fetch(apiUrl("/events", { generation: String(opts.serverGeneration) }), { headers, signal: ctrl.signal, cache: "no-store" });
+      res = await fetch(apiUrl("/events", { generation: String(resolvedGeneration) }), { headers, signal: ctrl.signal, cache: "no-store" });
     } catch {
       return retry(gen, mine);
     }
@@ -176,8 +226,8 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
     stop();
     running = true;
     attempt = 0;
+    resolvedGeneration = opts.serverGeneration;
     const s = usePlayback.getState();
-    if (opts.serverGeneration === null) return s.failStream(s.generation, { status: null, code: null, message: NO_GENERATION });
     void connect(s.generation);
   };
 
