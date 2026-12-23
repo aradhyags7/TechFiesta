@@ -52,11 +52,23 @@ export function ReportMount() {
           {!checked ? (
             <p role="status">No report supplied for {caseId}.</p>
           ) : checked.ok ? (
-            <p role="status">
-              A report for {caseId} passes the investigation/report check and is ready to pass on: generated{" "}
-              {formatUtc(checked.report.generated_at, { withDate: true })}, {checked.report.evidence_ids.length} evidence{" "}
-              {checked.report.evidence_ids.length === 1 ? "ID" : "IDs"}.
-            </p>
+            <div role="status" className="space-y-3">
+              <p className="text-xs text-fg-muted">
+                Generated {formatUtc(checked.report.generated_at, { withDate: true })} ·{" "}
+                {checked.report.evidence_ids.length} evidence{" "}
+                {checked.report.evidence_ids.length === 1 ? "ID" : "IDs"}
+              </p>
+              <p className="leading-relaxed">{checked.report.summary}</p>
+              {checked.report.evidence_ids.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5 font-mono text-xs">
+                  {checked.report.evidence_ids.map((id) => (
+                    <li key={id} className="rounded border border-line px-2 py-0.5">
+                      {id}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           ) : (
             <div role="alert" className="space-y-1">
               <p>The supplied report for {caseId} fails the investigation/report check, so it will not be passed on:</p>
