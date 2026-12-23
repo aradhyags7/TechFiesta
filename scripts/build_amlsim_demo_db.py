@@ -86,7 +86,7 @@ def materialize_live_case_records(
     with conn:
         if candidate is not None:
             conn.execute(
-                """INSERT INTO candidate_rings
+                """INSERT OR IGNORE INTO candidate_rings
                    (dataset_id, snapshot_id, run_id, currency, ring_id, account_ids_json, score)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (dataset_id, snapshot_id, run_id, currency, candidate["ring_id"],
@@ -503,17 +503,11 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         selection = replace(ml_output, candidates=(replace(candidate, hints=hints),))
 
     candidate_pairs = candidates_to_afce_inputs(
-        ml_output,
+        selection,
         run_id=run_id,
         observed_at=snapshot.as_of,
         max_candidates=getattr(args, "max_candidates", 10),
     )
-    override: dict[str, Any] = {}
-    if args.afce_config:
-        loaded_override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
-        if not isinstance(loaded_override, dict):
-            raise ValueError("--afce-config must contain a JSON object.")
-        override = loaded_override
 
     afce_adapter = SubprocessAFCEAdapter(cli_path=cli_binary)
     afce_outputs: list[Any] = []
@@ -576,8 +570,8 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             intelligence_output=intelligence_output,
         )
 
-        candidate = afce_config["candidate"]
-        ring_ids = [afce_request["ring_id"]]
+        candidate = primary_config["candidate"]
+        ring_ids = [primary_request["ring_id"]]
         evidence_ids = list(afce_output.result.get("evidence_ids", []))
         risk_scores = list(getattr(ml_output, "risk_scores", None) or [])
         model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
