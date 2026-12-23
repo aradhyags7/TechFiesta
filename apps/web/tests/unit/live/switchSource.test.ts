@@ -1,7 +1,23 @@
 import { QueryClient } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureSource, getSource, setSource } from "@/api/client";
 import { switchSource } from "@/api/switchSource";
+import type { DataSource } from "@/api/source";
+
+// The live source, answering as the backend does for a case with one ring and no evidence.
+vi.mock("@/api/httpSource", async () => {
+  const { fixtureSource } = await vi.importActual<typeof import("@/api/client")>("@/api/client");
+  const live: DataSource = {
+    ...fixtureSource,
+    mode: "live",
+    getCase: async (id: string) =>
+      id === "SYN-CASE-1" ? { schema_version: "1.0.0", case_id: id, ring_ids: ["SYN-RING-1"], evidence_ids: [], status: "open" } : null,
+    listCandidateRings: async () => [],
+    listSnapshots: async () => [],
+    listEvidence: async () => [],
+  } as DataSource;
+  return { createHttpSource: () => live };
+});
 import { useInvestigation } from "@/stores/investigation";
 import { usePlayback } from "@/stores/playback";
 
@@ -43,6 +59,26 @@ describe("switchSource", () => {
     expect(state.runId).toBeNull();
     expect(state.snapshotId).toBeNull();
     expect(state.scenarioId).toBeNull();
+  });
+
+  it("then opens that case's ring from the live records, so ring views do not say no case is open", async () => {
+    const qc = new QueryClient();
+    window.history.replaceState({}, "", "/explorer?case_id=SYN-CASE-1");
+
+    switchSource("live", qc);
+
+    await vi.waitFor(() => expect(useInvestigation.getState().ringId).toBe("SYN-RING-1"));
+    expect(useInvestigation.getState().caseId).toBe("SYN-CASE-1");
+  });
+
+  it("leaves a case the API does not have open with no ring", async () => {
+    const qc = new QueryClient();
+    window.history.replaceState({}, "", "/explorer?case_id=CASE-MISSING");
+
+    switchSource("live", qc);
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(useInvestigation.getState()).toMatchObject({ caseId: "CASE-MISSING", ringId: null });
   });
 
   it("clears caseId when no case_id query param is present", () => {

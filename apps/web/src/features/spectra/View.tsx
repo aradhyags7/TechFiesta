@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { rolesQuery, useCandidateRings } from "@/api/queries";
 import { EmptyState, ErrorState, LoadingState, Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
+import { NoRing } from "@/components/feedback/NoRing";
 import { RoleLegend, type RoleColumn } from "@/components/panels/RoleLegend";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
@@ -26,7 +27,7 @@ import type { GraphNodeVM } from "@/visualization/graph/viewModel";
 export function SpectraView() {
   const selection = useInvestigation((s) => s.selection);
   const setExpanded = useInvestigation((s) => s.setExpanded);
-  const { ringId, ring, isLoading, snapshotId, runId, asOf, replaying } = useCaseAtCursor();
+  const { caseId, ringId, ring, isLoading, snapshotId, runId, asOf, replaying } = useCaseAtCursor();
   const { query, visible } = useVisibleTransactions();
   const { snapshots } = useSeek();
   const rings = useCandidateRings().data;
@@ -59,7 +60,7 @@ export function SpectraView() {
     return { accounts: new Set(accountsWithRole(selectedRole, roles.data ?? [], ring?.account_ids)), transactions: new Set() };
   }, [selectedRole, roles.data, ring]);
 
-  if (!ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
+  if (!ringId) return <NoRing caseId={caseId} />;
   if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />;
   if (query.isLoading || isLoading) return <LoadingState />;
 

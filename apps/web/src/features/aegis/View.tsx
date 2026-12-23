@@ -11,6 +11,7 @@ import { SnapshotsRetry } from "@/components/feedback/SnapshotsRetry";
 import { useMemo, useState } from "react";
 import { useBystanders } from "@/api/queries";
 import { EmptyState, ErrorState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
+import { NoRing } from "@/components/feedback/NoRing";
 import { EXPOSURE_IS_NOT_INVOLVEMENT, ExposurePanel } from "@/components/panels/ExposurePanel";
 import { Legend } from "@/components/panels/Legend";
 import { Panel } from "@/components/ui/panel";
@@ -53,7 +54,7 @@ export function AegisView() {
     [assessments],
   );
 
-  if (!caseId || !ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
+  if (!caseId || !ringId) return <NoRing caseId={caseId} />;
   if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />;
   if (query.isLoading || isLoading) return <LoadingState />;
 

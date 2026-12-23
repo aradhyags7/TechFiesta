@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useCase, useEvidence } from "@/api/queries";
 import { GraphFilters } from "@/components/controls/GraphFilters";
 import { EmptyState, ErrorState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
+import { NoRing } from "@/components/feedback/NoRing";
 import { EvidenceList } from "@/components/panels/EvidenceList";
 import { Legend } from "@/components/panels/Legend";
 import { TransactionTable } from "@/components/tables/TransactionTable";
@@ -60,7 +61,7 @@ export function NetworkExplorerView() {
   const shownTransfers = useMemo(() => new Set(graph.edges.map((e) => e.id)), [graph]);
   const rows = useMemo(() => visible.filter((t) => shownTransfers.has(t.transaction_id)), [visible, shownTransfers]);
 
-  if (!ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
+  if (!ringId) return <NoRing caseId={caseId} />;
   if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />;
   if (query.isLoading || isLoading) return <LoadingState />;
   if (!ring) {
