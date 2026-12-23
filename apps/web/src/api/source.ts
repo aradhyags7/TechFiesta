@@ -1,0 +1,100 @@
+/**
+ * The ONE seam between the workstation and its data.
+ *
+ * Views never import fixtures or fetch directly: they call TanStack Query hooks
+ * in api/queries, which call the active DataSource: the fixture (mockSource.ts,
+ * the default) or the live API (httpSource.ts), chosen in the top bar. The live
+ * source uses only routes the backend implements; do not invent endpoint paths.
+ *
+ * Every method returns contract types (api/generated/contracts.ts) unchanged.
+ * Missing records resolve to `undefined`/omitted, never to fabricated values.
+ */
+import type {
+  AccountRole,
+  AfceResult,
+  BystanderAssessment,
+  CandidateRing,
+  Case,
+  CounterfactualRequest,
+  CounterfactualResult,
+  Emergence,
+  Evidence,
+  Explanation,
+  Feedback,
+  AuditEvent,
+  Fingerprint,
+  FlowAllocation,
+  GroundTruth,
+  NetworkLink,
+  Report,
+  RiskScore,
+  Scenario,
+  SearchMetrics,
+  SimulationConfiguration,
+  SimulationResult,
+  Snapshot,
+  Timeline,
+  Transaction,
+} from "./generated/contracts";
+
+export type SourceMode = "fixture" | "live";
+
+export interface DataSource {
+  readonly mode: SourceMode;
+  /** Shown in the top bar, e.g. "Synthetic fixture" or the API base URL. */
+  readonly label: string;
+
+  getScenario(): Promise<Scenario | undefined>;
+  listSnapshots(): Promise<Snapshot[]>;
+  listTransactions(params: { asOf?: string }): Promise<Transaction[]>;
+  listCases(): Promise<Case[]>;
+  getCase(caseId: string): Promise<Case | undefined>;
+  listCandidateRings(snapshotId?: string): Promise<CandidateRing[]>;
+  /**
+   * Live: each account's latest score at or before `asOf` (undefined: now).
+   * Fixture: every score; the views keep those at or before the cursor.
+   */
+  listRiskScores(accountIds: string[], asOf?: string): Promise<RiskScore[]>;
+  listAccountRoles(ringId: string, snapshotId: string): Promise<AccountRole[]>;
+  getAfceResult(runId: string): Promise<AfceResult | undefined>;
+  listFlowAllocations(runId: string): Promise<FlowAllocation[]>;
+  getSearchMetrics(runId: string): Promise<SearchMetrics | undefined>;
+  /** Returns only the evidence that exists; callers detect unresolved IDs. */
+  listEvidence(evidenceIds: string[]): Promise<Evidence[]>;
+  listBystanderAssessments(runId: string): Promise<BystanderAssessment[]>;
+  listExplanations(caseId: string): Promise<Explanation[]>;
+  getTimeline(ringId: string): Promise<Timeline | undefined>;
+  getEmergence(ringId: string): Promise<Emergence | undefined>;
+  listFingerprints(): Promise<Fingerprint[]>;
+  listNetworkLinks(): Promise<NetworkLink[]>;
+  /**
+   * investigation/report for a case, or undefined if it has none. Planned as
+   * GET /cases/{case_id}/report; the backend does not serve it yet, so live mode
+   * shows it as Unavailable (H-018).
+   * Callers check the payload (utils/report.ts) before passing it on.
+   */
+  getReport(caseId: string): Promise<Report | undefined>;
+  /**
+   * Prism. Resolves to undefined when there is no result for this run and set of
+   * excluded accounts. No route is planned yet, nor a way to say "no result"
+   * (awaiting Aradhya and Shrikar, H-012).
+   */
+  submitCounterfactual(req: CounterfactualRequest): Promise<CounterfactualResult | undefined>;
+  submitFeedback(feedback: Feedback): Promise<AuditEvent>;
+  /**
+   * Lab. POST /simulations is planned (202 with a scenario_id); no job status
+   * route is (awaiting Mayur and Shrikar, H-013). Undefined: no result.
+   */
+  submitSimulation(configuration: SimulationConfiguration): Promise<SimulationResult | undefined>;
+  /**
+   * Withheld planted truth. Only the Lab's evaluation mode may call this, and
+   * only after detection output is captured (tests/unit/lab.test.tsx checks).
+   */
+  getGroundTruth(scenarioId: string): Promise<GroundTruth | undefined>;
+  /**
+   * Forgets answers the source keeps between calls (live: the /snapshots answer,
+   * failed and unusable ones included). Called on Try again and when the live
+   * stream reconnects; a mode switch makes a new source.
+   */
+  refresh?(): void;
+}

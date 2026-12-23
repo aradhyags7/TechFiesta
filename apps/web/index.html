@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Lets the browser tests confirm they reached this app, not another project's server. -->
+    <meta name="stratum-app" content="ft04-workstation" />
+    <title>STRATUM · Investigation Workstation</title>
+    <script>
+      // Theme before the first paint, so the page never flashes the other one: the saved
+      // choice, else light. src/stores/theme.ts takes over from here.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem("stratum-theme"); } catch (e) {}
+        if (t !== "light" && t !== "dark") t = "light";
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

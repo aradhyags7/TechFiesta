@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+/*
+ * STRATUM design tokens (development plan §06), in two themes.
+ * The meanings are the same in both: accent = active flow, selection;
+ * risk = high-priority lead; review = review/uncertain; inferred = consolidator /
+ * inferred similarity; bystander = potential bystander (never "proven innocent");
+ * unknown = unknown/background; simulated = hypothetical (Prism).
+ * Never communicate certainty by color alone.
+ *
+ * Surfaces, text and accents come from the material palette card: Graphite
+ * #171C20, Ivory #EAE7DF, Copper #A87955, Sage #718B85; supporting Sand #B5A27D,
+ * Rust #9B6257, Stone #B9B9B0, Slate #38444A. Each theme has one job: dark =
+ * Graphite, the working surface; light = Ivory, for reading. Matte cards with a
+ * soft shadow, no glow. The data colours (risk, review, inferred, bystander,
+ * unknown, simulated) keep their hues and meaning; in the light theme review,
+ * bystander and simulated are a small step darker so their badges read on ivory.
+ * Where a sampled colour misses a contrast floor in
+ * tests/unit/contrast.test.ts, the token keeps its hue and only its lightness
+ * moves, by the smallest step that passes. simulated, exit and coordinator do not
+ * appear in the screenshots: simulated is unchanged, exit and coordinator are
+ * picked to stay apart from the other role colours.
+ * src/styles/tokens.ts mirrors these values for canvas and WebGL renderers.
+ */
+@theme {
+  /* Fraunces, self-hosted from @fontsource-variable/fraunces (loaded in main.tsx) so the
+     workstation still works offline. Two weights: headings 700, everything else 400.
+     IDs, amounts and timestamps stay monospace so columns line up. */
+  --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #171c20;      /* page: graphite */
+  --color-surface: #1c2227;     /* cards: graphite, one step up (kept low enough for the violet badge) */
+  --color-surface-2: #171c20;   /* table header band */
+  --color-border: #38444a;      /* slate */
+  --color-control: #767c7b;     /* 3:1 for form fields (WCAG 1.4.11) */
+  --color-grid: #2a3237;        /* row dividers */
+  --color-fg: #eae7df;          /* ivory */
+  --color-fg-muted: #a3a39b;    /* stone, darker for a quieter 6:1 */
+
+  --color-accent: #deab85;      /* copper #a87955, lighter for 4.5:1 (also on its own tint) */
+  --color-accent-2: #a0bbb5;    /* sage #718b85, lighter for 4.5:1 */
+  --color-risk: #f26543;        /* red */
+  --color-review: #f0b53c;      /* amber: alerts */
+  --color-inferred: #9a80f7;    /* violet */
+  --color-bystander: #3fbb88;   /* green: approve */
+  --color-unknown: #6b7f93;     /* gray */
+  --color-simulated: #d78ef7;   /* not in the screenshots: unchanged */
+}
+
+/* Light theme. Overrides every colour above; index.html sets data-theme before the first paint. */
+:root[data-theme="light"] {
+  --color-canvas: #eae7df;      /* page: ivory */
+  --color-surface: #f4f2ed;     /* cards: ivory, one step lighter (ceramic) */
+  --color-surface-2: #eae7df;   /* table header band */
+  --color-border: #d6d1c5;      /* stone and sand, light */
+  --color-control: #85847c;     /* 3:1 for form fields (WCAG 1.4.11) */
+  --color-grid: #e0dcd2;        /* row dividers */
+  --color-fg: #0e1418;          /* graphite #171c20, darker so 60% tab text keeps 4.5:1 on ivory */
+  --color-fg-muted: #4f5a5e;    /* slate, lighter */
+
+  --color-accent: #6f4624;      /* copper #a87955, darker for 4.5:1 (also on its own tint) */
+  --color-accent-2: #435b56;    /* sage #718b85, darker for 4.5:1 */
+  --color-risk: #b8321a;        /* red */
+  --color-review: #825600;      /* amber: alerts (a touch darker for its badge on ivory) */
+  --color-inferred: #5a3ad0;    /* violet */
+  --color-bystander: #056d47;   /* sampled green #1d7a52, darker for 4.5:1 on its tint over ivory */
+  --color-unknown: #6b7f93;     /* gray */
+  --color-simulated: #922fb0;   /* one step darker for its badge on ivory */
+}
+
+/* The 3D ring view's background (read by Ring3D.tsx): graphite, or ivory. */
+:root { --ring3d-bg-1: #232a30; --ring3d-bg-2: #121619; }
+:root[data-theme="light"] { --ring3d-bg-1: #f7f5f0; --ring3d-bg-2: #e4e0d6; }
+
+/* Matte cards (Panel): a soft shadow and a faint top edge, no glow. */
+.matte {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 24px -14px rgb(0 0 0 / 0.55);
+}
+:root[data-theme="light"] .matte {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(23 28 32 / 0.06), 0 10px 24px -16px rgb(23 28 32 / 0.22);
+}
+
+@layer base {
+  :root { color-scheme: dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-canvas text-fg font-serif font-normal antialiased;
+    font-feature-settings: "tnum" 1;
+  }
+  h1, h2, h3, h4, h5, h6 { @apply font-bold; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  /* Decorative motion only: replay playback is driven by timers, not CSS, and keeps working. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important; /* a looping 0.01 ms animation would flicker */
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Not named bg-grid: Tailwind generates that class from --color-grid and it would win. */
+.canvas-grid {
+  background-image:
+    linear-gradient(var(--color-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
