@@ -12,9 +12,16 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.build_amlsim_demo_db import _check_artifacts, build_demo_db, materialize_live_case_records
+from scripts.build_amlsim_demo_db import (
+    _check_artifacts,
+    build_demo_db,
+    derive_snapshot_as_of,
+    materialize_live_case_records,
+)
 from stratum_api.database import apply_migrations, connect
 from stratum_api.database.repositories.read_queries import ReadQueryRepository
+from stratum_worker.pipeline.amlsim_loader import AMLSimDatasetLoader
+from stratum_worker.pipeline.errors import MissingDatasetError
 
 
 class BuildAmlsimDemoDbTests(unittest.TestCase):
@@ -99,6 +106,59 @@ class BuildAmlsimDemoDbTests(unittest.TestCase):
             cli_binary=pathlib.Path("/nonexistent/stratum-cli.exe"),
         )
         self.assertEqual(len(missing), 4)
+
+    def test_derive_snapshot_as_of(self) -> None:
+        self.assertEqual(derive_snapshot_as_of("amlsim-24k-2017-02-11"), "2017-02-11T00:00:00Z")
+        with self.assertRaises(ValueError):
+            derive_snapshot_as_of("amlsim-24k-2017-02-30")
+        with self.assertRaises(ValueError):
+            derive_snapshot_as_of("amlsim-24k-no-date")
+
+    def test_loader_timestamp_precedence_and_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            ver = root / "v1"
+            ver.mkdir()
+            (ver / "accounts.jsonl").write_text("", encoding="utf-8")
+            (ver / "transactions.jsonl").write_text("", encoding="utf-8")
+            loader = AMLSimDatasetLoader(benchmarks_root=root)
+
+            # last_transfer_day fallback
+            (ver / "manifest.json").write_text(
+                json.dumps({"last_transfer_day": "2017-04-01T00:00:00Z"}), encoding="utf-8"
+            )
+            snap = loader.load(dataset_id="ds", dataset_version="v1", snapshot_id="s1")
+            self.assertEqual(snap.as_of, "2017-04-01T00:00:00Z")
+
+            # explicit as_of overrides manifest
+            snap = loader.load(
+                dataset_id="ds",
+                dataset_version="v1",
+                snapshot_id="s1",
+                as_of="2017-02-11T00:00:00Z",
+            )
+            self.assertEqual(snap.as_of, "2017-02-11T00:00:00Z")
+
+            # observation_end overrides last_transfer_day
+            (ver / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "observation_end": "2017-03-15T00:00:00Z",
+                        "last_transfer_day": "2017-04-01T00:00:00Z",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            snap = loader.load(dataset_id="ds", dataset_version="v1", snapshot_id="s1")
+            self.assertEqual(snap.as_of, "2017-03-15T00:00:00Z")
+
+            # missing timestamp (and ignoring observation_end_exclusive) raises clearly
+            (ver / "manifest.json").write_text(
+                json.dumps({"observation_end_exclusive": "2017-04-02T00:00:00Z"}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(MissingDatasetError):
+                loader.load(dataset_id="ds", dataset_version="v1", snapshot_id="s1")
 
 
 if __name__ == "__main__":

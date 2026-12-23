@@ -11,9 +11,11 @@ recorded honestly with ``evidence_ids=[]``.
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import pathlib
+import re
 import sqlite3
 import sys
 from typing import Any
@@ -36,6 +38,22 @@ from stratum_api.database import apply_migrations, connect  # noqa: E402
 def default_output_path() -> pathlib.Path:
     local = os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home())
     return pathlib.Path(local) / "STRATUM" / "demo" / "amlsim-demo.db"
+
+
+_SNAPSHOT_DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})$")
+
+
+def derive_snapshot_as_of(snapshot_id: str) -> str:
+    """Strictly parse a trailing YYYY-MM-DD from ``snapshot_id`` as UTC midnight."""
+    match = _SNAPSHOT_DATE_RE.search(snapshot_id)
+    if not match:
+        raise ValueError(
+            f"Snapshot ID '{snapshot_id}' does not end with a valid YYYY-MM-DD date; pass --as-of explicitly."
+        )
+    raw_date = match.group(1)
+    # Validates calendar correctness (e.g., rejects 2017-02-30).
+    datetime.date.fromisoformat(raw_date)
+    return f"{raw_date}T00:00:00Z"
 
 
 def materialize_live_case_records(
@@ -219,10 +237,12 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         benchmarks_root=benchmark_dir.parent,
         inputs_version=inputs_dir.name,
     )
+    snapshot_as_of = args.as_of or derive_snapshot_as_of(args.snapshot_id)
     snapshot = loader.load(
         dataset_id=args.dataset_id,
         dataset_version=args.dataset_version,
         snapshot_id=args.snapshot_id,
+        as_of=snapshot_as_of,
     )
 
     run_id = args.run_id or f"run-{args.snapshot_id}"
@@ -306,6 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset-id", default="amlsim-24k")
     parser.add_argument("--dataset-version", default="amlsim-24k-v1")
     parser.add_argument("--snapshot-id", default="amlsim-24k-2017-02-11")
+    parser.add_argument("--as-of", default=None)
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--case-id", default=None)
     parser.add_argument("--benchmark-dir", default=None)

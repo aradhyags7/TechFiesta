@@ -139,7 +139,12 @@ class AMLSimDatasetLoader(DatasetLoader):
                 )
 
         manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        cutoff = as_of or manifest_data.get("observation_end") or manifest_data.get("as_of")
+        cutoff = (
+            as_of
+            or manifest_data.get("observation_end")
+            or manifest_data.get("as_of")
+            or manifest_data.get("last_transfer_day")
+        )
         if not isinstance(cutoff, str) or not cutoff:
             raise MissingDatasetError(
                 f"Cannot determine snapshot cutoff timestamp from '{manifest_path}'"
