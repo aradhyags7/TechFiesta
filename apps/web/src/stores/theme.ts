@@ -1,18 +1,14 @@
 /**
  * Light or dark theme. index.html sets <html data-theme> before the first paint
- * (the saved choice, else the system setting), and this store starts from it.
- * Until the user picks one, the theme follows the system setting as it changes.
+ * (the saved choice, else light), and this store starts from it. Light is the
+ * default whatever the system setting; the user's own choice is remembered.
  */
 import { create } from "zustand";
 import { themes, type ThemeName, type ThemeTokens } from "@/styles/tokens";
 
 /** Must match the key read by the inline script in index.html. */
 export const THEME_KEY = "stratum-theme";
-const SYSTEM_LIGHT = "(prefers-color-scheme: light)";
-
-function systemTheme(): ThemeName {
-  return window.matchMedia?.(SYSTEM_LIGHT).matches ? "light" : "dark";
-}
+const DEFAULT_THEME: ThemeName = "light";
 
 function savedTheme(): ThemeName | null {
   try {
@@ -25,7 +21,7 @@ function savedTheme(): ThemeName | null {
 
 function initialTheme(): ThemeName {
   const set = document.documentElement.dataset.theme;
-  return set === "light" || set === "dark" ? set : (savedTheme() ?? systemTheme());
+  return set === "light" || set === "dark" ? set : (savedTheme() ?? DEFAULT_THEME);
 }
 
 function apply(theme: ThemeName) {
@@ -53,14 +49,6 @@ export const useTheme = create<ThemeState>((set, get) => ({
 }));
 
 apply(useTheme.getState().theme);
-
-// Follow the system setting until the user makes a choice of their own.
-window.matchMedia?.(SYSTEM_LIGHT)?.addEventListener?.("change", () => {
-  if (savedTheme()) return;
-  const theme = systemTheme();
-  apply(theme);
-  useTheme.setState({ theme });
-});
 
 const tokensOf = ({ theme }: Pick<ThemeState, "theme">) => themes[theme];
 

@@ -8,11 +8,11 @@
     <title>STRATUM · Investigation Workstation</title>
     <script>
       // Theme before the first paint, so the page never flashes the other one: the saved
-      // choice, else the system setting. src/stores/theme.ts takes over from here.
+      // choice, else light. src/stores/theme.ts takes over from here.
       (function () {
         var t = null;
         try { t = localStorage.getItem("stratum-theme"); } catch (e) {}
-        if (t !== "light" && t !== "dark") t = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        if (t !== "light" && t !== "dark") t = "light";
         document.documentElement.dataset.theme = t;
       })();
     </script>
