@@ -12,7 +12,7 @@ import "@fontsource/sofia-sans-extra-condensed/700.css";
 import "./homepage.css";
 import { PLAN } from "./content";
 import { AccountCard } from "./sections/AccountCard";
-import { BreakGround, Chapters, Hero, Inquiry, Instruments, type Focus } from "./sections/Sections";
+import { BreakGround, Chapters, Hero, Inquiry, Instruments, Nav, type Focus } from "./sections/Sections";
 import type { PageMetrics } from "./scene/motion";
 
 const Stage = lazy(() => import("./scene/Stage"));
@@ -109,6 +109,16 @@ export function HomepageView() {
   useEffect(() => {
     const check = () => {
       const vh = window.innerHeight;
+      // The small STRATUM in the navigation fades in once the headline has scrolled away.
+      const title = document.getElementById("sh-title")?.getBoundingClientRect().bottom ?? 0;
+      root.current?.classList.toggle("past-hero", title < 72);
+      // Over a solid section, the navigation takes that section's colours.
+      const under = (id: string) => {
+        const r = document.getElementById(id)?.getBoundingClientRect();
+        return !!r && r.top <= 40 && r.bottom > 40;
+      };
+      root.current?.classList.toggle("nav-dark", under("sh-method"));
+      root.current?.classList.toggle("nav-light", under("sh-instruments"));
       const method = document.getElementById("sh-method")?.getBoundingClientRect().top ?? 1;
       const endTop = end.current?.getBoundingClientRect().top ?? 0;
       setActive(!document.hidden && (method > 0 || endTop < vh));
@@ -169,6 +179,7 @@ export function HomepageView() {
         )}
       </div>
       <main className="sh-site">
+        <Nav />
         <Hero />
         <Chapters ref={chapters} focus={focus} selected={selected} onFocus={setFocus} onChoose={choose} />
         <Inquiry />

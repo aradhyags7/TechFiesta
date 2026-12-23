@@ -27,11 +27,11 @@ export function Nav() {
 export function Hero() {
   return (
     <section className="sh-hero sh-pad" aria-labelledby="sh-title">
-      <Nav />
-      <h1 id="sh-title">
-        <span>{COPY.h1[0]}</span>
-        <span>{COPY.h1[1]}</span>
-      </h1>
+      <div className="sh-head">
+        <h1 id="sh-title">{COPY.h1}</h1>
+        <p className="sh-tagline">{COPY.tagline}</p>
+        <p className="sh-sub">{COPY.subtitle}</p>
+      </div>
       <div className="sh-cap">
         <p className="sh-tag-m">Synthetic demo data</p>
         <p>{COPY.lead}</p>

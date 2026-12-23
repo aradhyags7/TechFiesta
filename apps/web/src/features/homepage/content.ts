@@ -81,7 +81,9 @@ export interface KeyItem { kind: "ivory" | "copper" | "bronze" | "sage" | "arc";
 export interface Chapter { title: string; body: string; more?: string; key?: KeyItem[] }
 
 export const COPY = {
-  h1: ["Read the", "ground"],
+  h1: "STRATUM",
+  tagline: "Read the ground",
+  subtitle: "Financial network investigation",
   lead: "STRATUM surveys a transaction network like a piece of land. Busy communities rise as hills, and suspected accounts come up as core samples.",
   chapters: [
     {

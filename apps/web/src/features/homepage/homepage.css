@@ -53,8 +53,12 @@
 .sh-pad { padding-inline: var(--pad); }
 
 /* ---- navigation and buttons ---- */
-.sh-nav { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 8px 34px; padding-block: 20px; z-index: 2; background: linear-gradient(var(--scene) 40%, transparent); }
-.sh-nav strong { font: 600 19px/1 var(--body); letter-spacing: 0; }
+.sh-nav { position: fixed; inset: 0 0 auto; display: flex; align-items: center; gap: 8px 34px; padding-block: 20px; z-index: 2; background: linear-gradient(var(--scene) 40%, transparent); }
+/* Hidden while the hero's own STRATUM is on screen; its space is kept so the menu does not move. */
+.sh-nav strong { font: 600 19px/1 var(--body); letter-spacing: 0; opacity: 0; transition: opacity 0.4s; }
+.stratum-home.past-hero .sh-nav strong { opacity: 1; }
+.stratum-home.nav-dark .sh-nav { --fg: #ece6da; --mut: #b0a99c; color: var(--fg); background: linear-gradient(var(--dark) 40%, transparent); }
+.stratum-home.nav-light .sh-nav { --fg: var(--ink); --mut: #625d53; color: var(--fg); background: linear-gradient(var(--ivory) 40%, transparent); }
 .sh-nav .sh-tag { margin-right: auto; font-size: 14px; color: var(--mut); white-space: nowrap; }
 .sh-nav :is(button, a) { white-space: nowrap; }
 .sh-tag-m { display: none; }
@@ -66,8 +70,12 @@
 
 /* ---- hero ---- */
 .sh-hero { height: 100vh; height: 100svh; min-height: 560px; }
-.sh-hero h1 { position: absolute; left: clamp(14px, 3.6vw, 58px); top: 74px; font: 700 min(24vw, 37vh)/0.76 var(--disp); letter-spacing: -0.025em; text-transform: uppercase; }
-.sh-hero h1 span { display: block; }
+.sh-hero { --h1: min(24vw, 37vh); }
+.sh-head { position: absolute; left: clamp(14px, 3.6vw, 58px); top: 74px; }
+.sh-hero h1 { font: 700 var(--h1)/0.76 var(--disp); letter-spacing: -0.025em; text-transform: uppercase; white-space: nowrap; }
+/* About a fifth of the headline. */
+.sh-tagline { margin-top: calc(var(--h1) * 0.06); padding-left: 0.04em; font: 700 calc(var(--h1) / 5)/0.9 var(--disp); letter-spacing: -0.01em; text-transform: uppercase; }
+.sh-sub { margin-top: 10px; padding-left: 0.2em; font: 500 17px/1.4 var(--body); }
 .sh-hero .sh-cap { position: absolute; left: var(--pad); bottom: 92px; width: 290px; color: var(--fg); font-size: 15px; }
 .sh-hero .sh-go { margin-top: 16px; }
 
@@ -145,7 +153,8 @@
   .sh-key { margin-top: 12px; gap: 4px; font-size: 14px; }
   .sh-pick { margin-top: 12px; gap: 6px; }
   .sh-tags div { font-size: 13px; max-width: 120px; }
-  .sh-hero h1 { font-size: min(35vw, 30vh); }
+  .sh-hero { --h1: min(33vw, 30vh); }
+  .sh-sub { font-size: 16px; }
   .sh-hero .sh-cap { right: 18px; width: auto; bottom: 82px; }
   .sh-card { left: auto; right: 16px; top: auto; bottom: 74px; }
   .sh-card ul { display: none; }

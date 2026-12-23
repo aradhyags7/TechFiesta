@@ -35,7 +35,7 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
   const site = useRef<Site | null>(null);
   const live = useRef(props);
   live.current = props;
-  const m = useRef({ first: true, qs: 0, last: 0, slow: 0, dpr: Math.min(window.devicePixelRatio || 1, 1.5), C: [0, 0, 0, 0, 0, 0, 0, 0] as Key, dragX: 0, dragV: 0, down: null as null | { x: number; x0: number; moved: boolean }, hover: null as string | null, mouse: null as null | [number, number], frames: 0, tagKey: "", focusKey: {} as Record<string, number[]> });
+  const m = useRef({ first: true, qs: 0, last: 0, slow: 0, dpr: Math.min(window.devicePixelRatio || 1, 1.5), C: [0, 0, 0, 0, 0, 0, 0, 0] as Key, dragX: 0, dragV: 0, down: null as null | { x: number; x0: number; moved: boolean }, hover: null as string | null, mouse: null as null | [number, number], frames: 0, tagKey: "", tagWidths: [] as number[], focusKey: {} as Record<string, number[]> });
 
   useEffect(() => {
     const s = buildSite(gl);
@@ -218,6 +218,7 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
         return el;
       }));
       leaders.innerHTML = ns.map(() => "<line/><circle r='3'/>").join("");
+      st.tagWidths = Array.from(tags.children, (c) => (c as HTMLElement).offsetWidth + 12);
     }
     const op = ns.length ? near : 0;
     tags.style.opacity = leaders.style.opacity = String(op);
@@ -227,7 +228,7 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
       const v = new THREE.Vector3(node.x, node.y + node.h * (node.core ? node.core.scale.y : 1) * 0.9, node.z).project(cam);
       const x = ((v.x + 1) / 2) * W, y = ((1 - v.y) / 2) * H;
       const k = narrow ? 0.5 : 1, X = x + n[2] * k, Y = y + n[3] * k;
-      const el = tags.children[j] as HTMLElement, w = el.offsetWidth + 12;
+      const el = tags.children[j] as HTMLElement, w = st.tagWidths[j] ?? 0;
       const Z = n[2] < 0 ? Math.max(w, X) : Math.min(W - w, X);
       const l = leaders.children[j * 2]!, c = leaders.children[j * 2 + 1]!;
       l.setAttribute("x1", String(x));
