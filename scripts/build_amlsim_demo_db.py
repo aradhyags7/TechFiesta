@@ -272,7 +272,10 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     from stratum_worker.pipeline.afce_input import prepare_afce_envelope_payload
     from stratum_worker.pipeline.amlsim_loader import AMLSimDatasetLoader
     from stratum_worker.pipeline.intelligence_adapter import StratumIntelligenceAdapter
-    from stratum_worker.pipeline.ml_adapter import GraphSAGEMLAdapter
+    from stratum_worker.pipeline.ml_adapter import (
+        GraphSAGEMLAdapter,
+        candidate_to_afce_inputs,
+    )
     from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
 
     loader = AMLSimDatasetLoader(
@@ -298,14 +301,19 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         ml_adapter = GraphSAGEMLAdapter.from_checkpoint(loadable_ckpt)
     ml_output = ml_adapter.infer(snapshot, run_id=run_id)
 
-    afce_request = (
-        ml_output.afce_requests[0]
-        if getattr(ml_output, "afce_requests", None)
-        else {}
+    afce_request, afce_config = candidate_to_afce_inputs(
+        ml_output,
+        run_id=run_id,
+        observed_at=snapshot.as_of,
     )
+    if args.afce_config:
+        override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
+        if not isinstance(override, dict):
+            raise ValueError("--afce-config must contain a JSON object.")
+        afce_config = {**afce_config, **override}
     envelope = prepare_afce_envelope_payload(
         snapshot=snapshot,
-        job_configuration=None,
+        job_configuration={"afce_config": afce_config},
     )
     afce_snapshot = type(snapshot)(
         dataset_id=snapshot.dataset_id,
@@ -382,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inputs-dir", default=None)
     parser.add_argument("--checkpoint", default=None)
     parser.add_argument("--cli-binary", default=None)
+    parser.add_argument("--afce-config", default=None)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 
