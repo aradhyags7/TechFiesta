@@ -9,7 +9,8 @@
 import { useMemo } from "react";
 import { forceCenter, forceLink, forceManyBody, forceSimulation, forceCollide } from "d3";
 import type { GraphVM } from "./viewModel";
-import { useClusters } from "./clusters";
+import { useRingGroups } from "./ringGroups";
+import { ringColor } from "./nodeStyle";
 import { isSelected, useInvestigation, type EncodingMode } from "@/stores/investigation";
 import { useTokens } from "@/stores/theme";
 import { noRoleStyle, roleStyle } from "@/styles/tokens";
@@ -56,8 +57,9 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
   const pos = useLayout(graph, width, height);
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
-  const { color, roleColor, noRoleColor, riskColor, clusterColor } = useTokens();
-  const clusters = useClusters(graph, mode === "cluster");
+  const tokens = useTokens();
+  const { color, roleColor, noRoleColor, riskColor } = tokens;
+  const clusters = useRingGroups(mode === "cluster");
 
   const maxAmt = Math.max(1, ...graph.edges.map((e) => e.observedMinor));
   const width01 = (v: number) => 1 + 5 * Math.sqrt(v / maxAmt); // bounded scale
@@ -109,7 +111,7 @@ export function PreviewGraph({ graph, mode = "risk", width = 800, height = 480, 
         if (!p) return null;
         const sel = isSelected(selection, "account", n.id);
         const fill =
-          mode === "cluster" ? clusterColor(clusters?.of.get(n.id)) : mode === "role" ? (n.role ? roleColor[n.role] : noRoleColor) : riskColor(n.riskScore);
+          mode === "cluster" ? ringColor(tokens, clusters?.of.get(n.id)) : mode === "role" ? (n.role ? roleColor[n.role] : noRoleColor) : riskColor(n.riskScore);
         const r = 7 + Math.min(8, n.degree * 1.5); // size = degree (display quantity, not judgment)
         return (
           <g

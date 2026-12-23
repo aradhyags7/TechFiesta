@@ -3,13 +3,16 @@ import { useInvestigation, type EncodingMode } from "@/stores/investigation";
 import { useTokens } from "@/stores/theme";
 import { noRoleStyle, roleStyle } from "@/styles/tokens";
 import { cn } from "@/utils/cn";
-import { clusterName } from "@/visualization/graph/clusters";
+import { MULTI_RING_LABEL, NO_RING_LABEL, ringLabel, useRingGroups } from "@/visualization/graph/ringGroups";
+
+const MODE_LABEL: Record<EncodingMode, string> = { risk: "Risk", role: "Role", flow: "Flow", cluster: "Rings" };
 
 /** The legend always describes exactly the active encoding. `inline` lays it out as a strip that covers nothing. */
 export function Legend({ inline = false }: { inline?: boolean }) {
   const mode = useInvestigation((s) => s.mode);
   const setMode = useInvestigation((s) => s.setMode);
   const { color, roleColor, noRoleColor, clusterColor } = useTokens();
+  const rings = useRingGroups(mode === "cluster");
   const list = inline ? "flex flex-wrap items-center gap-x-3 gap-y-0.5" : "space-y-0.5";
   const note = cn("text-fg-muted", !inline && "pt-1");
   return (
@@ -26,9 +29,9 @@ export function Legend({ inline = false }: { inline?: boolean }) {
             role="radio"
             aria-checked={mode === m}
             onClick={() => setMode(m)}
-            className={cn("rounded px-2 py-0.5 capitalize", mode === m ? "bg-accent/20 text-accent" : "text-fg-muted hover:text-fg")}
+            className={cn("rounded px-2 py-0.5", mode === m ? "bg-accent/20 text-accent" : "text-fg-muted hover:text-fg")}
           >
-            {m}
+            {MODE_LABEL[m]}
           </button>
         ))}
       </div>
@@ -51,11 +54,12 @@ export function Legend({ inline = false }: { inline?: boolean }) {
       )}
       {mode === "cluster" && (
         <ul className={list}>
-          {[0, 1, 2, 3, 4, 5].map((c) => <Item key={c} c={clusterColor(c)} t={`Cluster ${clusterName(c)}`} />)}
-          <Item c={clusterColor(undefined)} t="Groups under 3 accounts" />
+          {(rings?.rings ?? []).map((r) => <Item key={r.ringId} c={clusterColor(r.index)} t={`${ringLabel(r.index)} · ${r.ringId}`} />)}
+          {rings && [...rings.of.values()].some((r) => r.length > 1) && <Item c={color.fg} t={MULTI_RING_LABEL} />}
+          <Item c={clusterColor(undefined)} t={NO_RING_LABEL} />
           <li className={note}>
-            A cluster is a group of accounts more connected to each other than to the rest of the loaded graph, found in this browser from the
-            transfers. Not a ring, not a score. Cluster A is the largest; in the overview each cluster is drawn as its own disc.
+            {rings?.snapshotId ? `Supplied candidate rings (ml/candidate-ring) of snapshot ${rings.snapshotId}, the newest at or before the replay time.` : "No candidate rings supplied at this replay time."}{" "}
+            A candidate ring is a suspicion, not a finding. Colour tells the rings apart only: it is not a risk level.
           </li>
         </ul>
       )}

@@ -17,7 +17,7 @@ import { useTokens } from "@/stores/theme";
 import type { ThemeTokens } from "@/styles/tokens";
 import type { Positions } from "@/visualization/layouts/useStableLayout";
 import type { Highlight } from "./moneyPath";
-import { useClusters, type Clusters } from "./clusters";
+import { useRingGroups, type RingGroups } from "./ringGroups";
 import { nodeColor, nodeLabel } from "./nodeStyle";
 import { edgeWidthScale, parallelCurves, type GraphVM } from "./viewModel";
 
@@ -67,7 +67,7 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
   const tokens = useTokens();
-  const clusters = useClusters(graph, mode === "cluster");
+  const clusters = useRingGroups(mode === "cluster");
 
   const data = useMemo(
     () => toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }, selection, tokens, clusters),
@@ -227,7 +227,7 @@ type Drawn = Pick<CaseGraphProps, "graph" | "positions" | "mode" | "highlight" |
   marks: ReadonlyMap<string, AccountMark>;
 };
 
-function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }: Drawn, selection: Selection, tokens: ThemeTokens, clusters: Clusters | null): GraphData {
+function toG6({ graph, positions, mode, highlight, ringAccounts, hidden, marks, tone }: Drawn, selection: Selection, tokens: ThemeTokens, clusters: RingGroups | null): GraphData {
   const { color } = tokens;
   const attributedColor = tone === "simulated" ? color.simulated : color.accent;
   const width = edgeWidthScale(graph.edges);

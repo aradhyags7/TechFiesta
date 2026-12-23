@@ -13,7 +13,7 @@ import { useInvestigation, type EncodingMode } from "@/stores/investigation";
 import { currentTokens, useTokens } from "@/stores/theme";
 import { themes, type ThemeTokens } from "@/styles/tokens";
 import type { Positions } from "@/visualization/layouts/useStableLayout";
-import { clusterLayout, clusterName, useClusters, type ClusterLayout } from "./clusters";
+import { NO_RING_LABEL, MULTI_RING_LABEL, ringKey, ringLabel, ringLayout, useRingGroups, type RingLayout } from "./ringGroups";
 import { nodeColor, nodeLabel } from "./nodeStyle";
 import type { OverviewView } from "./overviewView";
 import { edgeWidthScale, type GraphNodeVM, type GraphVM } from "./viewModel";
@@ -33,11 +33,11 @@ interface Props {
 
 /** Up to this many accounts, label them all. Above it, only the hovered and selected ones. */
 const LABEL_ALL_BELOW = 40;
-/** In cluster mode, the largest clusters get a label on their halo. */
+/** In ring mode, the first rings get a label on their halo. */
 const CLUSTER_LABELS = 40;
-/** In cluster mode, the best-connected accounts get a glow (a 2D canvas under the WebGL one). */
+/** In ring mode, the best-connected accounts get a glow (a 2D canvas under the WebGL one). */
 const GLOW_MAX = 3000;
-/** Clusters named in the on-graph key; the rest are counted. */
+/** Rings named in the on-graph key; the rest are counted. */
 const KEY_ROWS = 6;
 
 export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, label = "Account network", view, onFail }: Props) {
@@ -49,9 +49,10 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
   const [hovered, setHovered] = useState<string | null>(null);
   const selection = useInvestigation((s) => s.selection);
   const tokens = useTokens();
-  const clusters = useClusters(graph, mode === "cluster");
-  // Cluster mode draws each cluster as its own disc; the other modes keep the stable layout.
-  const layout = useMemo(() => (clusters ? clusterLayout(clusters, graph.nodes) : null), [clusters, graph]);
+  // Supplied candidate rings at the replay cursor (ml/candidate-ring), never worked out here.
+  const clusters = useRingGroups(mode === "cluster");
+  // Ring mode draws each ring as its own disc; the other modes keep the stable layout.
+  const layout = useMemo(() => (clusters ? ringLayout(clusters, graph.nodes) : null), [clusters, graph]);
   const shown = layout?.positions ?? positions;
 
   // What cosmos currently draws, by index. Event handlers read this, never React state.
@@ -163,9 +164,10 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
     if (!ready || !g) return;
     const { color } = tokens;
     const selectedTx = selection.kind === "transaction" ? selection.id : null;
-    const clusterOf = (id: string) => clusters?.of.get(id);
-    g.setPointColors(rgbaArray(drawn.nodes.map((n) => nodeColor(n, mode, tokens, clusterOf(n.id)))));
-    // In cluster mode a link inside a cluster takes its colour; links between clusters stay neutral.
+    const ringsOf = (id: string) => clusters?.of.get(id);
+    const clusterOf = (id: string) => { const k = ringKey(ringsOf(id)); return typeof k === "number" ? k : undefined; };
+    g.setPointColors(rgbaArray(drawn.nodes.map((n) => nodeColor(n, mode, tokens, ringsOf(n.id)))));
+    // In ring mode a link inside one ring takes its colour; every other link stays neutral.
     const inside = (e: GraphVM["edges"][number]) => mode === "cluster" && clusterOf(e.source) !== undefined && clusterOf(e.source) === clusterOf(e.target);
     g.setLinkColors(
       rgbaArray(
@@ -185,7 +187,7 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
     );
     const point = selection.kind === "account" ? drawn.nodes.findIndex((n) => n.id === selection.id) : -1;
     const link = selectedTx ? drawn.edges.findIndex((e) => e.id === selectedTx) : -1;
-    // In cluster mode the WebGL canvas is see-through, so the halos and glow drawn under it show.
+    // In ring mode the WebGL canvas is see-through, so the halos and glow drawn under it show.
     // (Transparent black: WebGL blends premultiplied, so any colour at alpha 0 would still tint the page.)
     glow.current = layout ? glowOf(layout, drawn, tokens, clusterOf) : null;
     g.setConfigPartial({
@@ -214,7 +216,7 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
   useEffect(() => placeLabels.current(), [clusterLabels]);
 
   const labelled = useMemo(() => {
-    // Cluster mode names the clusters on their halos instead of every account.
+    // Ring mode names the rings on their halos instead of every account.
     if (drawn.nodes.length <= LABEL_ALL_BELOW && mode !== "cluster") return drawn.nodes;
     const selected = selection.kind === "account" ? selection.id : null;
     return drawn.nodes.filter((n) => n.id === hovered || n.id === selected);
@@ -242,7 +244,7 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
         ))}
         {clusterLabels.map((c) => (
           <span
-            key={`c${c.cluster}`}
+            key={`c${c.ring}`}
             data-x={c.x}
             data-y={c.y}
             data-r={c.r}
@@ -250,21 +252,26 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
             style={{ transform: "translate(-999px, -999px)" }}
           >
             <span className="absolute -translate-x-1/2 -translate-y-full rounded-full bg-canvas/70 px-2 py-0.5 text-fg">
-              Cluster {clusterName(c.cluster)} <span className="font-mono font-normal text-fg-muted">{clusters?.sizes[c.cluster]}</span>
+              {ringLabel(c.ring)} <span className="font-mono font-normal text-fg-muted">{clusters?.rings.find((g) => g.index === c.ring)?.size}</span>
             </span>
           </span>
         ))}
       </div>
-      {clusters && clusters.sizes.length > 0 && (
+      {clusters && (
         <ul className="absolute top-1/2 right-3 -translate-y-1/2 space-y-2.5 rounded-lg border border-border bg-surface/75 px-3 py-3 text-xs backdrop-blur-sm" aria-hidden="true" data-testid="cluster-key">
-          {clusters.sizes.slice(0, KEY_ROWS).map((n, k) => (
-            <li key={k} className="flex items-center gap-2.5">
-              <span className="inline-block size-3 rounded-full" style={{ background: tokens.clusterColor(k), boxShadow: `0 0 8px ${tokens.clusterColor(k)}` }} />
-              <span className="font-semibold text-fg">Cluster {clusterName(k)}</span>
-              <span className="ml-auto pl-2 font-mono text-fg-muted">{n}</span>
+          {clusters.rings.length === 0 && <li className="text-fg-muted">No candidate rings supplied at this time</li>}
+          {clusters.rings.slice(0, KEY_ROWS).map((r) => (
+            <li key={r.ringId} className="flex items-center gap-2.5" data-ring={r.ringId}>
+              <span className="inline-block size-3 rounded-full" style={{ background: tokens.clusterColor(r.index), boxShadow: `0 0 8px ${tokens.clusterColor(r.index)}` }} />
+              <span className="font-semibold text-fg">{ringLabel(r.index)}</span>
+              <span className="ml-auto pl-2 font-mono text-fg-muted">{r.size}</span>
             </li>
           ))}
-          {clusters.sizes.length > KEY_ROWS && <li className="text-fg-muted">+{clusters.sizes.length - KEY_ROWS} more clusters</li>}
+          {clusters.rings.length > KEY_ROWS && <li className="text-fg-muted">+{clusters.rings.length - KEY_ROWS} more candidate rings</li>}
+          {[...clusters.of.values()].some((r) => r.length > 1) && (
+            <li className="flex items-center gap-2.5"><span className="inline-block size-3 rounded-full border border-fg" style={{ background: tokens.color.fg }} /><span className="text-fg">{MULTI_RING_LABEL}</span></li>
+          )}
+          <li className="flex items-center gap-2.5"><span className="inline-block size-3 rounded-full" style={{ background: tokens.color.unknown }} /><span className="text-fg-muted">{NO_RING_LABEL}</span></li>
         </ul>
       )}
       {graph.nodes.length > 0 && drawn.nodes.length === 0 && <div className="absolute inset-0"><LoadingState label="Laying out accounts…" /></div>}
@@ -325,7 +332,7 @@ interface Glow {
   points: { x: number; y: number; size: number; color: string }[];
 }
 
-function glowOf(layout: ClusterLayout, drawn: Drawn, tokens: ThemeTokens, clusterOf: (id: string) => number | undefined): Glow {
+function glowOf(layout: RingLayout, drawn: Drawn, tokens: ThemeTokens, clusterOf: (id: string) => number | undefined): Glow {
   const index = new Map(drawn.nodes.map((n, i) => [n.id, i]));
   const order = drawn.nodes.map((_, i) => i).filter((i) => clusterOf(drawn.nodes[i]!.id) !== undefined);
   order.sort((a, b) => drawn.sizes[b]! - drawn.sizes[a]!);
@@ -334,7 +341,7 @@ function glowOf(layout: ClusterLayout, drawn: Drawn, tokens: ThemeTokens, cluste
     dark: tokens === themes.dark,
     discs: layout.discs.map((d) => {
       const i = index.get(d.hub);
-      return { x: d.x, y: d.y, r: d.r, color: tokens.clusterColor(d.cluster), hub: i === undefined ? [d.x, d.y] : at(i), hubSize: i === undefined ? 0 : drawn.sizes[i]! };
+      return { x: d.x, y: d.y, r: d.r, color: tokens.clusterColor(d.ring), hub: i === undefined ? [d.x, d.y] : at(i), hubSize: i === undefined ? 0 : drawn.sizes[i]! };
     }),
     points: order.slice(0, GLOW_MAX).map((i) => ({ x: at(i)[0], y: at(i)[1], size: drawn.sizes[i]!, color: tokens.clusterColor(clusterOf(drawn.nodes[i]!.id)) })),
   };

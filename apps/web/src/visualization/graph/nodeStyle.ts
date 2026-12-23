@@ -1,18 +1,24 @@
 /** How an account looks in every canvas renderer. */
 import type { EncodingMode } from "@/stores/investigation";
 import { noRoleStyle, roleStyle, type ThemeTokens } from "@/styles/tokens";
-import { clusterName } from "./clusters";
+import { ringKey, ringLetter } from "./ringGroups";
 import type { GraphNodeVM } from "./viewModel";
 
-/** `cluster` is the account's cluster number in cluster mode (see clusters.ts). */
-export function nodeColor(n: GraphNodeVM, mode: EncodingMode, t: ThemeTokens, cluster?: number): string {
-  if (mode === "cluster") return t.clusterColor(cluster);
+/** Ring colouring: one colour per supplied ring, a neutral one for several rings, grey for none. */
+export function ringColor(t: ThemeTokens, rings?: readonly number[]): string {
+  const key = ringKey(rings);
+  return key === "multi" ? t.color.fg : t.clusterColor(key);
+}
+
+/** `rings` is every candidate ring the account is in at the cursor (see ringGroups.ts). */
+export function nodeColor(n: GraphNodeVM, mode: EncodingMode, t: ThemeTokens, rings?: readonly number[]): string {
+  if (mode === "cluster") return ringColor(t, rings);
   return mode === "role" ? (n.role ? t.roleColor[n.role] : t.noRoleColor) : t.riskColor(n.riskScore);
 }
 
 /** Text next to the mark, so color is never the only channel. */
-export function nodeLabel(n: GraphNodeVM, mode: EncodingMode, cluster?: number): string {
-  if (mode === "cluster") return cluster === undefined ? n.id : `${n.id} · ${clusterName(cluster)}`;
+export function nodeLabel(n: GraphNodeVM, mode: EncodingMode, rings?: readonly number[]): string {
+  if (mode === "cluster") return rings && rings.length > 0 ? `${n.id} · ${rings.map(ringLetter).join("+")}` : n.id;
   if (mode === "risk" && n.riskScore != null) return `${n.id} · ${n.riskScore.toFixed(2)}`;
   if (mode === "role") return `${n.role ? roleStyle[n.role].glyph : noRoleStyle.glyph} ${n.id}`;
   return n.id;
