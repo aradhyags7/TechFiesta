@@ -193,6 +193,58 @@ class BuildAmlsimDemoDbTests(unittest.TestCase):
             reloaded_orig = torch.load(orig_path, map_location="cpu", weights_only=True)
             self.assertNotIn("dataset_id", reloaded_orig)
 
+    def test_risk_scores_persistence_and_idempotency(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = self._make_conn(pathlib.Path(tmp) / "scores.db")
+            try:
+                rows = [
+                    {
+                        "schema_version": "1.0.0",
+                        "score_id": "score-abc123",
+                        "account_id": "ACCT-10",
+                        "model_version": "exp2-pw161_8-ep80-fg0",
+                        "score": 0.9125,
+                        "as_of": "2017-02-11T00:00:00Z",
+                    }
+                ]
+                s1 = materialize_live_case_records(
+                    conn,
+                    dataset_id="TEST-DS-1",
+                    snapshot_id="TEST-SNAP-1",
+                    run_id="TEST-RUN-1",
+                    currency="USD",
+                    as_of="2017-02-11T00:00:00Z",
+                    case_id="TEST-CASE-SCORES",
+                    ring_ids=[],
+                    evidence_ids=[],
+                    risk_scores=rows,
+                    model_version="exp2-pw161_8-ep80-fg0",
+                )
+                materialize_live_case_records(
+                    conn,
+                    dataset_id="TEST-DS-1",
+                    snapshot_id="TEST-SNAP-1",
+                    run_id="TEST-RUN-1",
+                    currency="USD",
+                    as_of="2017-02-11T00:00:00Z",
+                    case_id="TEST-CASE-SCORES",
+                    ring_ids=[],
+                    evidence_ids=[],
+                    risk_scores=rows,
+                    model_version="exp2-pw161_8-ep80-fg0",
+                )
+                self.assertEqual(s1["risk_score_count"], 1)
+                db_rows = conn.execute(
+                    "SELECT score_id, account_id, model_version, score, as_of FROM risk_scores"
+                ).fetchall()
+                self.assertEqual(len(db_rows), 1)
+                self.assertEqual(
+                    tuple(db_rows[0]),
+                    ("score-abc123", "ACCT-10", "exp2-pw161_8-ep80-fg0", 0.9125, "2017-02-11T00:00:00Z"),
+                )
+            finally:
+                conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()
