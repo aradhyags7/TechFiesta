@@ -20,5 +20,10 @@ export default defineConfig({
     url: BASE,
     reuseExistingServer: process.env.STRATUM_E2E_REUSE === "1",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
+  projects: [
+    { name: "chromium", testIgnore: /homepage\.spec\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+    // The homepage draws WebGL in software here, which takes the CPU other workers need:
+    // it runs after the rest of the suite, on its own.
+    { name: "homepage", testMatch: /homepage\.spec\.ts/, dependencies: ["chromium"], use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+  ],
 });

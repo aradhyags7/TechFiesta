@@ -28,13 +28,16 @@ test("the menu shows its small STRATUM only after the hero has scrolled away, wi
   const name = page.locator(".sh-nav strong");
   const menu = page.getByRole("button", { name: "Network", exact: true });
   await expect(menu).toBeVisible();
+  // The menu's position depends on text widths: measure once the nav's own fonts have loaded.
+  await page.evaluate(() => Promise.all(["400 15px", "600 19px", "400 14px"].map((f) => document.fonts.load(`${f} "Sofia Sans"`))));
+  await expect.poll(() => page.evaluate(() => document.fonts.check('600 19px "Sofia Sans"'))).toBe(true);
   const before = await menu.boundingBox();
-  await expect(name).toHaveCSS("opacity", "0");
+  await expect(name).toHaveCSS("opacity", "0", { timeout: 15_000 });
   await page.evaluate(() => window.scrollTo(0, window.innerHeight * 1.2));
-  await expect(name).toHaveCSS("opacity", "1");
+  await expect(name).toHaveCSS("opacity", "1", { timeout: 15_000 }); // a CSS fade: slow while headless WebGL holds the main thread
   expect((await menu.boundingBox())!.x).toBe(before!.x);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(name).toHaveCSS("opacity", "0");
+  await expect(name).toHaveCSS("opacity", "0", { timeout: 15_000 });
 });
 
 test('"/" still opens the Command Center, and Open workstation goes there', async ({ page }) => {
@@ -65,6 +68,7 @@ test("account buttons open the right card, and Escape returns", async ({ page })
 });
 
 test("night falls between chapters 2 and 3 and lifts again, in both scroll directions", async ({ page }) => {
+  test.setTimeout(120_000); // six light changes, each eased over frames, and headless WebGL draws about 1.5 frames a second
   await page.goto("/welcome");
   await expect(root(page)).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
   await chapter(page, 2);
