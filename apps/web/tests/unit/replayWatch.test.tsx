@@ -93,7 +93,7 @@ describe("playback bar", () => {
   const openAndSeek = async () => {
     render(<Providers><PlaybackBar /></Providers>);
     fireEvent.click(await screen.findByRole("button", { name: /^S1 / }));
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run live demo" }));
   };
 
   it("notices a driver that never delivers", async () => {
@@ -112,7 +112,7 @@ describe("playback bar", () => {
       fireEvent.click(screen.getByRole("button", { name: /^S1 / }));
       expect(store().events).toHaveLength(0);
       await waitFor(() => expect(store().status).toBe("paused"));
-      fireEvent.click(screen.getByRole("button", { name: "Play" }));
+      fireEvent.click(screen.getByRole("button", { name: "Run live demo" }));
     }
     expect(warn).not.toHaveBeenCalled();
   });

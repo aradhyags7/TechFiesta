@@ -111,7 +111,7 @@ async function measureOverview(browser, viewport) {
   // GEN-1 already includes every account, so the replay runs with the whole graph on screen.
   await page.getByRole("button", { name: /^GEN-1 / }).click();
   await page.waitForTimeout(1000);
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Run live demo", exact: true }).click();
   await page.waitForTimeout(500);
   const replay = await record(page, PHASE_MS);
   const events = Number((await page.getByText(/^events: /).textContent()).replace(/\D/g, ""));

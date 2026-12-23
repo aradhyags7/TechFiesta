@@ -78,7 +78,7 @@ async function goLive(page: Page, generation: number | null) {
 }
 
 const footer = (page: Page) => page.getByRole("contentinfo", { name: "Playback controls" });
-const play = (page: Page) => footer(page).getByRole("button", { name: "Play", exact: true }).click();
+const play = (page: Page) => footer(page).getByRole("button", { name: "Run live demo", exact: true }).click();
 
 test("fixture is the default; live mode shows Unavailable and no fixture records", async ({ page }) => {
   await mockApi(page, { events: () => sse("") });

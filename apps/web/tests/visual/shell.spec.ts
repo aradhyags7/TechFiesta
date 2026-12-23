@@ -59,7 +59,7 @@ test.describe("below 1280px", () => {
     // With the drawer still open.
     await clickAccount("B");
     await expect(inspector(page).getByRole("heading", { name: "Account B" })).toBeVisible();
-    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Run live demo", exact: true }).click();
     await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
 
     await inspector(page).getByRole("button", { name: "Close inspector" }).click();
@@ -127,7 +127,7 @@ test("shortcuts work and stay out of the way of focused controls", async ({ page
   await page.getByRole("button", { name: "Account E", exact: true }).focus();
   await page.keyboard.press("Space");
   await expect(inspector(page).getByRole("heading", { name: "Account E" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run live demo", exact: true })).toBeVisible();
 });
 
 test("the Network Explorer shows the ring as recorded at the open snapshot", async ({ page }) => {

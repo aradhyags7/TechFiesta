@@ -39,7 +39,7 @@ test("after Play ends, the 11:00 run's exposure appears without a click", async 
   await expect(page.getByRole("form", { name: "Reviewer decision" })).toHaveCount(0);
 
   await page.getByLabel("Speed").selectOption("8");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Run live demo", exact: true }).click();
   await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("as-of: 11:00:00 UTC")).toBeVisible();
   await expect(panel(page)).toContainText("Account M");

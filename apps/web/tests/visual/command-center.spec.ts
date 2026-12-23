@@ -35,7 +35,7 @@ test("accounts stay put during a replay and every event is animated", async ({ p
   expect(Object.keys(before)).toHaveLength(16);
 
   await page.getByLabel("Speed").selectOption("8");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Run live demo", exact: true }).click();
   await expect(page.getByTestId("money-flow")).toHaveAttribute("data-last-event-id", /^evt-TX-/);
   await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("money-flow")).toHaveAttribute("data-last-event-id", "evt-TX-0017");
@@ -86,7 +86,7 @@ test("live charts fill in during a replay without being rebuilt", async ({ page 
   await expect(page.getByText("display-only (loaded events)")).toHaveCount(2);
 
   await page.getByLabel("Speed").selectOption("4");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Run live demo", exact: true }).click();
   const minutes = page.getByRole("img", { name: /^Transactions per minute/ });
   const rate = page.getByRole("img", { name: /^Event rate/ });
   await expect(minutes.locator("canvas")).toBeVisible();
@@ -125,7 +125,7 @@ test("synthetic scores appear and change with the replay cursor", async ({ page 
   await expect(inspector(page).getByText("synthetic-fixture-0")).toBeVisible();
 
   await page.getByLabel("Speed").selectOption("8");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Run live demo", exact: true }).click();
   await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
   await expect(label).toHaveText("B · 0.91"); // the clock runs on from the last transfer (10:58) to S3 (11:00)
   await expect(inspector(page).getByText("0.91")).toBeVisible();
@@ -144,12 +144,12 @@ test("every play after a seek delivers events", async ({ page }) => {
     await page.getByRole("button", { name: /^S1 / }).click();
     await expect(page.getByText("status: paused")).toBeVisible();
     await expect(page.getByText("events: 0")).toBeVisible();
-    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Run live demo", exact: true }).click();
     await expect(page.getByText(/^events: [1-9]/), log.join("\n")).toBeVisible();
     await page.getByRole("button", { name: "Pause" }).click();
   }
   // A seek made while playing loads the snapshot, then resumes by itself.
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Run live demo", exact: true }).click();
   for (let i = 0; i < 4; i++) {
     const generation = Number((await page.getByText(/^gen: \d+$/).textContent())!.slice(5));
     await page.getByRole("button", { name: /^S1 / }).click();
@@ -182,7 +182,7 @@ test("ring scores appear and rise as the replay reaches their snapshots", async 
   await expect(scores).toHaveText(known);
 
   await page.getByLabel("Speed").selectOption("8");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Run live demo", exact: true }).click();
   await expect(scores).toHaveText(hidden);
   await expect(page.getByText("status: ended")).toBeVisible({ timeout: 15_000 });
   await expect(scores).toHaveText(known); // the last event is 10:58, and the clock runs on to S3 at 11:00

@@ -152,7 +152,7 @@ export const TOUR_STEPS: TourStep[] = [
     route: "/reports",
     section: "Evidence",
     title: "Report",
-    body: "The case report, checked against its contract before it is shown. That's the tour: open a case, press Play, and every view follows.",
+    body: "The case report, checked against its contract before it is shown. That's the tour: open a case, press Run live demo, and every view follows.",
     targets: [MAIN],
   },
 ];

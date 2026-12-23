@@ -1,7 +1,7 @@
 /** Bottom strip: play / pause / seek / speed / as-of. Drives the replay driver. */
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pause, Play, RotateCcw, SkipBack } from "lucide-react";
+import { Pause, RotateCcw, SkipBack } from "lucide-react";
 import { showsPause, usePlayback } from "@/stores/playback";
 import { useTransactions } from "@/api/queries";
 import { getSource, useSourceMode } from "@/api/client";
@@ -83,7 +83,7 @@ export function PlaybackBar() {
       {showsPause(status) ? (
         <Button size="icon" variant="outline" aria-label="Pause" onClick={pause}><Pause /></Button>
       ) : (
-        <Button size="icon" variant="outline" aria-label="Play" onClick={play} disabled={status === "ended"}><Play /></Button>
+        <Button size="sm" variant="outline" className="font-semibold tracking-wide uppercase" onClick={play} disabled={status === "ended"}>Run live demo</Button>
       )}
       <Button size="icon" variant="ghost" aria-label="Reset replay" onClick={() => { reset(); setSnapshot(null); }}><RotateCcw /></Button>
 
