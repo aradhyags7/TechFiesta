@@ -31,6 +31,10 @@
       "type": "string",
       "minLength": 1
     },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1
+    },
     "currency": {
       "type": "string",
       "pattern": "^[A-Z]{3}$"
