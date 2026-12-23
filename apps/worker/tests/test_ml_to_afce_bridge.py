@@ -48,3 +48,15 @@ def test_candidate_to_afce_inputs_rejects_seedless_handoff() -> None:
     handoff = SimpleNamespace(candidates=())
     with pytest.raises(MLInferenceError, match="no candidate ring with seed_transaction_ids"):
         candidate_to_afce_inputs(handoff, run_id="RUN-1", observed_at="2017-01-15T00:00:00Z")
+
+def test_supported_candidate_precedes_higher_ranked_fallback() -> None:
+    def candidate(key, supported):
+        return SimpleNamespace(
+            ring=SimpleNamespace(snapshot_id="S1", ring_id=key, account_ids=("A", "B"), score=0.5),
+            hints=SimpleNamespace(seed_transaction_ids=(key + "-tx",), has_supported_seed=supported),
+        )
+
+    handoff = SimpleNamespace(candidates=(candidate("fallback", False), candidate("trace", True)))
+    request, _ = candidate_to_afce_inputs(handoff, run_id="run", observed_at="2017-02-11T00:00:00Z")
+    assert request["ring_id"] == "trace"
+    assert request["seed_transaction_ids"] == ["trace-tx"]
