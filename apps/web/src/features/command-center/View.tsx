@@ -29,14 +29,23 @@ export function CommandCenterView() {
   const { query, visible, asOf } = useVisibleTransactions();
   const recent = usePlayback((s) => s.events);
   const mode = useInvestigation((s) => s.mode);
+  const setMode = useInvestigation((s) => s.setMode);
   const [asList, setAsList] = useState(false);
   // 2D is the default and the fallback; 3D shows the supplied candidate rings only.
   const [dim, setDim] = useState<"2d" | "3d">("2d");
   const [fallback, setFallback] = useState<string | null>(null);
+  // Both ring-view buttons colour the 2D view by ring, so 2D and 3D show the same rings in the same colours.
+  const showRings = useCallback(
+    (d: "2d" | "3d") => {
+      setDim(d);
+      setMode("cluster");
+    },
+    [setMode],
+  );
   const on3dFail = useCallback(() => {
-    setDim("2d");
+    showRings("2d");
     setFallback("3D could not start here, so the 2D view is shown.");
-  }, []);
+  }, [showRings]);
 
   // Ask for every loaded account once, so the request does not change with each replayed event.
   const accountIds = useMemo(
@@ -74,7 +83,7 @@ export function CommandCenterView() {
               {/* A count only of what loaded: never 0 for transactions that could not be had. */}
               {query.isSuccess && <ProvenanceBadge kind="observed">{`${graph.nodes.length} accounts · ${graph.edges.length} tx (loaded)`}</ProvenanceBadge>}
               <div className="flex" role="group" aria-label="Ring view">
-                <Button size="sm" variant={dim === "2d" ? "default" : "outline"} className="rounded-r-none" aria-pressed={dim === "2d"} onClick={() => setDim("2d")}>2D</Button>
+                <Button size="sm" variant={dim === "2d" ? "default" : "outline"} className="rounded-r-none" aria-pressed={dim === "2d"} title="2D view of the supplied candidate rings" onClick={() => showRings("2d")}>2D</Button>
                 <Button
                   size="sm"
                   variant={dim === "3d" ? "default" : "outline"}
@@ -84,7 +93,7 @@ export function CommandCenterView() {
                   title={allow3d ? "3D view of the supplied candidate rings" : `3D draws up to ${MAX_3D_ACCOUNTS.toLocaleString("en")} accounts; this view has ${graph.nodes.length.toLocaleString("en")}.`}
                   onClick={() => {
                     setFallback(null);
-                    setDim("3d");
+                    showRings("3d");
                   }}
                 >
                   3D

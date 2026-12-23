@@ -103,6 +103,19 @@ test("a ring has the same colour in the 2D key and the 3D legend", async ({ page
   expect(await swatches(legend3d(page))).toEqual(two);
 });
 
+test("the 2D / 3D buttons colour 2D by ring, so coming back from 3D shows the rings", async ({ page }) => {
+  await openCommandCenter(page);
+  const modes = page.getByRole("radiogroup", { name: "Encoding mode" });
+  await expect(modes.getByRole("radio", { name: "Risk" })).toBeChecked(); // the page still opens in Risk
+  await open3d(page);
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await expect(modes.getByRole("radio", { name: "Rings" })).toBeChecked();
+  await expect.poll(() => swatches(key2d(page))).toEqual(["SYN-C1:rgb(40, 180, 255)", "SYN-C2:rgb(180, 90, 255)"]);
+  // Choosing another colouring afterwards still works.
+  await modes.getByRole("radio", { name: "Risk" }).click();
+  await expect(page.getByTestId("cluster-key")).toHaveCount(0);
+});
+
 test("hover lists the account's rings and a click opens it in the inspector", async ({ page }) => {
   await openCommandCenter(page);
   await open3d(page);
