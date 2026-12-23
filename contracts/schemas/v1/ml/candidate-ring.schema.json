@@ -26,6 +26,18 @@
       "type": "number",
       "minimum": 0,
       "maximum": 1
+    },
+    "dataset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
     }
   },
   "required": [
