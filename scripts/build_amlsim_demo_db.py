@@ -364,7 +364,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
 
         ring_ids = list(afce_output.lineage_ring_ids.values())
         evidence_ids = list(afce_output.result.get("evidence_ids", []))
-        risk_scores = list(getattr(ml_output, "scores", None) or [])
+        risk_scores = list(ml_output.risk_scores)
         model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
 
         summary = materialize_live_case_records(
