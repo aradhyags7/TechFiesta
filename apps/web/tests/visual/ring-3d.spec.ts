@@ -129,7 +129,7 @@ test("in the light theme the 3D view draws on a light background, and follows a 
   await page.addInitScript(() => localStorage.setItem("stratum-theme", "light"));
   await openCommandCenter(page);
   await expect.poll(async () => Math.min(...(await backgroundOf(page)))).toBeGreaterThan(200);
-  await expect(panel(page).getByRole("group", { name: "Candidate rings" })).toHaveCSS("color", "rgb(11, 15, 19)"); // light theme ink
+  await expect(panel(page).getByRole("group", { name: "Candidate rings" })).toHaveCSS("color", "rgb(23, 28, 32)"); // the page's light ink (Graphite)
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await expect.poll(async () => Math.max(...(await backgroundOf(page)))).toBeLessThan(40);
   await page.getByRole("button", { name: "Switch to light theme" }).click();

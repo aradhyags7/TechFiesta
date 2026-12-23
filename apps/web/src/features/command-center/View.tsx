@@ -72,7 +72,8 @@ export function CommandCenterView() {
   const show3d = dim === "3d" && allow3d && !asList;
 
   return (
-    <div className="flex h-full flex-col gap-3 p-3">
+    // data-palette: the trial Graphite / Ivory / Copper / Sage palette, on this page only for now (globals.css).
+    <div className="flex h-full flex-col gap-3 p-3" data-palette="material">
       <StreamNotice />
       <div className="grid min-h-0 flex-1 grid-cols-[1fr_360px] grid-rows-[minmax(0,1fr)_260px] gap-3">
         <Panel

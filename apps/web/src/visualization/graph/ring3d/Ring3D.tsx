@@ -70,6 +70,8 @@ export default function Ring3D({ graph, onFail }: Props) {
     /** Width the legend covers on the left; the drawing fits beside it. */
     inset: 0,
     light,
+    /** Background gradient, centre then edge, from the --ring3d-bg-* CSS variables (globals.css). */
+    bg: [light ? "#ffffff" : "#0c1a30", light ? "#e6ecf3" : "#050b16"] as [string, string],
   });
   const legendRef = useRef<HTMLDivElement>(null);
 
@@ -78,6 +80,15 @@ export default function Ring3D({ graph, onFail }: Props) {
   useEffect(() => {
     live.current.light = light;
     live.current.dirty = true;
+    // Read on the next frame, once the new theme's CSS applies. The page can set its own colours.
+    const id = requestAnimationFrame(() => {
+      const s = canvasRef.current && getComputedStyle(canvasRef.current);
+      const a = s?.getPropertyValue("--ring3d-bg-1").trim();
+      const b = s?.getPropertyValue("--ring3d-bg-2").trim();
+      if (a && b) live.current.bg = [a, b];
+      live.current.dirty = true;
+    });
+    return () => cancelAnimationFrame(id);
   }, [light]);
 
   // Showing or hiding the legend changes the room beside it.
@@ -248,7 +259,7 @@ export default function Ring3D({ graph, onFail }: Props) {
   };
 
   const hovered = hover ? scene.nodes[hover.i] : undefined;
-  const muted = light ? "text-fg-muted" : "text-[#a9b7d0]";
+  const muted = "text-fg-muted";
   const inNone = scene.nodes.filter((n) => n.rings.length === 0).length;
   const inSeveral = scene.nodes.filter((n) => n.rings.length > 1).length;
   const summary =
@@ -258,7 +269,7 @@ export default function Ring3D({ graph, onFail }: Props) {
 
   return (
     <div className="flex h-full flex-col" data-testid="ring-3d" data-ready={ready} data-snapshot={groups.snapshotId ?? ""}>
-      <div className={cn("relative min-h-0 flex-1 overflow-hidden rounded-md", light ? "bg-[#eef2f7]" : "bg-[#050b16]")}>
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-md bg-[var(--ring3d-bg-2)]">
         <canvas
           ref={canvasRef}
           role="img"
@@ -331,7 +342,7 @@ export default function Ring3D({ graph, onFail }: Props) {
           <Button size="sm" variant="outline" aria-expanded={showLegend} onClick={() => setShowLegend((v) => !v)}>Legend</Button>
         </div>
         {groups.rings.length === 0 && (
-          <p className={cn("pointer-events-none absolute top-2 left-2 rounded px-2 py-1 text-xs", light ? "border border-border bg-surface/85 text-fg-muted" : "bg-black/50 text-[#a9b7d0]")}>
+          <p className={cn("pointer-events-none absolute top-2 left-2 rounded px-2 py-1 text-xs", "border border-border bg-surface/85 text-fg-muted")}>
             No candidate rings supplied at this replay time
           </p>
         )}
@@ -339,7 +350,7 @@ export default function Ring3D({ graph, onFail }: Props) {
           <div
             className={cn(
               "pointer-events-none absolute z-10 max-w-80 rounded-md border px-2.5 py-2 text-xs shadow-lg",
-              light ? "border-border bg-surface/95 text-fg" : "border-[#2a3a55] bg-[#111c30]/95 text-[#e8eefb]",
+              "border-border bg-surface/95 text-fg",
             )}
             style={{ left: Math.min(hover.x + 14, (canvasRef.current?.clientWidth ?? 0) - 300), top: hover.y + 14 }}
             aria-hidden="true"
@@ -360,7 +371,7 @@ export default function Ring3D({ graph, onFail }: Props) {
         ref={legendRef}
         className={cn(
           "absolute bottom-2 left-2 flex max-h-[85%] max-w-[60%] flex-col gap-1 overflow-y-auto rounded-lg border p-2 text-[11px] backdrop-blur-sm",
-          light ? "border-border bg-surface/85 text-fg" : "border-[#2a3a55] bg-[#0a1424]/80 text-[#e8eefb]",
+          "border-border bg-surface/85 text-fg",
         )}
         role="group"
         aria-label="Candidate rings"
@@ -376,7 +387,7 @@ export default function Ring3D({ graph, onFail }: Props) {
             onClick={() => setFocus((f) => (f === r.index ? null : r.index))}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-left",
-              focus === r.index ? "border-[#5aa9ff] bg-[#5aa9ff]/15" : cn("border-transparent", light ? "hover:border-border" : "hover:border-[#2a3a55]"),
+              focus === r.index ? "border-[#5aa9ff] bg-[#5aa9ff]/15" : "border-transparent hover:border-border",
             )}
           >
             <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: css(ringRgb(r.index)), boxShadow: `0 0 6px ${css(ringRgb(r.index))}` }} />
@@ -430,6 +441,7 @@ function sprite(c: Rgb, light: boolean): HTMLCanvasElement {
 interface Live {
   inset: number;
   light: boolean;
+  bg: [string, string];
   scene: Scene;
   cam: Camera;
   pos: Map<string, Vec3>;
@@ -449,8 +461,8 @@ function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, l: Live)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const { scene, cam, focus, hover, light } = l;
   const bg = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
-  bg.addColorStop(0, light ? "#ffffff" : "#0c1a30");
-  bg.addColorStop(1, light ? "#e6ecf3" : "#050b16");
+  bg.addColorStop(0, l.bg[0]);
+  bg.addColorStop(1, l.bg[1]);
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
   ctx.fillStyle = bg;

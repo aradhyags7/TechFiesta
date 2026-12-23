@@ -64,6 +64,57 @@
   --color-simulated: #9330b1;   /* not in the screenshots: unchanged */
 }
 
+/* The 3D ring view's background (read by Ring3D.tsx): the look reference's navy, or light grey. */
+:root { --ring3d-bg-1: #0c1a30; --ring3d-bg-2: #050b16; }
+:root[data-theme="light"] { --ring3d-bg-1: #ffffff; --ring3d-bg-2: #e6ecf3; }
+
+/*
+ * Trial palette, on the Command Center only for now (data-palette="material" on its view).
+ * Sampled from the palette card: Graphite #171C20, Ivory #EAE7DF, Copper #A87955, Sage #718B85;
+ * supporting Sand #B5A27D, Rust #9B6257, Stone #B9B9B0, Slate #38444A.
+ * Each theme has one job: dark = Graphite, the working surface; light = Ivory, for reading.
+ * Matte cards with a soft shadow, no glow. Copper and sage keep their hue and change only
+ * lightness where text needs 4.5:1, also on their own tint (buttons).
+ * The data colours (risk, review, inferred, bystander, unknown, simulated) are NOT changed:
+ * they keep their meaning and the legend, and stay at 3:1 or more on these surfaces.
+ */
+[data-palette="material"] {
+  --color-canvas: #171c20;      /* graphite */
+  --color-surface: #1d2328;     /* graphite, one step up for cards */
+  --color-surface-2: #171c20;
+  --color-border: #38444a;      /* slate */
+  --color-control: #767c7b;     /* 3:1 for form fields */
+  --color-grid: #2a3237;
+  --color-fg: #eae7df;          /* ivory */
+  --color-fg-muted: #a3a39b;    /* stone, darker for a quieter 6:1 */
+  --color-accent: #deab85;      /* copper #a87955, lighter for 4.5:1 */
+  --color-accent-2: #a0bbb5;    /* sage #718b85, lighter for 4.5:1 */
+  --ring3d-bg-1: #232a30;
+  --ring3d-bg-2: #121619;
+  background-color: var(--color-canvas);
+  color: var(--color-fg);
+}
+:root[data-theme="light"] [data-palette="material"] {
+  --color-canvas: #eae7df;      /* ivory */
+  --color-surface: #f4f2ed;     /* ivory, one step lighter for cards (ceramic) */
+  --color-surface-2: #eae7df;
+  --color-border: #d6d1c5;      /* stone and sand, light */
+  --color-control: #85847c;     /* 3:1 for form fields */
+  --color-grid: #e0dcd2;
+  --color-fg: #171c20;          /* graphite */
+  --color-fg-muted: #4f5a5e;    /* slate, lighter */
+  --color-accent: #764c2a;      /* copper #a87955, darker for 4.5:1 */
+  --color-accent-2: #435b56;    /* sage #718b85, darker for 4.5:1 */
+  --ring3d-bg-1: #f7f5f0;
+  --ring3d-bg-2: #e4e0d6;
+}
+[data-palette="material"] section {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 24px -14px rgb(0 0 0 / 0.55);
+}
+:root[data-theme="light"] [data-palette="material"] section {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(23 28 32 / 0.06), 0 10px 24px -16px rgb(23 28 32 / 0.22);
+}
+
 @layer base {
   :root { color-scheme: dark; }
   :root[data-theme="light"] { color-scheme: light; }

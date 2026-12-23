@@ -90,7 +90,7 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
       enableDrag: false,
       fitViewOnInit: false,
       transitionDuration: 0,
-      backgroundColor: color.surface,
+      backgroundColor: [0, 0, 0, 0],
       attribution: "",
       scalePointsOnZoom: false,
       linkDefaultArrows: true,
@@ -188,11 +188,12 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
     );
     const point = selection.kind === "account" ? drawn.nodes.findIndex((n) => n.id === selection.id) : -1;
     const link = selectedTx ? drawn.edges.findIndex((e) => e.id === selectedTx) : -1;
-    // In ring mode the WebGL canvas is see-through, so the halos and glow drawn under it show.
+    // The WebGL canvas is see-through, so the panel's colour shows (it can differ by page), and in
+    // ring mode so do the halos and glow drawn under it.
     // (Transparent black: WebGL blends premultiplied, so any colour at alpha 0 would still tint the page.)
     glow.current = layout ? glowOf(layout, drawn, tokens, clusterOf) : null;
     g.setConfigPartial({
-      backgroundColor: layout ? [0, 0, 0, 0] : color.surface,
+      backgroundColor: [0, 0, 0, 0],
       hoveredPointRingColor: color.fg,
       focusedPointRingColor: color.accent,
       hoveredLinkColor: color.fg,
