@@ -4,18 +4,19 @@ import { expect, test, type Page } from "@playwright/test";
 const inspector = (page: Page) => page.getByRole("complementary", { name: "Context inspector" });
 const nav = (page: Page) => page.getByRole("navigation", { name: "Workstation views" });
 
-/** Nothing in the top or bottom bar may spill out of the window. */
+/** Nothing in the top or bottom bar may spill out of the window, or be squeezed out of its own box. */
 async function expectNoOverflow(page: Page) {
   const spill = await page.evaluate(() =>
-    ["header", "footer"].filter((tag) => {
+    ["header", "footer"].flatMap((tag) => {
       const el = document.querySelector(tag)!;
-      return el.scrollWidth > el.clientWidth;
+      const parts = [el, ...Array.from(el.children)].filter((c) => (c as HTMLElement).offsetParent !== null);
+      return parts.filter((c) => c.scrollWidth > c.clientWidth).map((c) => (c === el ? tag : `${tag} > ${c.textContent?.trim().slice(0, 30)}`));
     }),
   );
   expect(spill).toEqual([]);
 }
 
-for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
+for (const [width, height] of [[1280, 800], [1366, 768], [1440, 900], [1920, 1080]] as const) {
   test(`docks the nav and inspector at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/explorer?case_id=CASE-001");

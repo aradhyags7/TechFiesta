@@ -90,7 +90,7 @@ export function WorkstationLayout() {
       >
         Skip to main content
       </a>
-      <header className="flex h-12 shrink-0 items-center gap-4 border-b border-border bg-surface px-4">
+      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-3 xl:gap-4 xl:px-4">
         {isNarrow && (
           <Sheet open={navOpen} onOpenChange={setNavOpen}>
             <SheetTrigger asChild>
@@ -108,13 +108,13 @@ export function WorkstationLayout() {
           </Sheet>
         )}
         <span className="font-mono text-sm font-bold tracking-[0.3em] text-accent">STRATUM</span>
-        <span className="hidden text-xs text-fg-muted xl:inline">Investigation Workstation</span>
+        <span className="hidden text-xs text-fg-muted 2xl:inline">Investigation Workstation</span>
         <div className="flex items-center gap-2 whitespace-nowrap text-xs xl:ml-4">
           <SourceSwitch />
           {mode === "fixture" && <ProvenanceBadge kind="synthetic">{sourceLabel}</ProvenanceBadge>}
           {scenario?.synthetic && <ProvenanceBadge kind="synthetic">Scenario {scenario.scenario_id}</ProvenanceBadge>}
         </div>
-        <div className="ml-auto flex items-center gap-4 whitespace-nowrap font-mono text-xs text-fg-muted">
+        <div className="ml-auto flex items-center gap-1.5 whitespace-nowrap font-mono text-xs text-fg-muted xl:gap-4">
           {!isNarrow && <DemoButton />}
           <span>case: <span className="text-fg">{caseId ?? "—"}</span></span>
           <span>snapshot: <span className="text-fg">{snapshotId ?? (ringId ? "Unavailable" : "latest")}</span></span>
