@@ -118,6 +118,18 @@ class AFCEJobsAPIRouter:
                     "request_id": _req_id(),
                 }
 
+            worker_request_json = json.dumps(
+                {
+                    "schema_version": "1.0.0",
+                    "job_id": run_id,
+                    "dataset_id": req.get("dataset_id", ""),
+                    "dataset_version": req.get("dataset_version", "v1"),
+                    "snapshot_id": req["snapshot_id"],
+                    "configuration": {"run_id": run_id, "afce_request": req},
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            )
             self._conn.execute(
                 """
                 INSERT INTO worker_jobs
@@ -125,7 +137,7 @@ class AFCEJobsAPIRouter:
                      attempt_count, created_at, updated_at)
                 VALUES (?, ?, ?, 'accepted', NULL, NULL, 0, ?, ?)
                 """,
-                (run_id, canonical, digest, now, now),
+                (run_id, worker_request_json, digest, now, now),
             )
             self._conn.execute(
                 """
