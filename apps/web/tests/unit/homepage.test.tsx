@@ -5,7 +5,7 @@ import { riskScores, transactions } from "@/mocks/fixtures/syntheticDemo";
 import { accountById, accounts, observed, transfers, tracedOutsideRing } from "@/features/homepage/data";
 import { NOTES, PLAN, hillLevels } from "@/features/homepage/content";
 import { backgroundSite } from "@/features/homepage/scene/background";
-import { coreRiseAt, keyAt, nightAt, sceneProgress } from "@/features/homepage/scene/motion";
+import { coreRiseAt, frameDelta, keyAt, nightAt, sceneProgress } from "@/features/homepage/scene/motion";
 import { AccountCard } from "@/features/homepage/sections/AccountCard";
 
 describe("homepage data, read from the synthetic demo fixture", () => {
@@ -99,5 +99,17 @@ describe("account card", () => {
     render(<AccountCard id="B" onBack={() => {}} />);
     expect(screen.getByText("In candidate ring SYN-C1 (suspected), CASE-001")).toBeTruthy();
     expect(screen.getByText("0.91")).toBeTruthy();
+  });
+});
+
+describe("frame timing", () => {
+  it("never gives a negative or huge step, so the easing cannot turn NaN", () => {
+    expect(frameDelta(1000, 0)).toBe(16); // first frame
+    expect(frameDelta(1016, 1000)).toBe(16);
+    expect(frameDelta(90_000, 1000)).toBe(250); // a long pause
+    expect(frameDelta(5, 60_000)).toBe(16); // a clock that restarted
+    const ease = 1 - Math.exp(-frameDelta(5, 60_000) / 220);
+    expect(Number.isFinite(ease) && ease > 0 && ease < 1).toBe(true);
+    expect(keyAt(5).every(Number.isFinite)).toBe(true); // the "Break ground" camera
   });
 });

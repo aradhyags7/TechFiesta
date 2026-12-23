@@ -10,7 +10,7 @@ import { FOCUS, NOTES, type Key } from "../content";
 import { accountById, inr, observed, roleLabel, scoreLabel } from "../data";
 import type { Focus } from "../sections/Sections";
 import { buildSite, type Site } from "./site";
-import { clamp, keyAt, lerp, sceneProgress, type PageMetrics } from "./motion";
+import { clamp, frameDelta, keyAt, lerp, sceneProgress, type PageMetrics } from "./motion";
 
 export interface StageProps {
   active: boolean;
@@ -127,12 +127,13 @@ function Driver({ props, overlay }: { props: StageProps; overlay: React.RefObjec
     };
   }, [camera, overlay]);
 
-  useFrame((state) => {
+  useFrame(() => {
     const s = site.current, st = m.current, p = live.current;
     if (!s) return;
-    const now = state.clock.elapsedTime * 1000;
+    // The page clock, not the renderer's: the renderer restarts its clock from 0 whenever the scene pauses.
+    const now = performance.now();
     // Easing follows real time, so a slow machine reaches each stop as quickly as a fast one.
-    const dt = st.last ? Math.min(250, now - st.last) : 16;
+    const dt = frameDelta(now, st.last);
     if (st.last && now - st.last > 30 && ++st.slow > 40 && st.dpr > 0.75) {
       st.dpr = Math.max(0.75, st.dpr - 0.25);
       st.slow = 0;

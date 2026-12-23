@@ -35,6 +35,13 @@ export const nightAt = (q: number) => smooth(2.2, 2.8, q) * (q > 4.4 ? 1 - smoot
 /** Core height as a share of full height: the cores rise between the first two chapters. */
 export const coreRiseAt = (q: number) => lerp(0.1, 1, smooth(1.1, 1.8, q));
 
+/**
+ * Milliseconds since the last frame, for easing: 16 on the first frame, never negative,
+ * at most 250. A negative step (a clock that restarted) would make the easing NaN and
+ * turn the scene black.
+ */
+export const frameDelta = (now: number, last: number) => (last > 0 && now >= last ? Math.min(250, now - last) : 16);
+
 /** Camera key at a scene position, holding near each stop so each chapter settles. */
 export function keyAt(q: number, keys: Key[] = KEYS): Key {
   const i = Math.min(keys.length - 2, Math.floor(clamp(q, 0, keys.length - 1)));
