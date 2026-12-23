@@ -4,5 +4,6 @@
   "installCommand": "npx --yes pnpm@10 install --no-frozen-lockfile",
   "buildCommand": "npx --yes pnpm@10 run build",
   "outputDirectory": "dist",
+  "redirects": [{ "source": "/", "destination": "/welcome", "permanent": false }],
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
