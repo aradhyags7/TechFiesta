@@ -7,6 +7,7 @@ Do not expose these routes publicly without auth/access-control middleware.
 from __future__ import annotations
 
 from typing import Any
+import uuid
 
 from stratum_api.database.repositories.read_queries import (
     DEFAULT_PAGE_SIZE,
@@ -16,7 +17,12 @@ from stratum_api.database.repositories.read_queries import (
 
 
 def _error(status: int, code: str, message: str) -> tuple[int, dict[str, Any]]:
-    return status, {"schema_version": "1.0.0", "code": code, "message": message}
+    return status, {
+        "schema_version": "1.0.0",
+        "code": code,
+        "message": message,
+        "request_id": f"req-{uuid.uuid4().hex[:12]}",
+    }
 
 
 def _paginated(items: list[dict[str, Any]], next_cursor: str | None) -> tuple[int, dict[str, Any]]:
@@ -77,8 +83,7 @@ class ReadAPIRouter:
                 case = self._repo.get_case(parts[1])
                 if case is None:
                     return _error(404, "not_found", f"Case '{parts[1]}' not found")
-                # Explanation storage is not yet populated on this branch; return empty list honestly.
-                return _paginated([], None)
+                return _error(501, "not_implemented", "Explanations are not served yet")
 
             if parts == ["snapshots"]:
                 return _paginated(self._repo.list_snapshots(dataset_id=params.get("dataset_id")), None)
@@ -86,8 +91,7 @@ class ReadAPIRouter:
             if parts == ["transactions"]:
                 if not params.get("as_of"):
                     return _error(400, "invalid_request", "Missing required query parameter 'as_of'")
-                # Raw transactions live outside SQLite (in Parquet/JSONL extract); return empty honestly.
-                return _paginated([], None)
+                return _error(501, "not_implemented", "Transactions are not served yet")
 
             if parts == ["rings"]:
                 snapshot_id = params.get("snapshot_id")
@@ -116,7 +120,7 @@ class ReadAPIRouter:
                 )
 
             if len(parts) == 3 and parts[0] == "rings" and parts[2] == "emergence":
-                return _error(404, "not_found", f"Emergence record for ring '{parts[1]}' not found")
+                return _error(501, "not_implemented", "Emergence records are not served yet")
 
             if parts == ["risk-scores"]:
                 account_ids = _csv_param(params, "account_ids")

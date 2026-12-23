@@ -23,7 +23,12 @@ _ALLOWED_FIELDS = frozenset({"decision"})
 
 
 def _error(status: int, code: str, message: str) -> tuple[int, dict[str, Any]]:
-    return status, {"schema_version": "1.0.0", "code": code, "message": message}
+    return status, {
+        "schema_version": "1.0.0",
+        "code": code,
+        "message": message,
+        "request_id": f"req-{uuid.uuid4().hex[:12]}",
+    }
 
 
 def _utc_now() -> str:

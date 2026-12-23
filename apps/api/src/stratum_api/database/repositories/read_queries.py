@@ -106,7 +106,17 @@ class ReadQueryRepository:
             rows = self._conn.execute(
                 "SELECT * FROM snapshots ORDER BY dataset_id ASC, as_of DESC, snapshot_id DESC"
             ).fetchall()
-        return [dict(r) for r in rows]
+        return [
+            {
+                "schema_version": "1.0.0",
+                "dataset_id": r["dataset_id"],
+                "snapshot_id": r["snapshot_id"],
+                "graph_id": f"graph-{r['dataset_id']}-{r['snapshot_id']}",
+                "as_of": r["as_of"],
+                "currency": r["currency"],
+            }
+            for r in rows
+        ]
 
     def list_rings(
         self, *, snapshot_id: str, dataset_id: str | None = None
@@ -156,7 +166,7 @@ class ReadQueryRepository:
                 """,
                 (snapshot_id, ring_id),
             ).fetchall()
-        return [dict(r) for r in rows]
+        return [{"schema_version": "1.0.0", **dict(r)} for r in rows]
 
     def list_ring_timelines(
         self, *, ring_id: str, dataset_id: str | None = None
@@ -257,6 +267,8 @@ class ReadQueryRepository:
             },
             "metrics": (
                 {
+                    "schema_version": "1.0.0",
+                    "run_id": result_row["run_id"],
                     "explored": metrics_row["explored"],
                     "pruned": metrics_row["pruned"],
                     "elapsed_ms": metrics_row["elapsed_ms"],
@@ -266,6 +278,8 @@ class ReadQueryRepository:
             ),
             "bystander_assessments": [
                 {
+                    "schema_version": "1.0.0",
+                    "run_id": result_row["run_id"],
                     "account_id": b["account_id"],
                     "evidence_ids": json.loads(b["evidence_ids_json"]),
                     "exposure_minor": b["exposure_minor"],

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+import uuid
 from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import parse_qs
 
@@ -11,6 +12,17 @@ from stratum_api.middleware.auth import AuthenticationError, AuthProvider
 
 from .event_store import EventStore
 from .sse import format_sse_event, format_sse_heartbeat
+
+
+def _err_body(code: str, message: str) -> bytes:
+    return json.dumps(
+        {
+            "schema_version": "1.0.0",
+            "code": code,
+            "message": message,
+            "request_id": f"req-{uuid.uuid4().hex[:12]}",
+        }
+    ).encode("utf-8")
 
 
 def _extract_headers(environ: dict[str, Any]) -> dict[str, str]:
@@ -41,21 +53,18 @@ def make_sse_wsgi_app(
         method = environ.get("REQUEST_METHOD", "GET").upper()
         path = environ.get("PATH_INFO", "").rstrip("/")
         if path != "/api/v1/events":
-            body = json.dumps({"schema_version": "1.0.0", "code": "not_found", "message": "Not found"}).encode("utf-8")
             start_response("404 Not Found", [("Content-Type", "application/json")])
-            return [body]
+            return [_err_body("not_found", "Not found")]
         if method != "GET":
-            body = json.dumps({"schema_version": "1.0.0", "code": "method_not_allowed", "message": "GET only"}).encode("utf-8")
             start_response("405 Method Not Allowed", [("Content-Type", "application/json")])
-            return [body]
+            return [_err_body("method_not_allowed", "GET only")]
 
         headers = _extract_headers(environ)
         try:
             auth.authenticate(headers)
         except AuthenticationError as exc:
-            body = json.dumps({"schema_version": "1.0.0", "code": "unauthorized", "message": str(exc)}).encode("utf-8")
             start_response("401 Unauthorized", [("Content-Type", "application/json")])
-            return [body]
+            return [_err_body("unauthorized", str(exc))]
 
         qs = parse_qs(environ.get("QUERY_STRING", ""))
         raw_gen = qs.get("generation", [None])[0]
@@ -69,16 +78,15 @@ def make_sse_wsgi_app(
                 generation=generation, last_event_id=last_event_id, run_id=run_id
             )
         except ValueError as exc:
-            body = json.dumps({"schema_version": "1.0.0", "code": "invalid_request", "message": str(exc)}).encode("utf-8")
+            code = "unknown_last_event_id" if "Unknown Last-Event-ID" in str(exc) else "invalid_request"
             start_response("400 Bad Request", [("Content-Type", "application/json")])
-            return [body]
+            return [_err_body(code, str(exc))]
 
         start_response(
             "200 OK",
             [
                 ("Content-Type", "text/event-stream; charset=utf-8"),
                 ("Cache-Control", "no-cache"),
-                ("Connection", "keep-alive"),
             ],
         )
 
