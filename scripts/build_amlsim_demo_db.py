@@ -271,7 +271,10 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     from stratum_worker.pipeline.adapters import SubprocessAFCEAdapter
     from stratum_worker.pipeline.afce_input import prepare_afce_envelope_payload
     from stratum_worker.pipeline.amlsim_loader import AMLSimDatasetLoader
-    from stratum_worker.pipeline.intelligence_adapter import StratumIntelligenceAdapter
+    from stratum_worker.pipeline.intelligence_adapter import (
+        StratumIntelligenceAdapter,
+        build_spectra_payload,
+    )
     from stratum_worker.pipeline.ml_adapter import (
         GraphSAGEMLAdapter,
         candidate_to_afce_inputs,
@@ -326,10 +329,24 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     afce_adapter = SubprocessAFCEAdapter(cli_path=cli_binary)
     afce_output = afce_adapter.run(afce_request, snapshot=afce_snapshot)
 
+    spectra_payload = build_spectra_payload(
+        snapshot=afce_snapshot,
+        afce_request=afce_request,
+        afce_config=afce_config,
+        afce_output=afce_output,
+    )
+    spectra_snapshot = type(snapshot)(
+        dataset_id=snapshot.dataset_id,
+        dataset_version=snapshot.dataset_version,
+        snapshot_id=snapshot.snapshot_id,
+        as_of=snapshot.as_of,
+        currency=snapshot.currency,
+        payload=spectra_payload,
+    )
     intelligence_adapter = StratumIntelligenceAdapter()
     intelligence_output = intelligence_adapter.process(
         afce_output,
-        snapshot=snapshot,
+        snapshot=spectra_snapshot,
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
