@@ -392,3 +392,46 @@ class ReadQueryRepository:
             }
             for r in rows
         ]
+
+    def get_case_report(self, case_id: str) -> dict[str, Any] | None:
+        """Build a deterministic ``investigation/report`` v1 from persisted data only."""
+        import datetime as dt
+
+        case = self.get_case(case_id)
+        if case is None:
+            return None
+
+        evidence_ids = set(case["evidence_ids"])
+        run_id = case.get("run_id")
+        afce_note = "no AFCE run attached"
+        if run_id is not None:
+            afce = self.get_afce_analysis(run_id)
+            if afce is not None:
+                evidence_ids.update(afce["result"]["evidence_ids"])
+                metrics = afce.get("metrics")
+                if metrics is not None:
+                    afce_note = (
+                        f"AFCE run {run_id} (explored={metrics['explored']}, "
+                        f"pruned={metrics['pruned']}, elapsed_ms={metrics['elapsed_ms']}, "
+                        f"budget_exhausted={afce['result']['budget_exhausted']})"
+                    )
+                else:
+                    afce_note = f"AFCE run {run_id} (metrics unavailable)"
+            else:
+                afce_note = f"AFCE run {run_id} (results unavailable)"
+
+        audits = self.list_case_audit_events(case_id)
+        sorted_evidence = sorted(evidence_ids)
+        summary = (
+            f"Case {case_id} (status={case['status']}, "
+            f"rings={len(case['ring_ids'])}, "
+            f"evidence={len(sorted_evidence)}, "
+            f"audit_events={len(audits)}): {afce_note}."
+        )
+        return {
+            "schema_version": "1.0.0",
+            "case_id": case_id,
+            "evidence_ids": sorted_evidence,
+            "summary": summary,
+            "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }

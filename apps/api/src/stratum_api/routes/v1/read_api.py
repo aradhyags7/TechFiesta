@@ -91,6 +91,12 @@ class ReadAPIRouter:
                     return _error(404, "not_found", f"Case '{parts[1]}' not found")
                 return _paginated(self._repo.list_case_audit_events(parts[1]), None)
 
+            if len(parts) == 3 and parts[0] == "cases" and parts[2] == "report":
+                report = self._repo.get_case_report(parts[1])
+                if report is None:
+                    return _error(404, "not_found", f"Case '{parts[1]}' not found")
+                return 200, report
+
             if parts == ["events", "generations"]:
                 return _paginated(
                     self._repo.list_event_generations(run_id=params.get("run_id")),
