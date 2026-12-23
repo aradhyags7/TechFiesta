@@ -22,6 +22,7 @@ def repo() -> LineageRepository:
         "001_initial_lineage_schema",
         "002_worker_jobs_and_results",
         "003_event_log_and_generations",
+        "004_transactions",
     ]
     # Idempotent re-run
     assert apply_migrations(conn) == []

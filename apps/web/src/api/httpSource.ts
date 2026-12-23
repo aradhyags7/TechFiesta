@@ -109,8 +109,17 @@ export function createHttpSource(): DataSource {
       return fromSnapshots((raw) => checkAll("snapshot", "Snapshots", raw));
     },
 
-    // GET /transactions answers an empty page for every as_of; it is not served.
-    listTransactions: () => Promise.reject(notServed("Transactions")),
+    async listTransactions(_params) {
+      const snapRows = await rows();
+      const chosen = snapRows.at(-1);
+      const datasetId = chosen && typeof chosen.dataset_id === "string" ? chosen.dataset_id : null;
+      const snapshotId = chosen && typeof chosen.snapshot_id === "string" ? chosen.snapshot_id : null;
+      if (!datasetId) throw new Unavailable("Transactions", "no dataset_id available from /snapshots");
+      const query: Record<string, string | undefined> = { dataset_id: datasetId, limit: "100" };
+      if (snapshotId) query.snapshot_id = snapshotId;
+      const p = pageItems("Transactions", await requestJson("/transactions", { query }));
+      return checkAll("transaction", "Transactions", p.items);
+    },
 
     async listCases(): Promise<Case[]> {
       const items: unknown[] = [];

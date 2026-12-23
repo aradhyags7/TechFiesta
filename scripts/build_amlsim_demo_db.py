@@ -198,6 +198,105 @@ _REQUIRED_CKPT_META = (
     "training_label_cutoff",
 )
 
+_TX_REQUIRED_STR_KEYS = (
+    "transaction_id",
+    "source_account_id",
+    "destination_account_id",
+    "currency",
+    "timestamp",
+    "dataset_id",
+)
+
+
+def _validate_transaction_record(raw: Any, *, line_no: int, expected_dataset_id: str) -> tuple[Any, ...]:
+    if not isinstance(raw, dict):
+        raise ValueError(f"Line {line_no}: transaction record must be a JSON object")
+    if raw.get("schema_version") != "1.0.0":
+        raise ValueError(f"Line {line_no}: unsupported schema_version {raw.get('schema_version')!r}")
+    for key in _TX_REQUIRED_STR_KEYS:
+        val = raw.get(key)
+        if not isinstance(val, str) or not val:
+            raise ValueError(f"Line {line_no}: field '{key}' must be a non-empty string")
+    if raw["dataset_id"] != expected_dataset_id:
+        raise ValueError(
+            f"Line {line_no}: dataset_id '{raw['dataset_id']}' does not match '{expected_dataset_id}'"
+        )
+    amount = raw.get("amount_minor")
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1:
+        raise ValueError(f"Line {line_no}: 'amount_minor' must be an integer >= 1")
+    currency = raw["currency"]
+    if len(currency) != 3 or not currency.isupper():
+        raise ValueError(f"Line {line_no}: 'currency' must be a 3-letter uppercase ISO-4217 code")
+    ts = raw["timestamp"]
+    if not ts.endswith("Z"):
+        raise ValueError(f"Line {line_no}: 'timestamp' must be UTC ending with 'Z'")
+    channel = raw.get("channel")
+    if channel is not None and (not isinstance(channel, str) or not channel):
+        raise ValueError(f"Line {line_no}: optional 'channel' must be a non-empty string when present")
+    return (
+        raw["dataset_id"],
+        raw["transaction_id"],
+        raw["source_account_id"],
+        raw["destination_account_id"],
+        amount,
+        currency,
+        ts,
+        channel,
+        "1.0.0",
+    )
+
+
+def persist_transactions_from_jsonl(
+    conn: sqlite3.Connection,
+    jsonl_path: pathlib.Path,
+    *,
+    dataset_id: str,
+    batch_size: int = 5000,
+    cutoff: str | None = None,
+) -> int:
+    """Stream canonical ``domain/transaction`` v1 records into SQLite idempotently.
+
+    Reads ``jsonl_path`` line by line with bounded memory and inserts in batches
+    using ``INSERT OR IGNORE`` keyed on ``(dataset_id, transaction_id)``.
+    Returns the number of new rows inserted.
+    """
+    if batch_size < 1:
+        raise ValueError("batch_size must be >= 1")
+    sql = """
+        INSERT OR IGNORE INTO transactions
+            (dataset_id, transaction_id, source_account_id, destination_account_id,
+             amount_minor, currency, timestamp, channel, schema_version)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    before = int(
+        conn.execute("SELECT COUNT(*) FROM transactions WHERE dataset_id = ?", (dataset_id,)).fetchone()[0]
+    )
+    batch: list[tuple[Any, ...]] = []
+    with jsonl_path.open("r", encoding="utf-8") as fh:
+        for line_no, line in enumerate(fh, start=1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                raw = json.loads(stripped)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Line {line_no}: invalid JSON ({exc})") from exc
+            row = _validate_transaction_record(raw, line_no=line_no, expected_dataset_id=dataset_id)
+            if cutoff is not None and row[6] > cutoff:
+                continue
+            batch.append(row)
+            if len(batch) >= batch_size:
+                with conn:
+                    conn.executemany(sql, batch)
+                batch.clear()
+    if batch:
+        with conn:
+            conn.executemany(sql, batch)
+    after = int(
+        conn.execute("SELECT COUNT(*) FROM transactions WHERE dataset_id = ?", (dataset_id,)).fetchone()[0]
+    )
+    return after - before
+
 
 @contextlib.contextmanager
 def enriched_checkpoint_if_needed(
@@ -249,6 +348,72 @@ def _check_artifacts(
     return missing
 
 
+def aggregate_afce_outputs(outputs: list[Any]) -> Any:
+    """Aggregate multiple ``AFCEOutput`` objects without duplicating evidence or rings."""
+    if not outputs:
+        raise ValueError("aggregate_afce_outputs requires at least one AFCEOutput")
+    first = outputs[0]
+    seen_alloc_ids: dict[str, None] = {}
+    seen_ev_ids: dict[str, None] = {}
+    seen_afce_ev: dict[str, dict[str, Any]] = {}
+    seen_id_assoc: dict[str, dict[str, Any]] = {}
+    allocations: list[dict[str, Any]] = []
+    lineage_ring_ids: dict[str, str] = {}
+    explored = 0
+    pruned = 0
+    elapsed_ms = 0
+    budget_exhausted = False
+
+    for out in outputs:
+        res = out.result
+        for aid in res.get("allocation_ids", []):
+            seen_alloc_ids.setdefault(str(aid), None)
+        for eid in res.get("evidence_ids", []):
+            seen_ev_ids.setdefault(str(eid), None)
+        if res.get("budget_exhausted", False):
+            budget_exhausted = True
+        for alloc in getattr(out, "allocations", ()):
+            allocations.append(dict(alloc))
+        for ev in getattr(out, "afce_evidence", ()):
+            if isinstance(ev, dict) and "evidence_id" in ev:
+                seen_afce_ev.setdefault(str(ev["evidence_id"]), dict(ev))
+        for assoc in getattr(out, "identifier_associations", ()):
+            if isinstance(assoc, dict) and "evidence_id" in assoc:
+                seen_id_assoc.setdefault(str(assoc["evidence_id"]), dict(assoc))
+        for k, v in (getattr(out, "lineage_ring_ids", None) or {}).items():
+            if k not in lineage_ring_ids:
+                lineage_ring_ids[str(k)] = str(v)
+        metrics = getattr(out, "metrics", None) or {}
+        explored += int(metrics.get("explored", 0))
+        pruned += int(metrics.get("pruned", 0))
+        elapsed_ms += int(metrics.get("elapsed_ms", 0))
+
+    merged_result = dict(first.result)
+    merged_result["allocation_ids"] = list(seen_alloc_ids.keys())
+    merged_result["evidence_ids"] = list(seen_ev_ids.keys())
+    merged_result["budget_exhausted"] = budget_exhausted
+
+    merged_metrics = {
+        "schema_version": "1.0.0",
+        "run_id": first.metrics.get("run_id", merged_result.get("run_id", "")),
+        "explored": explored,
+        "pruned": pruned,
+        "elapsed_ms": elapsed_ms,
+    }
+    return type(first)(
+        run_id=first.run_id,
+        dataset_id=first.dataset_id,
+        snapshot_id=first.snapshot_id,
+        currency=first.currency,
+        result=merged_result,
+        metrics=merged_metrics,
+        afce_evidence=tuple(seen_afce_ev.values()),
+        identifier_associations=tuple(seen_id_assoc.values()),
+        lineage_ring_ids=lineage_ring_ids,
+        allocations=tuple(allocations),
+    )
+
+
 def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     output_path = pathlib.Path(args.output)
     if output_path.exists():
@@ -286,7 +451,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     )
     from stratum_worker.pipeline.ml_adapter import (
         GraphSAGEMLAdapter,
-        candidate_to_afce_inputs,
+        candidates_to_afce_inputs,
     )
     from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
 
@@ -337,31 +502,51 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         hints = replace(candidate.hints, seed_transaction_ids=(args.seed_transaction_id,))
         selection = replace(ml_output, candidates=(replace(candidate, hints=hints),))
 
-    afce_request, afce_config = candidate_to_afce_inputs(
-        selection,
+    candidate_pairs = candidates_to_afce_inputs(
+        ml_output,
         run_id=run_id,
         observed_at=snapshot.as_of,
+        max_candidates=getattr(args, "max_candidates", 10),
     )
-    afce_config.update(override)
-    envelope = prepare_afce_envelope_payload(
-        snapshot=snapshot,
-        job_configuration={"afce_config": afce_config},
-    )
-    afce_snapshot = type(snapshot)(
-        dataset_id=snapshot.dataset_id,
-        dataset_version=snapshot.dataset_version,
-        snapshot_id=snapshot.snapshot_id,
-        as_of=snapshot.as_of,
-        currency=snapshot.currency,
-        payload=envelope,
-    )
+    override: dict[str, Any] = {}
+    if args.afce_config:
+        loaded_override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
+        if not isinstance(loaded_override, dict):
+            raise ValueError("--afce-config must contain a JSON object.")
+        override = loaded_override
+
     afce_adapter = SubprocessAFCEAdapter(cli_path=cli_binary)
-    afce_output = afce_adapter.run(afce_request, snapshot=afce_snapshot)
+    afce_outputs: list[Any] = []
+    primary_request: dict[str, Any] | None = None
+    primary_config: dict[str, Any] | None = None
+    primary_snapshot: Any = None
+
+    for afce_request, afce_config in candidate_pairs:
+        merged_config = {**afce_config, **override} if override else afce_config
+        envelope = prepare_afce_envelope_payload(
+            snapshot=snapshot,
+            job_configuration={"afce_config": merged_config},
+        )
+        afce_snapshot = type(snapshot)(
+            dataset_id=snapshot.dataset_id,
+            dataset_version=snapshot.dataset_version,
+            snapshot_id=snapshot.snapshot_id,
+            as_of=snapshot.as_of,
+            currency=snapshot.currency,
+            payload=envelope,
+        )
+        afce_outputs.append(afce_adapter.run(afce_request, snapshot=afce_snapshot))
+        if primary_request is None:
+            primary_request = afce_request
+            primary_config = merged_config
+            primary_snapshot = afce_snapshot
+
+    afce_output = aggregate_afce_outputs(afce_outputs)
 
     spectra_payload = build_spectra_payload(
-        snapshot=afce_snapshot,
-        afce_request=afce_request,
-        afce_config=afce_config,
+        snapshot=primary_snapshot,
+        afce_request=primary_request,
+        afce_config=primary_config,
         afce_output=afce_output,
     )
     spectra_snapshot = type(snapshot)(
@@ -394,7 +579,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         candidate = afce_config["candidate"]
         ring_ids = [afce_request["ring_id"]]
         evidence_ids = list(afce_output.result.get("evidence_ids", []))
-        risk_scores = list(ml_output.risk_scores)
+        risk_scores = list(getattr(ml_output, "risk_scores", None) or [])
         model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
 
         summary = materialize_live_case_records(
@@ -411,10 +596,15 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             risk_scores=risk_scores,
             model_version=model_version,
         )
+        summary["transaction_count_inserted"] = persist_transactions_from_jsonl(
+            conn,
+            benchmark_dir / "transactions.jsonl",
+            dataset_id=snapshot.dataset_id,
+            batch_size=5000,
+        )
         summary["database_path"] = str(output_path)
         summary["run_status"] = "completed"
         summary["unavailable_outputs"] = [
-            "transactions",
             "flow_allocations",
             "explanations",
             "emergence",
@@ -440,6 +630,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cli-binary", default=None)
     parser.add_argument("--afce-config", default=None)
     parser.add_argument("--seed-transaction-id", help="Investigate a visible receipt into a Leiden candidate")
+    parser.add_argument("--max-candidates", type=int, default=10)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 
