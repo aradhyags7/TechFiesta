@@ -11,6 +11,7 @@ recorded honestly with ``evidence_ids=[]``.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -18,6 +19,8 @@ import pathlib
 import re
 import sqlite3
 import sys
+import tempfile
+from collections.abc import Iterator
 from typing import Any
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -179,6 +182,45 @@ def materialize_live_case_records(
     }
 
 
+_REQUIRED_CKPT_META = (
+    "dataset_id",
+    "currency",
+    "feature_version",
+    "training_label_cutoff",
+)
+
+
+@contextlib.contextmanager
+def enriched_checkpoint_if_needed(
+    checkpoint_path: pathlib.Path,
+    *,
+    metadata: dict[str, str],
+) -> Iterator[pathlib.Path]:
+    """Yield a temporary enriched copy if any required lineage key is missing.
+
+    Never modifies the original checkpoint. Preserves all tensors, config, and
+    standardizer entries unchanged. Automatically removes temporary files.
+    """
+    import torch
+
+    ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    missing = [k for k in _REQUIRED_CKPT_META if k not in ckpt]
+    if not missing:
+        yield checkpoint_path
+        return
+
+    enriched = dict(ckpt)
+    for key in missing:
+        if key not in metadata or not metadata[key]:
+            raise ValueError(f"Missing verified metadata value for checkpoint key '{key}'.")
+        enriched[key] = metadata[key]
+
+    with tempfile.TemporaryDirectory(prefix="stratum-ckpt-") as tmp_dir:
+        tmp_path = pathlib.Path(tmp_dir) / checkpoint_path.name
+        torch.save(enriched, tmp_path)
+        yield tmp_path
+
+
 def _check_artifacts(
     *,
     benchmark_dir: pathlib.Path,
@@ -246,7 +288,14 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     run_id = args.run_id or f"run-{args.snapshot_id}"
-    ml_adapter = GraphSAGEMLAdapter.from_checkpoint(checkpoint)
+    ckpt_metadata = {
+        "dataset_id": snapshot.dataset_id,
+        "currency": snapshot.currency,
+        "feature_version": "account-features-v1",
+        "training_label_cutoff": "2017-02-06T00:00:00Z",
+    }
+    with enriched_checkpoint_if_needed(checkpoint, metadata=ckpt_metadata) as loadable_ckpt:
+        ml_adapter = GraphSAGEMLAdapter.from_checkpoint(loadable_ckpt)
     ml_output = ml_adapter.infer(snapshot, run_id=run_id)
 
     afce_request = (

@@ -16,6 +16,7 @@ from scripts.build_amlsim_demo_db import (
     _check_artifacts,
     build_demo_db,
     derive_snapshot_as_of,
+    enriched_checkpoint_if_needed,
     materialize_live_case_records,
 )
 from stratum_api.database import apply_migrations, connect
@@ -159,6 +160,38 @@ class BuildAmlsimDemoDbTests(unittest.TestCase):
             )
             with self.assertRaises(MissingDatasetError):
                 loader.load(dataset_id="ds", dataset_version="v1", snapshot_id="s1")
+
+    def test_enriched_checkpoint_preserves_weights_and_original(self) -> None:
+        import torch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            orig_path = pathlib.Path(tmp) / "exp.pt"
+            orig_weight = torch.tensor([1.0, 2.0, 3.0])
+            torch.save(
+                {
+                    "model_version": "exp-v1",
+                    "config": {"hidden_channels": 16},
+                    "state_dict": {"w": orig_weight},
+                },
+                orig_path,
+            )
+            meta = {
+                "dataset_id": "amlsim-24k",
+                "currency": "USD",
+                "feature_version": "account-features-v1",
+                "training_label_cutoff": "2017-02-06T00:00:00Z",
+            }
+            with enriched_checkpoint_if_needed(orig_path, metadata=meta) as tmp_ckpt:
+                self.assertNotEqual(tmp_ckpt, orig_path)
+                loaded = torch.load(tmp_ckpt, map_location="cpu", weights_only=True)
+                for k, v in meta.items():
+                    self.assertEqual(loaded[k], v)
+                self.assertTrue(torch.equal(loaded["state_dict"]["w"], orig_weight))
+
+            # Temp copy cleaned up and original untouched.
+            self.assertFalse(tmp_ckpt.exists())
+            reloaded_orig = torch.load(orig_path, map_location="cpu", weights_only=True)
+            self.assertNotIn("dataset_id", reloaded_orig)
 
 
 if __name__ == "__main__":
