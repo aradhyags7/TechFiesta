@@ -2,7 +2,7 @@
  * M2 · Command Center. Entry point of the demo: live graph + transaction stream
  * + case queue + status.
  */
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { getSource } from "@/api/client";
 import { useCandidateRings, useCases, useRiskScores, useSnapshots } from "@/api/queries";
 import { useOpenCase } from "@/hooks/useOpenCase";
@@ -10,6 +10,8 @@ import { useReplayCursor, useVisibleTransactions } from "@/hooks/useVisibleTrans
 import { usePlayback } from "@/stores/playback";
 import { useInvestigation } from "@/stores/investigation";
 import { NetworkOverview } from "@/visualization/graph/NetworkOverview";
+import { can3d, MAX_3D_ACCOUNTS } from "@/visualization/graph/ring3d/limits";
+import { Ring3DBoundary } from "@/visualization/graph/ring3d/Ring3DBoundary";
 import { useStableLayout } from "@/visualization/layouts/useStableLayout";
 import { buildGraphVM, scoresAsOf } from "@/visualization/graph/viewModel";
 import { ringAsOf } from "@/utils/rings";
@@ -20,11 +22,21 @@ import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState, Missing, ProvenanceBadge, StreamNotice } from "@/components/feedback/Provenance";
 
+// Loaded the first time 3D is opened, never with the page.
+const Ring3D = lazy(() => import("@/visualization/graph/ring3d/Ring3D"));
+
 export function CommandCenterView() {
   const { query, visible, asOf } = useVisibleTransactions();
   const recent = usePlayback((s) => s.events);
   const mode = useInvestigation((s) => s.mode);
   const [asList, setAsList] = useState(false);
+  // 2D is the default and the fallback; 3D shows the supplied candidate rings only.
+  const [dim, setDim] = useState<"2d" | "3d">("2d");
+  const [fallback, setFallback] = useState<string | null>(null);
+  const on3dFail = useCallback(() => {
+    setDim("2d");
+    setFallback("3D could not start here, so the 2D view is shown.");
+  }, []);
 
   // Ask for every loaded account once, so the request does not change with each replayed event.
   const accountIds = useMemo(
@@ -47,6 +59,8 @@ export function CommandCenterView() {
     <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />
   ) : null;
   const isEmpty = graph.nodes.length === 0;
+  const allow3d = can3d(graph.nodes.length);
+  const show3d = dim === "3d" && allow3d && !asList;
 
   return (
     <div className="flex h-full flex-col gap-3 p-3">
@@ -59,6 +73,23 @@ export function CommandCenterView() {
               {getSource().mode === "fixture" && <ProvenanceBadge kind="synthetic" />}
               {/* A count only of what loaded: never 0 for transactions that could not be had. */}
               {query.isSuccess && <ProvenanceBadge kind="observed">{`${graph.nodes.length} accounts · ${graph.edges.length} tx (loaded)`}</ProvenanceBadge>}
+              <div className="flex" role="group" aria-label="Ring view">
+                <Button size="sm" variant={dim === "2d" ? "default" : "outline"} className="rounded-r-none" aria-pressed={dim === "2d"} onClick={() => setDim("2d")}>2D</Button>
+                <Button
+                  size="sm"
+                  variant={dim === "3d" ? "default" : "outline"}
+                  className="rounded-l-none"
+                  aria-pressed={dim === "3d"}
+                  disabled={!allow3d}
+                  title={allow3d ? "3D view of the supplied candidate rings" : `3D draws up to ${MAX_3D_ACCOUNTS.toLocaleString("en")} accounts; this view has ${graph.nodes.length.toLocaleString("en")}.`}
+                  onClick={() => {
+                    setFallback(null);
+                    setDim("3d");
+                  }}
+                >
+                  3D
+                </Button>
+              </div>
               <Button size="sm" variant="outline" onClick={() => setAsList((v) => !v)}>{asList ? "Graph" : "List"}</Button>
             </>
           }
@@ -66,14 +97,31 @@ export function CommandCenterView() {
           {state ?? (
             <div className="flex h-full flex-col">
               <div className="relative min-h-0 flex-1">
-                {asList ? <AccountTable nodes={graph.nodes} /> : <NetworkOverview graph={graph} positions={positions} mode={mode} pulseEdgeIds={pulse} />}
+                {asList ? (
+                  <AccountTable nodes={graph.nodes} />
+                ) : show3d ? (
+                  <Ring3DBoundary onFail={on3dFail}>
+                    <Suspense fallback={<LoadingState label="Loading 3D view…" />}>
+                      <Ring3D graph={graph} onFail={on3dFail} />
+                    </Suspense>
+                  </Ring3DBoundary>
+                ) : (
+                  <NetworkOverview graph={graph} positions={positions} mode={mode} pulseEdgeIds={pulse} />
+                )}
+                {!asList && (fallback || (dim === "3d" && !allow3d)) && (
+                  <div className="absolute bottom-2 left-2">
+                    <ProvenanceBadge kind="incomplete">
+                      {fallback ?? `3D draws up to ${MAX_3D_ACCOUNTS.toLocaleString("en")} accounts, so the 2D view is shown.`}
+                    </ProvenanceBadge>
+                  </div>
+                )}
                 {isEmpty && (
                   <div className="absolute inset-0">
                     <EmptyState title="No events yet" hint="Press Run live demo in the bottom bar to start the replay." />
                   </div>
                 )}
               </div>
-              {!asList && <Legend inline />}
+              {!asList && !show3d && <Legend inline />}
             </div>
           )}
         </Panel>

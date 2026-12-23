@@ -34,9 +34,11 @@ export interface RingGroups {
   rings: RingGroup[];
   /** Account → index of every ring it is in at that snapshot, ascending. */
   of: Map<string, number[]>;
+  /** Rings in the whole replay, reached or not, so a view can keep a place for each. */
+  total: number;
 }
 
-export const NONE: RingGroups = { snapshotId: null, rings: [], of: new Map() };
+export const NONE: RingGroups = { snapshotId: null, rings: [], of: new Map(), total: 0 };
 
 export const NO_RING_LABEL = "Not in any candidate ring";
 export const MULTI_RING_LABEL = "In more than one candidate ring";
@@ -50,8 +52,9 @@ const byId = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true 
 export function ringGroupsAt(rings: CandidateRing[], snapshots: Snapshot[], playback: Pick<PlaybackState, "status" | "asOf">): RingGroups {
   const index = new Map([...new Set(rings.map((r) => r.ring_id))].sort(byId).map((id, i) => [id, i]));
   const times = new Map(snapshots.map((s) => [s.snapshot_id, s.as_of]));
+  const none: RingGroups = { ...NONE, of: new Map(), total: index.size };
   const replaying = isReplaying(playback);
-  if (replaying && !playback.asOf) return NONE;
+  if (replaying && !playback.asOf) return none;
   const limit = replaying ? Date.parse(playback.asOf!) : Infinity;
   let best: { id: string; at: number } | null = null;
   for (const id of new Set(rings.map((r) => r.snapshot_id))) {
@@ -60,7 +63,7 @@ export function ringGroupsAt(rings: CandidateRing[], snapshots: Snapshot[], play
     if (Number.isNaN(at) || at > limit) continue;
     if (!best || at > best.at || (at === best.at && byId(id, best.id) > 0)) best = { id, at };
   }
-  if (!best) return NONE;
+  if (!best) return none;
   const reached = rings.filter((r) => r.snapshot_id === best.id).sort((a, b) => byId(a.ring_id, b.ring_id));
   const of = new Map<string, number[]>();
   const groups: RingGroup[] = [];
@@ -76,7 +79,7 @@ export function ringGroupsAt(rings: CandidateRing[], snapshots: Snapshot[], play
     }
   }
   for (const list of of.values()) list.sort((a, b) => a - b);
-  return { snapshotId: best.id, rings: groups, of };
+  return { snapshotId: best.id, rings: groups, of, total: index.size };
 }
 
 /** The supplied rings at the replay cursor, read only while a view needs them. */

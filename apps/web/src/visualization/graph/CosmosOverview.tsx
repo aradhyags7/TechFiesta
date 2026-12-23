@@ -261,7 +261,7 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
         <ul className="absolute top-1/2 right-3 -translate-y-1/2 space-y-2.5 rounded-lg border border-border bg-surface/75 px-3 py-3 text-xs backdrop-blur-sm" aria-hidden="true" data-testid="cluster-key">
           {clusters.rings.length === 0 && <li className="text-fg-muted">No candidate rings supplied at this time</li>}
           {clusters.rings.slice(0, KEY_ROWS).map((r) => (
-            <li key={r.ringId} className="flex items-center gap-2.5" data-ring={r.ringId}>
+            <li key={r.ringId} className="flex items-center gap-2.5" data-ring={r.ringId} data-size={r.size}>
               <span className="inline-block size-3 rounded-full" style={{ background: tokens.clusterColor(r.index), boxShadow: `0 0 8px ${tokens.clusterColor(r.index)}` }} />
               <span className="font-semibold text-fg">{ringLabel(r.index)}</span>
               <span className="ml-auto pl-2 font-mono text-fg-muted">{r.size}</span>

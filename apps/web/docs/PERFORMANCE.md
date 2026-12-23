@@ -95,6 +95,24 @@ Median of 5 runs per size, 4 seconds per phase:
 
 A long task is one that blocks the main thread for more than 50 ms.
 
+## 3D candidate-ring view (23 December 2026)
+
+Command Center, **3D** switch, spinning. The installed Edge, headless but with the laptop's Intel graphics through Direct3D 11 (checked from the WebGL renderer string), 125% scaling, 4 s counted after the view settled. Playwright's bundled headless shell draws without the graphics chip (17 fps for a scratch copy at 250 accounts), so it was not used. One 8 GB laptop: Intel Core 3 100U, Intel Graphics, 7.6 GB usable.
+
+| Fixture | Accounts | Window (canvas) | Frames per second | Draw time per frame | JS heap |
+|---|---|---|---|---|---|
+| Demo (`syntheticDemo.ts`) | 16 | 1440x900 (498x450) | 60, 59.8 | 0.53–0.57 ms | 56 MB |
+| `VITE_FIXTURE=synthetic-clusters` | 250 | 1440x900 (498x450) | 60, 60 | 2.0–2.1 ms | 55–57 MB |
+| `VITE_FIXTURE=synthetic-1000` | 1,000 | 1440x900 (498x450) | 60, 60 | 4.5–4.9 ms | 52–62 MB |
+| `VITE_FIXTURE=synthetic-1000` | 1,000 | 1920x1080 (978x641) | 55.5, 46 | 6.2–6.4 ms | 47–54 MB |
+
+Two runs each. At 1920x1080 the 95th-percentile frame stayed at 18.3 ms in both runs, so the lower mean comes from a few long frames. The heap is the whole page; the view's own data is small (a scratch copy used 2–10 MB at 250 to 8,000 accounts).
+
+- **Limit: 1,000 accounts** (`src/visualization/graph/ring3d/limits.ts`). Above it the 3D button is disabled and says why; 2D (WebGL) handles large graphs.
+- **One stroke per link.** The first version drew all links as one path. With the 1,000 generated accounts, whose links cross the whole picture, that ran at 13–14 fps while its JavaScript took only 2–3 ms; the graphics side was the cost. A scratch test of 2,000 long links: one path 19 fps, paths of 100 links 15 fps, one stroke per link 60 fps. The view now strokes each link on its own.
+- 60 fps is the display's ceiling, so the headroom at 60 is unknown. Headless runs leave out the cost of putting the page on a real screen.
+- Reproduce: start a server with one of the fixtures above (for example `pnpm dev --mode synthetic-clusters --port 5174 --strictPort`), open the Command Center, press **3D**. The canvas's `data-draw-ms` attribute holds the mean draw time of the last 60 frames.
+
 ## What to know before quoting these
 
 - **60 FPS is the ceiling here.** The display refreshes at 60 Hz, so these runs cannot show how much headroom is left.
