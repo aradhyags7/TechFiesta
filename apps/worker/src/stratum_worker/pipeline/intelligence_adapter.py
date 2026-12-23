@@ -43,6 +43,45 @@ def _build_spectra_payload(snapshot: LoadedSnapshot) -> dict[str, Any]:
     return {key: payload[key] for key in _SPECTRA_KEYS}
 
 
+def build_spectra_payload(
+    *,
+    snapshot: LoadedSnapshot,
+    afce_request: Mapping[str, Any],
+    afce_config: Mapping[str, Any],
+    afce_output: AFCEOutput,
+) -> dict[str, Any]:
+    """Assemble the 7-key v1 Spectra payload from real AFCE worker inputs/outputs.
+
+    Never fabricates transactions, graph metadata, allocations, or results.
+    """
+    payload = snapshot.payload
+    if not isinstance(payload, Mapping):
+        raise IntelligenceProcessingError(
+            "LoadedSnapshot.payload must be a mapping containing 'batch' and 'manifest'"
+        )
+    batch = payload.get("batch")
+    manifest = payload.get("manifest")
+    if not isinstance(batch, list) or not isinstance(manifest, Mapping):
+        raise IntelligenceProcessingError(
+            "LoadedSnapshot.payload must contain list 'batch' and mapping 'manifest'"
+        )
+    if "snapshot" not in manifest or "graph" not in manifest:
+        raise IntelligenceProcessingError(
+            "LoadedSnapshot.payload['manifest'] must contain 'snapshot' and 'graph'"
+        )
+    if "candidate" not in afce_config:
+        raise IntelligenceProcessingError("afce_config must contain 'candidate'")
+    return {
+        "candidate_ring": dict(afce_config["candidate"]),
+        "snapshot": dict(manifest["snapshot"]),
+        "graph": dict(manifest["graph"]),
+        "transactions": batch,
+        "requests": [dict(afce_request)],
+        "results": [dict(afce_output.result)],
+        "allocations": [dict(a) for a in afce_output.allocations],
+    }
+
+
 def _normalize_aegis_evidence(afce_output: AFCEOutput) -> list[dict[str, Any]]:
     """Pass AFCE v1 ``investigation/evidence`` records cleanly to Aegis.
 

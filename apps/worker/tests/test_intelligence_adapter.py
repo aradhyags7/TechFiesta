@@ -75,3 +75,45 @@ def test_spectra_and_aegis_stage1_execution() -> None:
     assert out.timelines == ()
     assert all(r["schema_version"] == "1.0.0" for r in out.roles)
     assert all(b["review_required"] is True for b in out.bystander_assessments)
+
+
+def test_build_spectra_payload_maps_all_seven_keys() -> None:
+    from stratum_worker.pipeline import build_spectra_payload
+
+    snap = LoadedSnapshot(
+        dataset_id="ds-1",
+        dataset_version="v1",
+        snapshot_id="S1",
+        as_of="2026-01-01T10:00:00Z",
+        currency="USD",
+        payload={
+            "batch": [{"transaction_id": "TX-1"}],
+            "manifest": {"snapshot": {"snapshot_id": "S1"}, "graph": {"graph_id": "G1"}},
+        },
+    )
+    afce_req = {"run_id": "R1"}
+    afce_cfg = {"candidate": {"ring_id": "C1"}}
+    afce_out = AFCEOutput(
+        run_id="R1",
+        dataset_id="ds-1",
+        snapshot_id="S1",
+        currency="USD",
+        result={"run_id": "R1", "budget_exhausted": False},
+        metrics={"explored": 1, "pruned": 0, "elapsed_ms": 0},
+        allocations=({"allocation_id": "A1"},),
+    )
+    built = build_spectra_payload(
+        snapshot=snap, afce_request=afce_req, afce_config=afce_cfg, afce_output=afce_out
+    )
+    assert set(built.keys()) == {
+        "candidate_ring",
+        "snapshot",
+        "graph",
+        "transactions",
+        "requests",
+        "results",
+        "allocations",
+    }
+    assert built["allocations"] == [{"allocation_id": "A1"}]
+    assert built["requests"] == [{"run_id": "R1"}]
+    assert built["results"] == [{"run_id": "R1", "budget_exhausted": False}]

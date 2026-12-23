@@ -41,6 +41,7 @@ class AFCEOutput:
     lineage_ring_ids: dict[str, str] = field(default_factory=dict)
     afce_evidence: tuple[dict[str, Any], ...] = ()
     identifier_associations: tuple[dict[str, Any], ...] = ()
+    allocations: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -146,6 +147,7 @@ class SubprocessAFCEAdapter(AFCEEngineAdapter):
             lineage_ring_ids=dict(manifest.get("lineage_ring_ids", {})),
             afce_evidence=tuple(v1.get("evidence", ())),
             identifier_associations=tuple(manifest.get("identifier_associations", ())),
+            allocations=tuple(v1.get("allocations", ())),
         )
 
     def run(self, request: dict[str, Any], *, snapshot: LoadedSnapshot) -> AFCEOutput:
