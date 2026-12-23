@@ -57,3 +57,19 @@ def test_concurrent_requests_do_not_share_sqlite_connection(tmp_path: pathlib.Pa
         results = [f.result() for f in futures]
 
     assert all(status == "200 OK" for status, _ in results)
+
+
+def test_optional_worker_lifecycle(tmp_path: pathlib.Path) -> None:
+    from stratum_api.dev_server import start_optional_worker
+
+    db = tmp_path / "worker_lifecycle.db"
+    conn = connect(db)
+    apply_migrations(conn)
+    conn.close()
+
+    assert start_optional_worker(db_path=db, enabled=False) is None
+
+    worker = start_optional_worker(db_path=db, enabled=True)
+    assert worker is not None and worker.is_running
+    worker.stop()
+    assert not worker.is_running

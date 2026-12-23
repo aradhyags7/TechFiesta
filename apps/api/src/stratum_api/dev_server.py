@@ -113,12 +113,40 @@ def make_thread_safe_wsgi_app(
     return app
 
 
+def start_optional_worker(
+    *,
+    db_path: str | pathlib.Path,
+    enabled: bool,
+    runner_factory: Callable[[sqlite3.Connection], Any] | None = None,
+) -> Any | None:
+    """Start exactly one ``BackgroundJobWorker`` when ``enabled=True``."""
+    if not enabled:
+        return None
+    from stratum_worker.jobs.background import BackgroundJobWorker
+
+    if runner_factory is None:
+        from stratum_worker.jobs.runner import InvestigationRunner, RunnerExecutionError
+
+        class _UnconfiguredRunner(InvestigationRunner):
+            def run(self, request: Any) -> Any:
+                raise RunnerExecutionError(
+                    "No investigation runner is configured for dev_server --enable-worker."
+                )
+
+        runner_factory = lambda _conn: _UnconfiguredRunner()
+
+    worker = BackgroundJobWorker(db_path=db_path, runner_factory=runner_factory)
+    worker.start()
+    return worker
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="STRATUM local development API server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--db", default="stratum-dev.db")
     parser.add_argument("--seed", choices=["none", "synthetic"], default="none")
+    parser.add_argument("--enable-worker", action="store_true")
     args = parser.parse_args()
 
     init_conn = connect(args.db)
@@ -127,10 +155,19 @@ def main() -> None:
         seed_synthetic_database(init_conn)
     init_conn.close()
 
+    worker = start_optional_worker(db_path=args.db, enabled=args.enable_worker)
     app = make_thread_safe_wsgi_app(args.db, TestAuthProvider())
-    with make_server(args.host, args.port, app, server_class=ThreadedWSGIServer) as httpd:
-        print(f"STRATUM dev server listening on http://{args.host}:{args.port} (db={args.db})", flush=True)
-        httpd.serve_forever()
+    try:
+        with make_server(args.host, args.port, app, server_class=ThreadedWSGIServer) as httpd:
+            print(
+                f"STRATUM dev server listening on http://{args.host}:{args.port} "
+                f"(db={args.db}, worker={'enabled' if worker else 'disabled'})",
+                flush=True,
+            )
+            httpd.serve_forever()
+    finally:
+        if worker is not None:
+            worker.stop()
 
 
 if __name__ == "__main__":
