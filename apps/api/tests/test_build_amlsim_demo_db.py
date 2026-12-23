@@ -346,6 +346,7 @@ class BuildAmlsimDemoDbTests(unittest.TestCase):
         seed_transaction_id: str | None = None,
         afce_config_json: dict[str, object] | None = None,
         max_candidates: int = 10,
+        fail_ring_ids_path_limit: set[str] | None = None,
     ) -> tuple[dict[str, object], list[tuple[dict[str, object], dict[str, object]]], pathlib.Path]:
         import argparse
         from dataclasses import dataclass
@@ -462,6 +463,9 @@ class BuildAmlsimDemoDbTests(unittest.TestCase):
 
             def run(self, req, *, snapshot):
                 observed_calls.append((dict(req), dict(snapshot.payload["afce_config"])))
+                if fail_ring_ids_path_limit and req["ring_id"] in fail_ring_ids_path_limit:
+                    from stratum_worker.pipeline.errors import AFCEExecutionError
+                    raise AFCEExecutionError('AFCE CLI exited with code 1: {"error":"path_limit"}')
                 return AFCEOutput(
                     run_id=req["run_id"],
                     dataset_id="amlsim-24k",
@@ -558,6 +562,24 @@ class BuildAmlsimDemoDbTests(unittest.TestCase):
             self.assertEqual(req["seed_transaction_ids"], ["TX-EXPLICIT"])
             self.assertEqual(cfg["gap_seconds"], 172800)
             self.assertEqual(summary["ring_ids"], ["ring-secondary"])
+
+    def test_build_demo_db_skips_path_limit_candidate_and_continues(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            summary, calls, out_db = self._run_build_demo_db_with_fakes(
+                pathlib.Path(tmp),
+                fail_ring_ids_path_limit={"ring-primary"},
+            )
+            self.assertEqual([req["ring_id"] for req, _ in calls], ["ring-primary", "ring-secondary"])
+            self.assertEqual(summary["candidates_attempted"], 2)
+            self.assertEqual(summary["candidates_succeeded"], 1)
+            self.assertEqual(summary["candidates_skipped_path_limit"], ["ring-primary"])
+            self.assertEqual(summary["ring_ids"], ["ring-secondary"])
+            conn = connect(str(out_db))
+            try:
+                rows = conn.execute("SELECT ring_id FROM candidate_rings").fetchall()
+                self.assertEqual([r[0] for r in rows], ["ring-secondary"])
+            finally:
+                conn.close()
 
 
 if __name__ == "__main__":

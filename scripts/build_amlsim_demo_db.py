@@ -445,6 +445,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     from stratum_worker.pipeline.adapters import SubprocessAFCEAdapter
     from stratum_worker.pipeline.afce_input import prepare_afce_envelope_payload
     from stratum_worker.pipeline.amlsim_loader import AMLSimDatasetLoader
+    from stratum_worker.pipeline.errors import AFCEExecutionError
     from stratum_worker.pipeline.intelligence_adapter import (
         StratumIntelligenceAdapter,
         build_spectra_payload,
@@ -511,6 +512,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
 
     afce_adapter = SubprocessAFCEAdapter(cli_path=cli_binary)
     afce_outputs: list[Any] = []
+    skipped_path_limit: list[str] = []
     primary_request: dict[str, Any] | None = None
     primary_config: dict[str, Any] | None = None
     primary_snapshot: Any = None
@@ -529,11 +531,23 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             currency=snapshot.currency,
             payload=envelope,
         )
-        afce_outputs.append(afce_adapter.run(afce_request, snapshot=afce_snapshot))
+        try:
+            out = afce_adapter.run(afce_request, snapshot=afce_snapshot)
+        except AFCEExecutionError as exc:
+            if "path_limit" in str(exc):
+                skipped_path_limit.append(afce_request["ring_id"])
+                continue
+            raise
+        afce_outputs.append(out)
         if primary_request is None:
             primary_request = afce_request
             primary_config = merged_config
             primary_snapshot = afce_snapshot
+
+    if not afce_outputs:
+        raise AFCEExecutionError(
+            f"All {len(candidate_pairs)} candidate(s) exceeded AFCE path_limit: {skipped_path_limit}"
+        )
 
     afce_output = aggregate_afce_outputs(afce_outputs)
 
@@ -596,6 +610,9 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             dataset_id=snapshot.dataset_id,
             batch_size=5000,
         )
+        summary["candidates_attempted"] = len(candidate_pairs)
+        summary["candidates_succeeded"] = len(afce_outputs)
+        summary["candidates_skipped_path_limit"] = skipped_path_limit
         summary["database_path"] = str(output_path)
         summary["run_status"] = "completed"
         summary["unavailable_outputs"] = [
