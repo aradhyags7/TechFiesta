@@ -132,10 +132,40 @@ describe("live source on the backend's real shapes", () => {
   });
 
   it("serves nothing from the fixture for routes the backend lacks", async () => {
-    for (const p of [src.getScenario(), src.listTransactions({}), src.listFlowAllocations("x"), src.listExplanations("x"), src.getEmergence("x"), src.listFingerprints(), src.getReport("x"), src.getGroundTruth("x")]) {
+    for (const p of [src.getScenario(), src.listTransactions({}), src.listFlowAllocations("x"), src.listExplanations("x"), src.getEmergence("x"), src.listFingerprints(), src.getGroundTruth("x")]) {
       expect(await reason(p)).toBe("not served by the API yet (awaiting Shrikar, H-018)");
     }
     expect(calls).toEqual([]);
+  });
+
+  it("loads a valid report, maps 404 to undefined, and rejects invalid payloads", async () => {
+    routes["/api/v1/cases/SYN-C1/report"] = () =>
+      B.json({
+        schema_version: "1.0.0",
+        case_id: "SYN-C1",
+        evidence_ids: ["SYN-E1", "SYN-E2"],
+        summary: "Synthetic report summary.",
+        generated_at: "2026-01-15T00:00:00Z",
+        extra_field: "ignored",
+      });
+    expect(await src.getReport("SYN-C1")).toEqual({
+      schema_version: "1.0.0",
+      case_id: "SYN-C1",
+      evidence_ids: ["SYN-E1", "SYN-E2"],
+      summary: "Synthetic report summary.",
+      generated_at: "2026-01-15T00:00:00Z",
+    });
+
+    expect(await src.getReport("SYN-MISSING")).toBeUndefined();
+
+    routes["/api/v1/cases/SYN-BAD/report"] = () =>
+      B.json({
+        schema_version: "1.0.0",
+        case_id: "SYN-BAD",
+        evidence_ids: ["DUP", "DUP"],
+        generated_at: "not-a-utc-time",
+      });
+    expect(await reason(src.getReport("SYN-BAD"))).toBe("the response missing summary; invalid evidence_ids, generated_at (outside the v1 contract, H-018)");
   });
 
   it("retries once, but not what cannot change", () => {

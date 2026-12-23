@@ -206,7 +206,16 @@ export function createHttpSource(): DataSource {
       return checkAll("networkLink", "Network links", await list("Network links", "/network-links"));
     },
 
-    getReport: () => Promise.reject(notServed("Report")),
+    async getReport(caseId) {
+      let raw: unknown;
+      try {
+        raw = await requestJson(`/cases/${enc(caseId)}/report`);
+      } catch (e) {
+        if (e instanceof ApiProblem && e.status === 404) return undefined;
+        throw e;
+      }
+      return checkOne("report", `Report for ${caseId}`, raw);
+    },
     submitCounterfactual: () => Promise.reject(notServed("Counterfactuals")),
 
     // The backend takes only the decision; it derives the reviewer from auth and
