@@ -222,7 +222,7 @@ describe("the /snapshots answer", () => {
 });
 
 describe("case context in live mode", () => {
-  it("opens a case whose snapshots are Unavailable, leaving its run unknown", async () => {
+  it("preserves the case's explicit run when snapshot times are unavailable", async () => {
     const { QueryClient } = await import("@tanstack/react-query");
     const { setSource } = await import("@/api/client");
     const { mockSource } = await import("@/api/mockSource");
@@ -235,12 +235,11 @@ describe("case context in live mode", () => {
     setSource(src);
     try {
       const ctx = await resolveCaseContext(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "SYN-C1");
-      // The ring's only record names its snapshot; the run needs snapshot times, so it stays unknown.
       expect(ctx).toEqual({
         caseId: "SYN-C1",
         ringId: "SYN-R1",
         snapshotId: "SYN-S1",
-        runId: null,
+        runId: "SYN-RUN1",
         runs: [],
         runsUnavailable:
           "the case's runs cannot be placed in time. Snapshots: the response missing schema_version, graph_id (outside the v1 contract, H-018)",

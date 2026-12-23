@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
-import { getSource } from "@/api/client";
+import { getSource, useSourceMode } from "@/api/client";
 import { useCaseContext } from "@/api/queries/caseContext";
 import { useInvestigation } from "@/stores/investigation";
 import { caseSearch, readCaseId, type OpenCaseState } from "./deepLink";
@@ -20,6 +20,8 @@ export function useCaseDeepLink() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const urlId = readCaseId(params);
+  const source = useSourceMode();
+  const previousSource = useRef(source);
   const caseId = useInvestigation((s) => s.caseId);
   const openCase = useInvestigation((s) => s.openCase);
   const [requested, setRequested] = useState<string | null>(null);
@@ -30,19 +32,26 @@ export function useCaseDeepLink() {
     const urlChanged = seen.current.url !== urlId;
     seen.current = { url: urlId, store: caseId };
 
-    if (storeChanged || (!urlId && caseId)) {
+    const enteringLive = previousSource.current !== source && source === "live";
+    previousSource.current = source;
+    if (enteringLive && urlId) {
+      setRequested(urlId);
+    } else if (storeChanged || (!urlId && caseId)) {
       setRequested(null);
       if (urlId !== caseId) setParams(caseSearch(caseId), { replace: true });
     } else if (urlChanged) {
       setRequested(urlId !== caseId ? urlId : null);
     }
     // setParams changes identity on every navigation; only the two IDs matter.
-  }, [urlId, caseId]);
+  }, [urlId, caseId, source]);
 
   const context = useCaseContext(requested);
   const openInspector = (location.state as OpenCaseState | null)?.openInspector ?? false;
   useEffect(() => {
-    if (requested && context.data) openCase({ ...context.data, openInspector });
+    if (requested && context.data) {
+      openCase({ ...context.data, openInspector });
+      setRequested(null);
+    }
   }, [requested, context.data, openCase, openInspector]);
 
   const status: DeepLinkStatus = !requested
