@@ -56,6 +56,14 @@ describe("source switch", () => {
   });
 
   it("is in the top bar, starts on Fixture, and shows live answers without fixture data", async () => {
+    // Snapshots and transactions as the backend now answers them (GET /api/v1/transactions is served).
+    const base = fetchMock.getMockImplementation() as (input: string, init?: RequestInit) => Promise<Response>;
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      const url = new URL(input, "http://localhost");
+      if (url.pathname === "/api/v1/snapshots") return B.json(B.page([B.snapshotRow("SYN-S1")]));
+      if (url.pathname === "/api/v1/transactions") return B.json(B.page([B.txPayload("SYN-TX-1", "2026-01-01T09:00:00Z")]));
+      return base(input, init);
+    });
     const router = createMemoryRouter(routes, { initialEntries: ["/"] });
     render(<Providers><RouterProvider router={router} /></Providers>);
     const group = await screen.findByRole("group", { name: "Data source" }, { timeout: 10_000 });
@@ -66,10 +74,13 @@ describe("source switch", () => {
     await waitFor(() => expect(getSource().mode).toBe("live"));
     expect(within(group).getByRole("radio", { name: "Live API" })).toHaveProperty("checked", true);
     expect(screen.queryByText("Synthetic fixture")).toBeNull();
-    // Transactions are not served: Unavailable with the reason, no retry, no fixture rows.
+    // Live answers: the live case, and transactions asked of the live dataset. No fixture rows.
     // Lazy views load slowly while the whole suite runs in parallel.
-    const status = await screen.findAllByText(/not served by the API yet \(awaiting Shrikar, H-018\)/, {}, { timeout: 10_000 });
-    expect(status.length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("SYN-C1", {}, { timeout: 10_000 })).length).toBeGreaterThan(0);
+    await waitFor(
+      () => expect(fetchMock.mock.calls.some(([u]) => /^\/api\/v1\/transactions\?/.test(String(u)) && String(u).includes("dataset_id=SYN-D1"))).toBe(true),
+      { timeout: 10_000 },
+    );
     expect(screen.queryByText("CASE-001")).toBeNull();
     expect(fetchMock).toHaveBeenCalled();
     for (const [u] of fetchMock.mock.calls) expect(String(u)).toMatch(/^\/api\/v1\//);
