@@ -1,0 +1,54 @@
+{
+  "dataset_id": "synthetic-01",
+  "dataset_version": "1.0.0",
+  "description": "Minimal synthetic transaction fixture for contract verification and data pipeline testing.",
+  "source_artifact": {
+    "path": "contracts/fixtures/minimal/transactions.json",
+    "format": "json_array",
+    "sha256": "D587816795A6AF3F474F2099D9C30EFB8B636D6B21B8480EB87B92A20A1A67C5",
+    "record_count": 2
+  },
+  "target_schema": {
+    "title": "domain/transaction",
+    "path": "contracts/schemas/v1/domain/transaction.schema.json",
+    "schema_version": "1.0.0"
+  },
+  "label_granularity": "none",
+  "labels_included": false,
+  "split_dates": {
+    "train_end": null,
+    "validation_end": null,
+    "test_end": null,
+    "notes": "No ML splits defined for the minimal contract fixture."
+  },
+  "deduplication_key": [
+    "dataset_id",
+    "transaction_id"
+  ],
+  "ordering": {
+    "primary": "timestamp",
+    "timezone": "UTC",
+    "tie_handling": "preserve_as_ambiguous_when_source_sequence_unknown"
+  },
+  "missing_counterparty_policy": {
+    "action": "retain_as_unknown",
+    "sentinel_id": null,
+    "notes": "Do not invent sentinel IDs. Canonical sentinel representation requires a contract decision under contracts/."
+  },
+  "ambiguous_mapping_policy": {
+    "action": "quarantine",
+    "silent_coercion_allowed": false
+  },
+  "currency_policy": {
+    "format": "ISO_4217_3_LETTER_UPPERCASE",
+    "observed_values": ["INR"],
+    "preserve_original": true
+  },
+  "amount_policy": {
+    "field": "amount_minor",
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 9007199254740991,
+    "unit": "minor_currency_unit"
+  }
+}

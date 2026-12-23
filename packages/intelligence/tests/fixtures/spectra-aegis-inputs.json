@@ -1,0 +1,140 @@
+{
+  "candidate_ring": {
+    "schema_version": "1.0.0",
+    "ring_id": "ring-02",
+    "snapshot_id": "snap-02",
+    "account_ids": ["M", "B", "L"],
+    "score": 0.7
+  },
+  "snapshot": {
+    "schema_version": "1.0.0",
+    "snapshot_id": "snap-02",
+    "graph_id": "graph-02",
+    "as_of": "2026-01-01T10:06:00Z"
+  },
+  "graph": {
+    "schema_version": "1.0.0",
+    "graph_id": "graph-02",
+    "account_ids": ["B", "D", "E", "L", "M", "X", "Y"],
+    "transaction_ids": ["tx-01", "tx-02", "tx-03", "tx-04", "tx-05", "tx-06", "tx-07"],
+    "as_of": "2026-01-01T10:06:00Z"
+  },
+  "transactions": [
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-01",
+      "dataset_id": "synthetic-02",
+      "source_account_id": "X",
+      "destination_account_id": "B",
+      "amount_minor": 100,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:00:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-02",
+      "dataset_id": "synthetic-02",
+      "source_account_id": "Y",
+      "destination_account_id": "B",
+      "amount_minor": 100,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:01:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-03",
+      "dataset_id": "synthetic-02",
+      "source_account_id": "B",
+      "destination_account_id": "M",
+      "amount_minor": 25,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:02:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-04",
+      "dataset_id": "synthetic-02",
+      "source_account_id": "D",
+      "destination_account_id": "M",
+      "amount_minor": 100,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:03:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-05",
+      "dataset_id": "synthetic-02",
+      "source_account_id": "E",
+      "destination_account_id": "M",
+      "amount_minor": 100,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:04:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-06",
+      "dataset_id": "synthetic-02",
+      "source_account_id": "B",
+      "destination_account_id": "L",
+      "amount_minor": 25,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:05:00Z"
+    },
+    {
+      "schema_version": "1.0.0",
+      "transaction_id": "tx-07",
+      "dataset_id": "synthetic-02",
+      "source_account_id": "D",
+      "destination_account_id": "L",
+      "amount_minor": 175,
+      "currency": "INR",
+      "timestamp": "2026-01-01T10:06:00Z"
+    }
+  ],
+  "requests": [
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-03",
+      "snapshot_id": "snap-02",
+      "ring_id": "ring-02",
+      "seed_transaction_ids": ["tx-01", "tx-02"],
+      "max_states": 100
+    }
+  ],
+  "results": [
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-03",
+      "snapshot_id": "snap-02",
+      "allocation_ids": ["al-01", "al-02", "al-03"],
+      "evidence_ids": ["ev-03"],
+      "budget_exhausted": false
+    }
+  ],
+  "allocations": [
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-03",
+      "allocation_id": "al-01",
+      "transaction_id": "tx-01",
+      "amount_minor": 75,
+      "currency": "INR"
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-03",
+      "allocation_id": "al-02",
+      "transaction_id": "tx-02",
+      "amount_minor": 75,
+      "currency": "INR"
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "run-03",
+      "allocation_id": "al-03",
+      "transaction_id": "tx-06",
+      "amount_minor": 5,
+      "currency": "INR"
+    }
+  ]
+}

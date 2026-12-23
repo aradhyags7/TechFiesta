@@ -81,7 +81,25 @@ export interface CandidateRing extends Versioned {
   snapshot_id: string;
   account_ids: string[];
   score: number; // 0..1
+  dataset_id?: string;
+  run_id?: string;
+  currency?: Currency;
 }
+export type RiskScoreStatus =
+  | (RiskScore & {
+      dataset_id: string;
+      snapshot_id: string;
+      run_id: string;
+      currency: Currency;
+      status: "present";
+    })
+  | {
+      dataset_id: string;
+      account_id: string;
+      as_of: IsoUtc;
+      status: "missing";
+      score: null;
+    };
 export interface Embedding extends Versioned {
   account_id: string;
   model_version: string;
@@ -173,11 +191,18 @@ export interface NetworkLink extends Versioned {
   target_ring_id: string;
   kind: NetworkLinkKind;
   evidence_ids: string[];
+  link_id?: string;
+  dataset_id?: string;
+  snapshot_id?: string;
+  run_id?: string;
 }
 export interface Operation extends Versioned {
   operation_id: string;
   ring_ids: string[];
   evidence_ids: string[];
+  dataset_id?: string;
+  snapshot_id?: string;
+  run_id?: string;
 }
 export interface Timeline extends Versioned {
   ring_id: string;
@@ -198,11 +223,16 @@ export interface Case extends Versioned {
   evidence_ids: string[];
   status: string;
 }
+export type EvidenceSource = "afce_evidence" | "identifier_associations";
 export interface Evidence extends Versioned {
   evidence_id: string;
   run_id: string;
   transaction_ids: string[];
   observed_at: IsoUtc;
+  dataset_id?: string;
+  snapshot_id?: string;
+  currency?: Currency;
+  evidence_source?: EvidenceSource;
 }
 export interface Explanation extends Versioned {
   case_id: string;

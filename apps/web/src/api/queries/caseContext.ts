@@ -82,14 +82,16 @@ export async function resolveCaseContext(client: QueryClient, caseId: string): P
     c.evidence_ids.length > 0 ? client.fetchQuery(evidenceQuery(c.evidence_ids)).catch(unknownIfUnavailable([], notes)) : [],
   ]);
   const ringId = c.ring_ids[0] ?? null;
-  const runIds = [...new Set(evidence.map((e) => e.run_id))];
+  const explicitRunId = (c as { run_id?: string }).run_id ?? null;
+  const evidenceRunIds = [...new Set(evidence.map((e) => e.run_id))];
+  const runIds = evidenceRunIds.length > 0 ? evidenceRunIds : explicitRunId ? [explicitRunId] : [];
   const results = await Promise.all(runIds.map((id) => client.fetchQuery(afceQuery(id)).catch(unknownIfUnavailable(null, notes))));
   const runs = caseRuns(results, snapshots);
   return {
     caseId: c.case_id,
     ringId,
     snapshotId: (ringId && ringAsOf([ringId], rings, snapshots, LATEST)?.snapshot_id) || null,
-    runId: newestRun(runs, null),
+    runId: newestRun(runs, null) ?? explicitRunId,
     runs,
     ...(notes.length > 0 && { runsUnavailable: `the case's runs cannot be placed in time. ${notes.join(" ")}` }),
   };

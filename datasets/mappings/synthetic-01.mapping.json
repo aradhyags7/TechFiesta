@@ -1,0 +1,91 @@
+{
+  "dataset_id": "synthetic-01",
+  "mapping_version": "1.0.0",
+  "source_artifact": "contracts/fixtures/minimal/transactions.json",
+  "target_schema": "contracts/schemas/v1/domain/transaction.schema.json",
+  "target_schema_version": "1.0.0",
+  "additional_properties_allowed": false,
+  "fields": [
+    {
+      "source_field": "schema_version",
+      "canonical_field": "schema_version",
+      "type": "string",
+      "required": true,
+      "constraint": "const '1.0.0'",
+      "transform": "identity"
+    },
+    {
+      "source_field": "transaction_id",
+      "canonical_field": "transaction_id",
+      "type": "string",
+      "required": true,
+      "constraint": "minLength: 1",
+      "transform": "identity"
+    },
+    {
+      "source_field": "dataset_id",
+      "canonical_field": "dataset_id",
+      "type": "string",
+      "required": true,
+      "constraint": "minLength: 1",
+      "transform": "identity"
+    },
+    {
+      "source_field": "source_account_id",
+      "canonical_field": "source_account_id",
+      "type": "string",
+      "required": true,
+      "constraint": "minLength: 1",
+      "transform": "identity",
+      "missing_value_policy": "retain_as_unknown_no_invented_sentinel"
+    },
+    {
+      "source_field": "destination_account_id",
+      "canonical_field": "destination_account_id",
+      "type": "string",
+      "required": true,
+      "constraint": "minLength: 1",
+      "transform": "identity",
+      "missing_value_policy": "retain_as_unknown_no_invented_sentinel"
+    },
+    {
+      "source_field": "amount_minor",
+      "canonical_field": "amount_minor",
+      "type": "integer",
+      "required": true,
+      "constraint": "1 <= value <= 9007199254740991",
+      "transform": "identity_no_float_coercion"
+    },
+    {
+      "source_field": "currency",
+      "canonical_field": "currency",
+      "type": "string",
+      "required": true,
+      "constraint": "pattern ^[A-Z]{3}$",
+      "transform": "identity_preserve_original"
+    },
+    {
+      "source_field": "timestamp",
+      "canonical_field": "timestamp",
+      "type": "string",
+      "required": true,
+      "constraint": "format: date-time, pattern Z$",
+      "transform": "identity_preserve_original_utc"
+    },
+    {
+      "source_field": "channel",
+      "canonical_field": "channel",
+      "type": "string",
+      "required": false,
+      "constraint": "minLength: 1",
+      "transform": "identity_if_present",
+      "present_in_fixture": false
+    }
+  ],
+  "quarantine_rules": [
+    "Quarantine records with missing required fields or unmapped extra fields.",
+    "Quarantine records with ambiguous field mappings; never silently coerce types or values.",
+    "Quarantine records with negative, zero, or non-integer amount_minor values.",
+    "Quarantine records with non-UTC timestamps or invalid 3-letter uppercase currency codes."
+  ]
+}

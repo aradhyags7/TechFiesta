@@ -28,6 +28,22 @@
         "minLength": 1
       },
       "uniqueItems": true
+    },
+    "link_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [

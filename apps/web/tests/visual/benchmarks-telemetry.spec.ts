@@ -48,12 +48,11 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
       expect(problems).toEqual([]);
     });
 
-    test("the report route checks the active case's report and never renders its content", async ({ page }) => {
+    test("the report route checks and renders the active case's report", async ({ page }) => {
       const problems = watch(page);
       await page.goto("/reports?case_id=CASE-001");
-      await expect(page.getByText(/passes the investigation\/report check/)).toContainText("generated 2026-01-01 11:05:00 UTC, 4 evidence IDs", { timeout: 15_000 });
-      await expect(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")).toBeVisible();
-      await expect(page.getByText("SYNTHETIC fixture report, not produced by the report pipeline")).toHaveCount(0);
+      await expect(page.getByRole("status").filter({ hasText: /Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/ })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")).toHaveCount(0);
       await page.goto("/reports?case_id=CASE-002");
       await expect(page.getByText("No report supplied for CASE-002.")).toBeVisible({ timeout: 15_000 });
       expect(problems).toEqual([]);

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stratum-worker"
+version = "0.1.0"
+description = "Foundational job acceptance, validation, lifecycle, and deduplication package for STRATUM."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+intelligence = [
+    "jsonschema>=4.18,<5",
+    "rfc3339-validator>=0.1.4,<1",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

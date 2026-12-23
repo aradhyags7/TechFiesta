@@ -177,8 +177,8 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
 
       // 10. Report: Samruddhi's view is not mounted yet, and the page says so.
       await nav(page, /^Report$/).click();
-      await expect(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByRole("status").filter({ hasText: "CASE-001" })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: /Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/ })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")).toHaveCount(0);
 
       expect(await fits(page)).toBe(true);
       expect(seen.api, "requests to /api: the demo must need no backend").toEqual([]);

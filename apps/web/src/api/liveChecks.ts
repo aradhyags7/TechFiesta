@@ -13,6 +13,7 @@ import type {
   CandidateRing,
   Evidence,
   NetworkLink,
+  Report,
   RiskScore,
   SearchMetrics,
   Snapshot,
@@ -124,6 +125,7 @@ export const specs = {
     optional: { channel: "id" },
   } satisfies Spec,
   auditEvent: { required: { ...V, event_id: "id", case_id: "id", actor_id: "id", action: "id", timestamp: "utc" } } satisfies Spec,
+  report: { required: { ...V, case_id: "id", evidence_ids: "ids", summary: "id", generated_at: "utc" } } satisfies Spec,
   envelope: {
     required: {
       ...V,
@@ -153,6 +155,7 @@ export interface SpecTypes {
   timeline: Timeline;
   transaction: Transaction;
   auditEvent: AuditEvent;
+  report: Report;
   envelope: BackendEventEnvelope;
 }
 

@@ -1,0 +1,13 @@
+[
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-train", "account_id": "A", "available_at": "2026-01-02T12:00:00Z", "status": "confirmed_negative"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-train", "account_id": "B", "available_at": "2026-01-02T12:00:00Z", "status": "confirmed_positive"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-train", "account_id": "B", "available_at": "2026-01-03T00:00:00Z", "status": "disputed"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-train", "account_id": "C", "available_at": "2026-01-03T00:00:00Z", "status": "confirmed_positive"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-validation", "account_id": "A", "available_at": "2026-01-03T12:00:00Z", "status": "confirmed_negative"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-validation", "account_id": "B", "available_at": "2026-01-04T00:00:00Z", "status": "confirmed_positive"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-validation", "account_id": "C", "available_at": "2026-01-03T12:00:00Z", "status": "unknown"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-test", "account_id": "A", "available_at": "2026-01-05T12:00:00Z", "status": "confirmed_negative"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-test", "account_id": "B", "available_at": "2026-01-05T12:00:00Z", "status": "confirmed_positive"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-test", "account_id": "C", "available_at": "2026-01-05T12:00:00Z", "status": "confirmed_negative"},
+  {"dataset_id": "synthetic-l2", "snapshot_id": "l2-test", "account_id": "C", "available_at": "2026-01-06T12:00:00Z", "status": "disputed"}
+]

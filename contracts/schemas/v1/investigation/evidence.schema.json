@@ -26,6 +26,24 @@
       "type": "string",
       "format": "date-time",
       "pattern": "Z$"
+    },
+    "dataset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "evidence_source": {
+      "enum": [
+        "afce_evidence",
+        "identifier_associations"
+      ]
     }
   },
   "required": [
