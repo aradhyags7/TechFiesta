@@ -21,6 +21,7 @@ from stratum_api.middleware.auth import AuthenticationError, AuthProvider
 from stratum_api.realtime.event_store import EventStore
 from stratum_api.realtime.wsgi_sse import _extract_headers, make_sse_wsgi_app
 from stratum_api.routes.v1 import ReadAPIRouter
+from stratum_api.routes.v1.afce_api import AFCEJobsAPIRouter
 from stratum_api.routes.v1.feedback_api import FeedbackAPIRouter
 
 
@@ -56,6 +57,7 @@ def create_wsgi_app(
 
     read_router = ReadAPIRouter(ReadQueryRepository(conn))
     feedback_router = FeedbackAPIRouter(LineageRepository(conn), auth)
+    afce_jobs_router = AFCEJobsAPIRouter(conn, auth)
     sse_app = make_sse_wsgi_app(
         EventStore(conn),
         auth,
@@ -71,6 +73,20 @@ def create_wsgi_app(
 
         headers = _extract_headers(environ)
         parts = [p for p in path.split("/") if p]
+        if method == "POST" and path == "/api/v1/analysis/afce":
+            length = int(environ.get("CONTENT_LENGTH") or 0)
+            raw = environ["wsgi.input"].read(length) if length > 0 else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return _json_response(
+                    start_response,
+                    400,
+                    {"schema_version": "1.0.0", "code": "invalid_json", "message": "Invalid JSON body", "request_id": "req-invalid-json"},
+                )
+            status, payload = afce_jobs_router.submit(body=body, headers=headers)
+            return _json_response(start_response, status, payload)
+
         if (
             method == "POST"
             and len(parts) == 5
@@ -106,6 +122,17 @@ def create_wsgi_app(
 
         qs = {k: v[0] for k, v in parse_qs(environ.get("QUERY_STRING", "")).items()}
         status, payload = read_router.dispatch(method, path, qs)
+        if status == 404 and method == "GET" and len(parts) == 4 and parts[:3] == ["api", "v1", "analysis"] and parts[3]:
+            pass
+        if (
+            status == 404
+            and method == "GET"
+            and len(parts) == 5
+            and parts[:4] == ["api", "v1", "analysis", "afce"]
+        ):
+            job_status = afce_jobs_router.get_status(parts[4])
+            if job_status is not None:
+                status, payload = job_status
         return _json_response(start_response, status, payload)
 
     return app
