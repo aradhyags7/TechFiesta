@@ -1,0 +1,314 @@
+"""Build a dedicated SQLite demo database outside Git from the real AMLSim pipeline.
+
+Usage:
+    python scripts/build_amlsim_demo_db.py [--output PATH] [--snapshot-id ID] [--force]
+
+Does NOT modify ``seed_synthetic_database()`` or any synthetic fixture.
+Never fabricates scores, evidence, roles, or findings; zero-evidence runs are
+recorded honestly with ``evidence_ids=[]``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import sqlite3
+import sys
+from typing import Any
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+for _src in (
+    REPO_ROOT / "apps" / "api" / "src",
+    REPO_ROOT / "apps" / "worker" / "src",
+    REPO_ROOT / "packages" / "data" / "src",
+    REPO_ROOT / "packages" / "intelligence" / "src",
+    REPO_ROOT / "packages" / "ml" / "src",
+    REPO_ROOT / "packages" / "simulation" / "src",
+):
+    if str(_src) not in sys.path:
+        sys.path.insert(0, str(_src))
+
+from stratum_api.database import apply_migrations, connect  # noqa: E402
+
+
+def default_output_path() -> pathlib.Path:
+    local = os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home())
+    return pathlib.Path(local) / "STRATUM" / "demo" / "amlsim-demo.db"
+
+
+def materialize_live_case_records(
+    conn: sqlite3.Connection,
+    *,
+    dataset_id: str,
+    snapshot_id: str,
+    run_id: str,
+    currency: str,
+    as_of: str,
+    case_id: str,
+    ring_ids: list[str],
+    evidence_ids: list[str],
+    risk_scores: list[dict[str, Any]],
+    model_version: str,
+    status: str = "open",
+) -> dict[str, Any]:
+    """Insert minimal live-UI records derived strictly from real pipeline outputs.
+
+    Preserves zero-evidence outcomes honestly: an empty ``evidence_ids`` list is
+    stored as ``[]`` and never replaced with synthetic placeholders.
+    """
+    unique_rings = list(dict.fromkeys(r for r in ring_ids if r))
+    unique_evidence = list(dict.fromkeys(e for e in evidence_ids if e))
+
+    with conn:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO cases
+                (case_id, dataset_id, status, current_run_id, ring_ids_json, evidence_ids_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                case_id,
+                dataset_id,
+                status,
+                run_id,
+                json.dumps(unique_rings, separators=(",", ":")),
+                json.dumps(unique_evidence, separators=(",", ":")),
+                as_of,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO case_runs (case_id, run_id, is_current, linked_at)
+            VALUES (?, ?, 1, ?)
+            """,
+            (case_id, run_id, as_of),
+        )
+
+        inserted_scores = 0
+        for row in risk_scores:
+            account_id = row.get("account_id")
+            score = row.get("score")
+            if not isinstance(account_id, str) or not account_id:
+                continue
+            if not isinstance(score, (int, float)):
+                continue
+            score_id = str(row.get("score_id") or f"SCORE-{run_id}-{account_id}")
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO risk_scores
+                    (score_id, dataset_id, snapshot_id, run_id, currency,
+                     account_id, model_version, score, as_of)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    score_id,
+                    dataset_id,
+                    snapshot_id,
+                    run_id,
+                    currency,
+                    account_id,
+                    str(row.get("model_version") or model_version),
+                    float(score),
+                    str(row.get("as_of") or as_of),
+                ),
+            )
+            inserted_scores += 1
+
+        next_gen_row = conn.execute(
+            "SELECT COALESCE(MAX(generation), 0) + 1 FROM event_generations"
+        ).fetchone()
+        generation = int(next_gen_row[0]) if next_gen_row else 1
+        conn.execute(
+            "INSERT OR IGNORE INTO event_generations (generation, run_id, created_at) VALUES (?, ?, ?)",
+            (generation, run_id, as_of),
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO event_log
+                (event_id, schema_version, event_type, generation, subject,
+                 occurred_at, run_id, payload_json)
+            VALUES (?, '1.0.0', 'analysis.completed', ?, ?, ?, ?, ?)
+            """,
+            (
+                f"EVT-{run_id}-completed",
+                generation,
+                run_id,
+                as_of,
+                run_id,
+                json.dumps(
+                    {
+                        "case_id": case_id,
+                        "dataset_id": dataset_id,
+                        "snapshot_id": snapshot_id,
+                        "evidence_count": len(unique_evidence),
+                    },
+                    separators=(",", ":"),
+                ),
+            ),
+        )
+
+    return {
+        "case_id": case_id,
+        "dataset_id": dataset_id,
+        "snapshot_id": snapshot_id,
+        "run_id": run_id,
+        "ring_ids": unique_rings,
+        "evidence_count": len(unique_evidence),
+        "risk_score_count": inserted_scores,
+        "event_generation": generation,
+    }
+
+
+def _check_artifacts(
+    *,
+    benchmark_dir: pathlib.Path,
+    inputs_dir: pathlib.Path,
+    checkpoint: pathlib.Path,
+    cli_binary: pathlib.Path,
+) -> list[str]:
+    missing: list[str] = []
+    for label, path in (
+        ("benchmark_dir", benchmark_dir),
+        ("inputs_dir", inputs_dir),
+        ("checkpoint", checkpoint),
+        ("cli_binary", cli_binary),
+    ):
+        if not path.exists():
+            missing.append(f"{label}: {path}")
+    return missing
+
+
+def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
+    output_path = pathlib.Path(args.output)
+    if output_path.exists():
+        if not args.force:
+            raise FileExistsError(
+                f"Refusing to overwrite existing database at {output_path}. Pass --force to replace it."
+            )
+        output_path.unlink()
+
+    base = pathlib.Path(os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home())) / "STRATUM"
+    benchmark_dir = pathlib.Path(args.benchmark_dir or (base / "benchmarks" / "amlsim-24k-v1"))
+    inputs_dir = pathlib.Path(args.inputs_dir or (base / "benchmarks" / "amlsim-24k-inputs-v1"))
+    checkpoint = pathlib.Path(
+        args.checkpoint or (base / "models" / "experiments" / "exp2" / "exp2-pw161_8-ep80-fg0.pt")
+    )
+    cli_binary = pathlib.Path(
+        args.cli_binary or (REPO_ROOT / "crates" / "target" / "release" / "stratum-cli.exe")
+    )
+
+    missing = _check_artifacts(
+        benchmark_dir=benchmark_dir,
+        inputs_dir=inputs_dir,
+        checkpoint=checkpoint,
+        cli_binary=cli_binary,
+    )
+    if missing:
+        raise FileNotFoundError("Missing required artifacts:\n  - " + "\n  - ".join(missing))
+
+    from stratum_worker.pipeline.adapters import SubprocessAFCEAdapter
+    from stratum_worker.pipeline.afce_input import prepare_afce_envelope_payload
+    from stratum_worker.pipeline.amlsim_loader import AMLSimDatasetLoader
+    from stratum_worker.pipeline.intelligence_adapter import StratumIntelligenceAdapter
+    from stratum_worker.pipeline.ml_adapter import GraphSAGEMLAdapter
+    from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
+
+    loader = AMLSimDatasetLoader(
+        benchmark_root=benchmark_dir.parent,
+        inputs_version=inputs_dir.name,
+    )
+    snapshot = loader.load(
+        dataset_id=args.dataset_id,
+        dataset_version=args.dataset_version,
+        snapshot_id=args.snapshot_id,
+    )
+
+    run_id = args.run_id or f"run-{args.snapshot_id}"
+    ml_adapter = GraphSAGEMLAdapter(checkpoint_path=checkpoint)
+    ml_output = ml_adapter.infer(snapshot, run_id=run_id)
+
+    afce_adapter = SubprocessAFCEAdapter(executable=str(cli_binary))
+    envelope = prepare_afce_envelope_payload(
+        snapshot=snapshot,
+        ml_output=ml_output,
+        run_id=run_id,
+        afce_config={},
+    )
+    afce_output = afce_adapter.execute(envelope)
+
+    intelligence_adapter = StratumIntelligenceAdapter()
+    intelligence_output = intelligence_adapter.analyze(
+        snapshot=snapshot,
+        afce_output=afce_output,
+        run_id=run_id,
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = connect(str(output_path))
+    try:
+        apply_migrations(conn)
+        persistence = SQLiteLineagePersistenceAdapter(conn)
+        persistence.persist_run(
+            snapshot=snapshot,
+            run_id=run_id,
+            ml_output=ml_output,
+            afce_output=afce_output,
+            intelligence_output=intelligence_output,
+        )
+
+        ring_ids = list(afce_output.lineage_ring_ids.values())
+        evidence_ids = list(afce_output.result.get("evidence_ids", []))
+        risk_scores = list(getattr(ml_output, "scores", None) or [])
+        model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
+
+        summary = materialize_live_case_records(
+            conn,
+            dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id,
+            run_id=run_id,
+            currency=snapshot.currency,
+            as_of=snapshot.as_of,
+            case_id=args.case_id or f"CASE-{args.snapshot_id}",
+            ring_ids=ring_ids,
+            evidence_ids=evidence_ids,
+            risk_scores=risk_scores,
+            model_version=model_version,
+        )
+        summary["database_path"] = str(output_path)
+        summary["run_status"] = "completed"
+        summary["unavailable_outputs"] = [
+            "transactions",
+            "flow_allocations",
+            "explanations",
+            "emergence",
+            "fingerprints",
+        ]
+        return summary
+    finally:
+        conn.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build a dedicated real AMLSim demo SQLite DB.")
+    parser.add_argument("--output", default=str(default_output_path()))
+    parser.add_argument("--dataset-id", default="amlsim-24k")
+    parser.add_argument("--dataset-version", default="amlsim-24k-v1")
+    parser.add_argument("--snapshot-id", default="amlsim-24k-2017-02-11")
+    parser.add_argument("--run-id", default=None)
+    parser.add_argument("--case-id", default=None)
+    parser.add_argument("--benchmark-dir", default=None)
+    parser.add_argument("--inputs-dir", default=None)
+    parser.add_argument("--checkpoint", default=None)
+    parser.add_argument("--cli-binary", default=None)
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args(argv)
+
+    summary = build_demo_db(args)
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
