@@ -72,6 +72,7 @@ def materialize_live_case_records(
     evidence_ids: list[str],
     risk_scores: list[dict[str, Any]],
     model_version: str,
+    candidate: dict[str, Any] | None = None,
     status: str = "open",
 ) -> dict[str, Any]:
     """Insert minimal live-UI records derived strictly from real pipeline outputs.
@@ -83,6 +84,14 @@ def materialize_live_case_records(
     unique_evidence = list(dict.fromkeys(e for e in evidence_ids if e))
 
     with conn:
+        if candidate is not None:
+            conn.execute(
+                """INSERT INTO candidate_rings
+                   (dataset_id, snapshot_id, run_id, currency, ring_id, account_ids_json, score)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (dataset_id, snapshot_id, run_id, currency, candidate["ring_id"],
+                 json.dumps(candidate["account_ids"]), candidate["score"]),
+            )
         conn.execute(
             """
             INSERT OR IGNORE INTO cases
@@ -304,8 +313,23 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         ml_adapter = GraphSAGEMLAdapter.from_checkpoint(loadable_ckpt)
     ml_output = ml_adapter.infer(snapshot, run_id=run_id)
 
+    selection = ml_output
+    if args.seed_transaction_id:
+        from dataclasses import replace
+
+        seed = next((tx for tx in snapshot.payload["batch"]
+                     if tx["transaction_id"] == args.seed_transaction_id), None)
+        if seed is None:
+            raise ValueError("Requested seed is outside the visible snapshot")
+        candidate = next((item for item in ml_output.candidates
+                          if seed["destination_account_id"] in item.ring.account_ids), None)
+        if candidate is None:
+            raise ValueError("Requested seed does not enter a Leiden candidate")
+        hints = replace(candidate.hints, seed_transaction_ids=(args.seed_transaction_id,))
+        selection = replace(ml_output, candidates=(replace(candidate, hints=hints),))
+
     afce_request, afce_config = candidate_to_afce_inputs(
-        ml_output,
+        selection,
         run_id=run_id,
         observed_at=snapshot.as_of,
     )
@@ -362,7 +386,8 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             intelligence_output=intelligence_output,
         )
 
-        ring_ids = list(afce_output.lineage_ring_ids.values())
+        candidate = afce_config["candidate"]
+        ring_ids = [afce_request["ring_id"]]
         evidence_ids = list(afce_output.result.get("evidence_ids", []))
         risk_scores = list(ml_output.risk_scores)
         model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
@@ -376,6 +401,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             as_of=snapshot.as_of,
             case_id=args.case_id or f"CASE-{args.snapshot_id}",
             ring_ids=ring_ids,
+            candidate=candidate,
             evidence_ids=evidence_ids,
             risk_scores=risk_scores,
             model_version=model_version,
@@ -408,6 +434,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--checkpoint", default=None)
     parser.add_argument("--cli-binary", default=None)
     parser.add_argument("--afce-config", default=None)
+    parser.add_argument("--seed-transaction-id", help="Investigate a visible receipt into a Leiden candidate")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 
