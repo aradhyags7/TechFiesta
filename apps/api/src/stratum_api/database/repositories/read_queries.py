@@ -435,3 +435,143 @@ class ReadQueryRepository:
             "summary": summary,
             "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
+
+    def list_transactions(
+        self,
+        *,
+        dataset_id: str,
+        snapshot_id: str | None = None,
+        account_id: str | None = None,
+        limit: int = DEFAULT_PAGE_SIZE,
+        cursor: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Return canonical ``domain/transaction`` v1 records with keyset pagination."""
+        import base64
+        import hashlib
+
+        if not isinstance(dataset_id, str) or not dataset_id.strip():
+            raise ValueError("Missing required query parameter 'dataset_id'")
+        dataset_id = dataset_id.strip()
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 200:
+            raise ValueError("Query parameter 'limit' must be an integer between 1 and 200")
+
+        ds_row = self._conn.execute(
+            "SELECT 1 FROM datasets WHERE dataset_id = ?", (dataset_id,)
+        ).fetchone()
+        if ds_row is None:
+            raise LookupError(f"Dataset '{dataset_id}' not found")
+
+        cutoff: str | None = None
+        if snapshot_id is not None:
+            snapshot_id = snapshot_id.strip() or None
+        if snapshot_id is not None:
+            snap_row = self._conn.execute(
+                "SELECT as_of FROM snapshots WHERE dataset_id = ? AND snapshot_id = ?",
+                (dataset_id, snapshot_id),
+            ).fetchone()
+            if snap_row is None:
+                raise LookupError(
+                    f"Snapshot '{snapshot_id}' not found in dataset '{dataset_id}'"
+                )
+            cutoff = str(snap_row[0])
+
+        if account_id is not None:
+            account_id = account_id.strip() or None
+
+        filter_payload = json.dumps(
+            [dataset_id, snapshot_id, account_id], separators=(",", ":")
+        ).encode("utf-8")
+        filter_digest = hashlib.sha256(filter_payload).hexdigest()[:16]
+
+        after_ts: str | None = None
+        after_tx_id: str | None = None
+        if cursor is not None and cursor != "":
+            try:
+                padded = cursor + "=" * (-len(cursor) % 4)
+                decoded = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+            except Exception as exc:
+                raise InvalidCursorError("Malformed transaction pagination cursor") from exc
+            if not isinstance(decoded, dict) or set(decoded.keys()) != {"k", "f"}:
+                raise InvalidCursorError("Invalid transaction pagination cursor structure")
+            if decoded["f"] != filter_digest:
+                raise InvalidCursorError("Pagination cursor does not match request filters")
+            key = decoded["k"]
+            if (
+                not isinstance(key, list)
+                or len(key) != 2
+                or not all(isinstance(v, str) and v for v in key)
+                or not key[0].endswith("Z")
+            ):
+                raise InvalidCursorError("Invalid transaction pagination cursor key")
+            after_ts, after_tx_id = key[0], key[1]
+
+        if account_id is not None:
+            where_tail = []
+            params: list[Any] = [dataset_id, account_id, dataset_id, account_id]
+            if cutoff is not None:
+                where_tail.append("timestamp <= ?")
+                params.append(cutoff)
+            if after_ts is not None and after_tx_id is not None:
+                where_tail.append("(timestamp > ? OR (timestamp = ? AND transaction_id > ?))")
+                params.extend([after_ts, after_ts, after_tx_id])
+            tail_sql = (" WHERE " + " AND ".join(where_tail)) if where_tail else ""
+            sql = (
+                "SELECT dataset_id, transaction_id, source_account_id, destination_account_id, "
+                "amount_minor, currency, timestamp, channel, schema_version FROM ("
+                "  SELECT dataset_id, transaction_id, source_account_id, destination_account_id, "
+                "         amount_minor, currency, timestamp, channel, schema_version "
+                "  FROM transactions WHERE dataset_id = ? AND source_account_id = ? "
+                "  UNION "
+                "  SELECT dataset_id, transaction_id, source_account_id, destination_account_id, "
+                "         amount_minor, currency, timestamp, channel, schema_version "
+                "  FROM transactions WHERE dataset_id = ? AND destination_account_id = ?"
+                ")"
+                + tail_sql
+                + " ORDER BY timestamp ASC, transaction_id ASC LIMIT ?"
+            )
+            params.append(limit + 1)
+        else:
+            clauses = ["dataset_id = ?"]
+            params = [dataset_id]
+            if cutoff is not None:
+                clauses.append("timestamp <= ?")
+                params.append(cutoff)
+            if after_ts is not None and after_tx_id is not None:
+                clauses.append("(timestamp > ? OR (timestamp = ? AND transaction_id > ?))")
+                params.extend([after_ts, after_ts, after_tx_id])
+            sql = (
+                "SELECT dataset_id, transaction_id, source_account_id, destination_account_id, "
+                "amount_minor, currency, timestamp, channel, schema_version "
+                "FROM transactions WHERE "
+                + " AND ".join(clauses)
+                + " ORDER BY timestamp ASC, transaction_id ASC LIMIT ?"
+            )
+            params.append(limit + 1)
+
+        rows = self._conn.execute(sql, params).fetchall()
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        items: list[dict[str, Any]] = []
+        for row in page_rows:
+            item: dict[str, Any] = {
+                "schema_version": row[8],
+                "dataset_id": row[0],
+                "transaction_id": row[1],
+                "source_account_id": row[2],
+                "destination_account_id": row[3],
+                "amount_minor": int(row[4]),
+                "currency": row[5],
+                "timestamp": row[6],
+            }
+            if row[7] is not None:
+                item["channel"] = row[7]
+            items.append(item)
+
+        next_cursor: str | None = None
+        if has_more and page_rows:
+            last = page_rows[-1]
+            token = json.dumps(
+                {"k": [last[6], last[1]], "f": filter_digest}, separators=(",", ":")
+            ).encode("utf-8")
+            next_cursor = base64.urlsafe_b64encode(token).decode("ascii").rstrip("=")
+        return items, next_cursor
