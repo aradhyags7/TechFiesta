@@ -102,3 +102,88 @@ def test_amlsim_loader_missing_extract_raises(tmp_path: pathlib.Path) -> None:
     loader = AMLSimDatasetLoader(benchmarks_root=tmp_path)
     with pytest.raises(MissingDatasetError):
         loader.load(dataset_id="amlsim-24k", dataset_version="missing", snapshot_id="S1")
+
+
+def test_amlsim_loader_missing_inputs_raises(tmp_path: pathlib.Path) -> None:
+    _write_extract(tmp_path)
+    loader = AMLSimDatasetLoader(benchmarks_root=tmp_path, inputs_version="missing-inputs")
+    with pytest.raises(MissingDatasetError, match="frozen input file not found"):
+        loader.load(
+            dataset_id="amlsim-24k",
+            dataset_version="amlsim-24k-v1",
+            snapshot_id="S1",
+            as_of="2017-01-14T23:59:59Z",
+        )
+
+
+def test_real_24k_loader_loads_account_graph_and_scores_if_available() -> None:
+    import os
+
+    pytest.importorskip("torch")
+    pytest.importorskip("torch_geometric")
+    pytest.importorskip("igraph")
+    pytest.importorskip("stratum_ml")
+
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if not local_app_data:
+        pytest.skip("LOCALAPPDATA not set")
+    root = pathlib.Path(local_app_data) / "STRATUM" / "benchmarks"
+    ckpt = pathlib.Path(local_app_data) / "STRATUM" / "models" / "amlsim-24k-graphsage-std-v1.pt"
+    if not (root / "amlsim-24k-inputs-v1" / "amlsim-24k-2017-02-11" / "features.jsonl").is_file() or not ckpt.is_file():
+        pytest.skip("Local AMLSim 24K inputs or checkpoint not available")
+
+    from stratum_worker.pipeline import GraphSAGEMLAdapter
+
+    loader = AMLSimDatasetLoader(
+        benchmarks_root=root,
+        currency="USD",
+        inputs_version="amlsim-24k-inputs-v1",
+    )
+    snap = loader.load(
+        dataset_id="amlsim-24k",
+        dataset_version="amlsim-24k-v1",
+        snapshot_id="amlsim-24k-2017-02-11",
+        as_of="2017-02-11T23:59:59Z",
+    )
+    graph = snap.payload["account_graph"]
+    assert len(graph.account_rows) == 24086
+    assert len(graph.forward_edge_index[0]) == 552992
+    assert "truth" not in snap.payload
+
+    adapter = GraphSAGEMLAdapter.from_checkpoint(ckpt)
+    handoff = adapter.infer(snap, run_id="smoke-feb11")
+    assert len(handoff.risk_scores) == 24086
+    assert handoff.inference_result["snapshot_id"] == "amlsim-24k-2017-02-11"
+
+
+def test_real_24k_prefreeze_snapshot_is_rejected() -> None:
+    import os
+
+    pytest.importorskip("torch")
+    pytest.importorskip("torch_geometric")
+    pytest.importorskip("stratum_ml")
+
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if not local_app_data:
+        pytest.skip("LOCALAPPDATA not set")
+    root = pathlib.Path(local_app_data) / "STRATUM" / "benchmarks"
+    ckpt = pathlib.Path(local_app_data) / "STRATUM" / "models" / "amlsim-24k-graphsage-std-v1.pt"
+    if not (root / "amlsim-24k-inputs-v1" / "amlsim-24k-2017-01-14" / "features.jsonl").is_file() or not ckpt.is_file():
+        pytest.skip("Local AMLSim 24K inputs or checkpoint not available")
+
+    from stratum_worker.pipeline import GraphSAGEMLAdapter, MLInferenceError
+
+    loader = AMLSimDatasetLoader(
+        benchmarks_root=root,
+        currency="USD",
+        inputs_version="amlsim-24k-inputs-v1",
+    )
+    snap = loader.load(
+        dataset_id="amlsim-24k",
+        dataset_version="amlsim-24k-v1",
+        snapshot_id="amlsim-24k-2017-01-14",
+        as_of="2017-01-14T23:59:59Z",
+    )
+    adapter = GraphSAGEMLAdapter.from_checkpoint(ckpt)
+    with pytest.raises(MLInferenceError, match="precedes the training freeze"):
+        adapter.infer(snap, run_id="smoke-jan14-rejected")

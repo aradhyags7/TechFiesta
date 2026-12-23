@@ -11,6 +11,8 @@ Ground-truth files under ``truth/`` are intentionally NEVER loaded here.
 
 from __future__ import annotations
 
+import csv
+import gzip
 import json
 import os
 import pathlib
@@ -45,6 +47,7 @@ class AMLSimDatasetLoader(DatasetLoader):
         benchmarks_root: str | pathlib.Path | None = None,
         *,
         currency: str = "USD",
+        inputs_version: str | None = None,
     ) -> None:
         self._root = (
             pathlib.Path(benchmarks_root)
@@ -52,6 +55,69 @@ class AMLSimDatasetLoader(DatasetLoader):
             else default_benchmarks_root()
         )
         self._currency = currency
+        self._inputs_version = inputs_version
+
+    def _load_account_graph(
+        self,
+        *,
+        dataset_id: str,
+        snapshot_id: str,
+        as_of: str,
+        visible_txs: list[dict[str, Any]],
+    ) -> Any:
+        assert self._inputs_version is not None
+        snap_dir = self._root / self._inputs_version / snapshot_id
+        features_path = snap_dir / "features.jsonl"
+        edges_path = snap_dir / "edges.csv.gz"
+        for required in (features_path, edges_path):
+            if not required.is_file():
+                raise MissingDatasetError(
+                    f"AMLSim frozen input file not found: '{required}'"
+                )
+
+        from stratum_ml.features import FEATURE_VERSION, AccountFeatureRow
+        from stratum_ml.graphs.account_graph import AccountGraph
+        from stratum_ml.graphs.snapshot import Transfer
+
+        feature_rows = tuple(
+            AccountFeatureRow(row["account_id"], tuple(row["values"]))
+            for row in _read_jsonl(features_path)
+        )
+        sources: list[int] = []
+        destinations: list[int] = []
+        with gzip.open(edges_path, "rt", encoding="utf-8", newline="") as handle:
+            reader = csv.reader(handle)
+            header = next(reader, None)
+            if header != ["source_index", "destination_index", "transaction_id"]:
+                raise MissingDatasetError(
+                    f"Unexpected edge header in '{edges_path}': {header}"
+                )
+            for row in reader:
+                sources.append(int(row[0]))
+                destinations.append(int(row[1]))
+
+        transfers = tuple(
+            Transfer(
+                transaction_id=tx["transaction_id"],
+                source_account_id=tx["source_account_id"],
+                destination_account_id=tx["destination_account_id"],
+                amount_minor=int(tx["amount_minor"]),
+                currency=tx.get("currency", self._currency),
+                timestamp=tx["timestamp"],
+                channel=tx.get("channel"),
+            )
+            for tx in visible_txs
+        )
+        return AccountGraph(
+            dataset_id=dataset_id,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+            currency=self._currency,
+            feature_version=FEATURE_VERSION,
+            account_rows=feature_rows,
+            transfers=transfers,
+            forward_edge_index=(tuple(sources), tuple(destinations)),
+        )
 
     def load(
         self,
@@ -110,14 +176,23 @@ class AMLSimDatasetLoader(DatasetLoader):
             },
         }
 
+        payload: dict[str, Any] = {
+            "batch": visible_txs,
+            "manifest": afce_manifest,
+        }
+        if self._inputs_version is not None:
+            payload["account_graph"] = self._load_account_graph(
+                dataset_id=dataset_id,
+                snapshot_id=snapshot_id,
+                as_of=cutoff,
+                visible_txs=visible_txs,
+            )
+
         return LoadedSnapshot(
             dataset_id=dataset_id,
             dataset_version=dataset_version,
             snapshot_id=snapshot_id,
             as_of=cutoff,
             currency=self._currency,
-            payload={
-                "batch": visible_txs,
-                "manifest": afce_manifest,
-            },
+            payload=payload,
         )
