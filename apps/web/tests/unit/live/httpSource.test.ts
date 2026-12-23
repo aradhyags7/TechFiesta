@@ -235,12 +235,13 @@ describe("case context in live mode", () => {
     setSource(src);
     try {
       const ctx = await resolveCaseContext(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "SYN-C1");
-      // The ring's only record names its snapshot; the run needs snapshot times, so it stays unknown.
+      // The ring's only record names its snapshot. The runs need snapshot times, so none can be
+      // placed (runs stays empty); the open run is the one the case record itself names (run_id).
       expect(ctx).toEqual({
         caseId: "SYN-C1",
         ringId: "SYN-R1",
         snapshotId: "SYN-S1",
-        runId: null,
+        runId: "SYN-RUN1",
         runs: [],
         runsUnavailable:
           "the case's runs cannot be placed in time. Snapshots: the response missing schema_version, graph_id (outside the v1 contract, H-018)",
