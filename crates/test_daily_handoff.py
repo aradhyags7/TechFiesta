@@ -1,6 +1,8 @@
 """Exercise the worker's actual AFCE defaults with day-precision synthetic transfers."""
 import json
 import os
+import subprocess
+from tempfile import TemporaryDirectory
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +13,7 @@ from stratum_worker.pipeline.afce_input import prepare_afce_envelope_payload
 from stratum_worker.pipeline.adapters import IntelligenceOutput
 from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
 from scripts.build_amlsim_demo_db import apply_migrations, connect, materialize_live_case_records
+from crates.check_daily_pair import check
 
 
 ROOT = Path(__file__).resolve().parent
@@ -40,6 +43,61 @@ def run_case(*, days=1, states=1000, override=None):
 
 
 class DailyHandoff(unittest.TestCase):
+    def test_pair_check_uses_source_rows_and_counts_alternatives(self):
+        result = run_case(override=json.loads((ROOT / "daily-window.json").read_text()))
+        snapshot = LoadedSnapshot(result.dataset_id, "fixture", result.snapshot_id,
+                                  "2017-02-11T00:00:00Z", result.currency)
+        prefix = result.result["evidence_ids"][0][:8]
+        first, last = json.loads((ROOT / "stratum-cli/tests/job.json").read_text())["batch"]
+        first["timestamp"] = "2017-02-10T00:00:00Z"
+        last["timestamp"] = snapshot.as_of
+        with TemporaryDirectory() as tmp, closing(connect(":memory:")) as db:
+            apply_migrations(db)
+            SQLiteLineagePersistenceAdapter(db).persist_run(
+                snapshot=snapshot, run_id=result.run_id, afce_output=result,
+                ml_output=None, intelligence_output=IntelligenceOutput())
+            ledger = Path(tmp) / "transactions.jsonl"
+            def verify():
+                rows = [last, first, dict(last, transaction_id="alternative"),
+                        dict(last, transaction_id="future", timestamp="2017-02-12T00:00:00Z")]
+                ledger.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+                return check(db, ledger, snapshot.snapshot_id, prefix)
+            pair = verify()
+            self.assertEqual(pair["ordered_ids"], ["TX-01", "TX-02"])
+            self.assertEqual((pair["next_day_exits"], pair["second_day_exits"]), (2, 0))
+            last["source_account_id"] = "X"
+            with self.assertRaisesRegex(ValueError, "disconnected"):
+                verify()
+
+    def test_daily_engine_boundaries(self):
+        policy = json.loads((ROOT / "daily-window.json").read_text())
+        self.assertEqual(policy, dict(depth=2, gap_seconds=172800, horizon_seconds=172800))
+        for days, sequence, reward in [
+            (0, {}, None), (0, {"TX-01": 1}, None),
+            (0, {"TX-01": 1, "TX-02": 1}, None),
+            (0, {"TX-01": 2, "TX-02": 1}, None),
+            (0, {"TX-01": 1, "TX-02": 2}, 10000),
+            (1, {}, 5000), (2, {}, 0), (3, {}, None)
+        ]:
+            with self.subTest(days=days, sequence=sequence):
+                job = json.loads((ROOT / "stratum-cli/tests/job.json").read_text())
+                job["config"].update(policy)
+                job["manifest"]["source_sequence"] = sequence
+                for row, day in zip(job["batch"], [11-days, 11]):
+                    row["timestamp"] = f"2017-02-{day:02}T00:00:00Z"
+                job["batch"].reverse()
+                proc = subprocess.run([os.environ.get("STRATUM_CLI", CLI), "afce"],
+                                      input=json.dumps(job), text=True, capture_output=True,
+                                      timeout=30, check=True)
+                response = json.loads(proc.stdout)
+                part, = response["manifest"]["partitions"]
+                self.assertEqual(part["eligible_paths"], int(reward is not None))
+                self.assertEqual(len(response["v1"]["evidence"]), int(reward is not None))
+                if reward is not None:
+                    lead, = response["manifest"]["leads"]
+                    self.assertEqual(lead["paths"], [[["TX-01", "TX-02"], 9000000]])
+                    self.assertEqual(int(part["best"]), reward * 9000000)
+
     def test_case_preserves_input_ring_independently_of_evidence(self):
         policy = json.loads((ROOT / "daily-window.json").read_text())
         for override, expected in [(None, 0), (policy, 1)]:

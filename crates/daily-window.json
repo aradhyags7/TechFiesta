@@ -1,4 +1,5 @@
 {
   "gap_seconds": 172800,
-  "horizon_seconds": 345600
+  "horizon_seconds": 172800,
+  "depth": 2
 }
