@@ -43,6 +43,10 @@ async function open3d(page: Page) {
 const rings = (items: ReturnType<typeof legend3d>) =>
   items.evaluateAll((els) => els.map((el) => `${el.getAttribute("data-ring")}:${el.getAttribute("data-size")}`));
 
+/** Each ring's swatch colour, as one legend shows it. */
+const swatches = (items: ReturnType<typeof legend3d>) =>
+  items.evaluateAll((els) => els.map((el) => `${el.getAttribute("data-ring")}:${getComputedStyle(el.querySelector("span")!).backgroundColor}`));
+
 /** Where an account is drawn, from the dev-only hook on the 3D canvas. */
 const screenOf = (page: Page, id: string) =>
   canvas(page).evaluate((c, account) => {
@@ -87,6 +91,16 @@ test("2D and 3D show the same rings at the same replay time, and none before its
   await check(["SYN-C1:4", "SYN-C2:3"]); // F joins SYN-C1 only in S3
   await page.getByRole("button", { name: /^S3 / }).click();
   await check(["SYN-C1:5", "SYN-C2:3"]);
+});
+
+test("a ring has the same colour in the 2D key and the 3D legend", async ({ page }) => {
+  await openCommandCenter(page);
+  await page.getByRole("radiogroup", { name: "Encoding mode" }).getByRole("radio", { name: "Rings" }).click();
+  await expect(page.getByTestId("cluster-key")).toBeVisible();
+  const two = await swatches(key2d(page));
+  expect(two).toEqual(["SYN-C1:rgb(40, 180, 255)", "SYN-C2:rgb(180, 90, 255)"]);
+  await open3d(page);
+  expect(await swatches(legend3d(page))).toEqual(two);
 });
 
 test("hover lists the account's rings and a click opens it in the inspector", async ({ page }) => {

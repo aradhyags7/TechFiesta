@@ -95,12 +95,15 @@ describe("2D and 3D show the same rings", () => {
           for (const n of graph.nodes) {
             const rings = groups.of.get(n.id) ?? [];
             expect(scene.nodes[scene.index.get(n.id)!]!.rings).toEqual(rings);
-            // 2D colour and 3D colour say the same thing: one ring, several, or none.
+            // One ring: the same colour in 2D and 3D. Several rings or none: each view's neutral and grey.
             const two = nodeColor(n, "cluster", themes.dark, rings);
             const three = scene.nodes[scene.index.get(n.id)!]!.color;
             if (rings.length === 0) expect([two, three]).toEqual([themes.dark.color.unknown, GREY]);
             else if (rings.length > 1) expect([two, three]).toEqual([themes.dark.color.fg, MULTI]);
-            else expect([two, three]).toEqual([themes.dark.clusterColor(rings[0]), ringRgb(rings[0]!)]);
+            else {
+              expect(three).toEqual(ringRgb(rings[0]!));
+              expect(two).toBe(`#${three.map((v) => v.toString(16).padStart(2, "0")).join("")}`);
+            }
           }
         }
     });

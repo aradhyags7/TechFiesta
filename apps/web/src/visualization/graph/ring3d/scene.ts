@@ -4,31 +4,12 @@
  * ringGroups.ts (supplied ml/candidate-ring records); nothing here groups
  * accounts. Degree and "hub" are display counts, not judgments.
  */
-import { themes } from "@/styles/tokens";
 import { ringKey, type RingGroups } from "../ringGroups";
+import { GREY, MULTI, ringRgb, type Rgb } from "../ringPalette";
 import type { GraphVM } from "../viewModel";
 
 export type Vec3 = [number, number, number];
-export type Rgb = [number, number, number];
-
-/** The look reference's four ring colours (cluster-3d-reference.html), then the dark theme's. */
-const REFERENCE: Rgb[] = [
-  [40, 180, 255],
-  [180, 90, 255],
-  [255, 140, 50],
-  [60, 220, 110],
-];
-export const GREY: Rgb = [150, 160, 175];
-/** Accounts in more than one ring: neutral, never one ring's colour. */
-export const MULTI: Rgb = [228, 233, 242];
-
-/** A ring's colour. From the fifth ring on, colours can come round again, but the letter is always new. */
-export function ringRgb(k: number): Rgb {
-  if (k < REFERENCE.length) return REFERENCE[k]!;
-  const v = parseInt(themes.dark.clusterColor(k).slice(1), 16);
-  return [v >> 16, (v >> 8) & 255, v & 255];
-}
-export const css = (c: Rgb, a = 1) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`;
+export { css, GREY, MULTI, ringRgb, type Rgb } from "../ringPalette";
 
 export interface SceneNode {
   id: string;

@@ -2,12 +2,13 @@
 import type { EncodingMode } from "@/stores/investigation";
 import { noRoleStyle, roleStyle, type ThemeTokens } from "@/styles/tokens";
 import { ringKey, ringLetter } from "./ringGroups";
+import { ringHex } from "./ringPalette";
 import type { GraphNodeVM } from "./viewModel";
 
-/** Ring colouring: one colour per supplied ring, a neutral one for several rings, grey for none. */
+/** Ring colouring: one colour per supplied ring (the same as in 3D), a neutral one for several rings, grey for none. */
 export function ringColor(t: ThemeTokens, rings?: readonly number[]): string {
   const key = ringKey(rings);
-  return key === "multi" ? t.color.fg : t.clusterColor(key);
+  return key === undefined ? t.color.unknown : key === "multi" ? t.color.fg : ringHex(key);
 }
 
 /** `rings` is every candidate ring the account is in at the cursor (see ringGroups.ts). */

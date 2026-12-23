@@ -15,6 +15,7 @@ import { themes, type ThemeTokens } from "@/styles/tokens";
 import type { Positions } from "@/visualization/layouts/useStableLayout";
 import { NO_RING_LABEL, MULTI_RING_LABEL, ringKey, ringLabel, ringLayout, useRingGroups, type RingLayout } from "./ringGroups";
 import { nodeColor, nodeLabel } from "./nodeStyle";
+import { ringHex } from "./ringPalette";
 import type { OverviewView } from "./overviewView";
 import { edgeWidthScale, type GraphNodeVM, type GraphVM } from "./viewModel";
 
@@ -175,7 +176,7 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
           e.id === selectedTx || pulseEdgeIds?.has(e.id) || (mode === "flow" && e.allocatedMinor != null)
             ? color.accent
             : inside(e)
-              ? tokens.clusterColor(clusterOf(e.source))
+              ? ringHex(clusterOf(e.source)!)
               : mode === "cluster"
                 ? color.fgMuted
                 : color.unknown,
@@ -262,7 +263,7 @@ export default function CosmosOverview({ graph, positions, mode, pulseEdgeIds, l
           {clusters.rings.length === 0 && <li className="text-fg-muted">No candidate rings supplied at this time</li>}
           {clusters.rings.slice(0, KEY_ROWS).map((r) => (
             <li key={r.ringId} className="flex items-center gap-2.5" data-ring={r.ringId} data-size={r.size}>
-              <span className="inline-block size-3 rounded-full" style={{ background: tokens.clusterColor(r.index), boxShadow: `0 0 8px ${tokens.clusterColor(r.index)}` }} />
+              <span className="inline-block size-3 rounded-full" style={{ background: ringHex(r.index), boxShadow: `0 0 8px ${ringHex(r.index)}` }} />
               <span className="font-semibold text-fg">{ringLabel(r.index)}</span>
               <span className="ml-auto pl-2 font-mono text-fg-muted">{r.size}</span>
             </li>
@@ -341,9 +342,9 @@ function glowOf(layout: RingLayout, drawn: Drawn, tokens: ThemeTokens, clusterOf
     dark: tokens === themes.dark,
     discs: layout.discs.map((d) => {
       const i = index.get(d.hub);
-      return { x: d.x, y: d.y, r: d.r, color: tokens.clusterColor(d.ring), hub: i === undefined ? [d.x, d.y] : at(i), hubSize: i === undefined ? 0 : drawn.sizes[i]! };
+      return { x: d.x, y: d.y, r: d.r, color: ringHex(d.ring), hub: i === undefined ? [d.x, d.y] : at(i), hubSize: i === undefined ? 0 : drawn.sizes[i]! };
     }),
-    points: order.slice(0, GLOW_MAX).map((i) => ({ x: at(i)[0], y: at(i)[1], size: drawn.sizes[i]!, color: tokens.clusterColor(clusterOf(drawn.nodes[i]!.id)) })),
+    points: order.slice(0, GLOW_MAX).map((i) => ({ x: at(i)[0], y: at(i)[1], size: drawn.sizes[i]!, color: ringHex(clusterOf(drawn.nodes[i]!.id)!) })),
   };
 }
 

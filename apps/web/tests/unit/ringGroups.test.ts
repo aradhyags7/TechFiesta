@@ -4,6 +4,7 @@ import type { CandidateRing, Snapshot } from "@/api/generated/contracts";
 import { candidateRings, snapshots } from "@/mocks/fixtures/syntheticDemo";
 import { themes } from "@/styles/tokens";
 import { ringColor } from "@/visualization/graph/nodeStyle";
+import { ringHex, ringRgb } from "@/visualization/graph/ringPalette";
 import { NO_RING_LABEL, ringGroupsAt, ringKey, ringLabel, ringLayout, ringLetter, ringsText } from "@/visualization/graph/ringGroups";
 
 const V = "1.0.0" as const;
@@ -85,9 +86,17 @@ describe("ring names and colours", () => {
       expect(ringColor(t, [0, 2])).toBe(t.color.fg);
       expect(ringColor(t, undefined)).toBe(t.color.unknown);
       expect(ringColor(t, [])).toBe(t.color.unknown);
-      expect(ringColor(t, [3])).toBe(t.clusterColor(3));
+      expect(ringColor(t, [3])).toBe(ringHex(3));
       expect(t.color.fg).not.toBe(t.color.unknown);
     }
+  });
+
+  it("a ring has the 3D view's colour in 2D, in both themes", () => {
+    const hex = (c: readonly number[]) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+    // The look reference's four colours (cluster-3d-reference.html), in order.
+    expect([0, 1, 2, 3].map((k) => ringColor(themes.dark, [k]))).toEqual(["#28b4ff", "#b45aff", "#ff8c32", "#3cdc6e"]);
+    for (let k = 0; k < 12; k++)
+      for (const t of [themes.light, themes.dark]) expect(ringColor(t, [k])).toBe(hex(ringRgb(k)));
   });
 });
 

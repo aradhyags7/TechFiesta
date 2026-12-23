@@ -4,6 +4,7 @@ import { useTokens } from "@/stores/theme";
 import { noRoleStyle, roleStyle } from "@/styles/tokens";
 import { cn } from "@/utils/cn";
 import { MULTI_RING_LABEL, NO_RING_LABEL, ringLabel, useRingGroups } from "@/visualization/graph/ringGroups";
+import { ringHex } from "@/visualization/graph/ringPalette";
 
 const MODE_LABEL: Record<EncodingMode, string> = { risk: "Risk", role: "Role", flow: "Flow", cluster: "Rings" };
 
@@ -54,7 +55,7 @@ export function Legend({ inline = false }: { inline?: boolean }) {
       )}
       {mode === "cluster" && (
         <ul className={list}>
-          {(rings?.rings ?? []).map((r) => <Item key={r.ringId} c={clusterColor(r.index)} t={`${ringLabel(r.index)} · ${r.ringId}`} />)}
+          {(rings?.rings ?? []).map((r) => <Item key={r.ringId} c={ringHex(r.index)} t={`${ringLabel(r.index)} · ${r.ringId}`} />)}
           {rings && [...rings.of.values()].some((r) => r.length > 1) && <Item c={color.fg} t={MULTI_RING_LABEL} />}
           <Item c={clusterColor(undefined)} t={NO_RING_LABEL} />
           <li className={note}>
