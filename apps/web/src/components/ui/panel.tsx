@@ -2,7 +2,7 @@ import { cn } from "@/utils/cn";
 
 export function Panel({ title, actions, className, children }: { title?: React.ReactNode; actions?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <section className={cn("flex min-h-0 flex-col rounded-lg border border-border bg-surface", className)}>
+    <section className={cn("matte flex min-h-0 flex-col rounded-lg border border-border bg-surface", className)}>
       {(title || actions) && (
         <header className="flex items-center justify-between border-b border-border px-3 py-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-fg-muted">{title}</h2>

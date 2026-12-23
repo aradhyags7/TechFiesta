@@ -8,9 +8,14 @@
  * unknown = unknown/background; simulated = hypothetical (Prism).
  * Never communicate certainty by color alone.
  *
- * Both themes are sampled from the reference console screenshots: near-black
- * #0b0f13 / #0f141a with cyan #22bbdd (dark), and #f4f7fa / white with teal
- * #0e7490 (light). Where a sampled colour misses a contrast floor in
+ * Surfaces, text and accents come from the material palette card: Graphite
+ * #171C20, Ivory #EAE7DF, Copper #A87955, Sage #718B85; supporting Sand #B5A27D,
+ * Rust #9B6257, Stone #B9B9B0, Slate #38444A. Each theme has one job: dark =
+ * Graphite, the working surface; light = Ivory, for reading. Matte cards with a
+ * soft shadow, no glow. The data colours (risk, review, inferred, bystander,
+ * unknown, simulated) keep their hues and meaning; in the light theme review,
+ * bystander and simulated are a small step darker so their badges read on ivory.
+ * Where a sampled colour misses a contrast floor in
  * tests/unit/contrast.test.ts, the token keeps its hue and only its lightness
  * moves, by the smallest step that passes. simulated, exit and coordinator do not
  * appear in the screenshots: simulated is unchanged, exit and coordinator are
@@ -24,17 +29,17 @@
   --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #0b0f13;      /* page */
-  --color-surface: #0f141a;     /* cards */
-  --color-surface-2: #0b0f13;   /* table header band */
-  --color-border: #1a222b;
-  --color-control: #596571;     /* sampled #232d38, lightened to 3:1 for form fields (WCAG 1.4.11) */
-  --color-grid: #1a222b;        /* row dividers */
-  --color-fg: #eef3f8;
-  --color-fg-muted: #6d8195;    /* sampled #6b7f93, a touch lighter for 4.5:1 on cards */
+  --color-canvas: #171c20;      /* page: graphite */
+  --color-surface: #1c2227;     /* cards: graphite, one step up (kept low enough for the violet badge) */
+  --color-surface-2: #171c20;   /* table header band */
+  --color-border: #38444a;      /* slate */
+  --color-control: #767c7b;     /* 3:1 for form fields (WCAG 1.4.11) */
+  --color-grid: #2a3237;        /* row dividers */
+  --color-fg: #eae7df;          /* ivory */
+  --color-fg-muted: #a3a39b;    /* stone, darker for a quieter 6:1 */
 
-  --color-accent: #22bbdd;      /* cyan: section labels, buttons, links */
-  --color-accent-2: #22bbdd;    /* the screenshots use the accent for links too */
+  --color-accent: #deab85;      /* copper #a87955, lighter for 4.5:1 (also on its own tint) */
+  --color-accent-2: #a0bbb5;    /* sage #718b85, lighter for 4.5:1 */
   --color-risk: #f26543;        /* red */
   --color-review: #f0b53c;      /* amber: alerts */
   --color-inferred: #9a80f7;    /* violet */
@@ -45,73 +50,34 @@
 
 /* Light theme. Overrides every colour above; index.html sets data-theme before the first paint. */
 :root[data-theme="light"] {
-  --color-canvas: #f4f7fa;      /* page */
-  --color-surface: #ffffff;     /* cards */
-  --color-surface-2: #f4f7fa;   /* table header band */
-  --color-border: #e3eaf1;
-  --color-control: #848e98;     /* sampled #cfdae4, darkened to 3:1 for form fields (WCAG 1.4.11) */
-  --color-grid: #e3eaf1;        /* row dividers */
-  --color-fg: #0b0f13;
-  --color-fg-muted: #4a5b6d;
-
-  --color-accent: #005e76;      /* sampled teal #0e7490, darkened to stay 4.5:1 on its own 25% tint */
-  --color-accent-2: #005e76;
-  --color-risk: #b8321a;        /* red */
-  --color-review: #8a5d05;      /* amber: alerts */
-  --color-inferred: #5a3ad0;    /* violet */
-  --color-bystander: #15754e;   /* sampled green #1d7a52, a touch darker for 4.5:1 on its tint */
-  --color-unknown: #6b7f93;     /* gray */
-  --color-simulated: #9330b1;   /* not in the screenshots: unchanged */
-}
-
-/* The 3D ring view's background (read by Ring3D.tsx): the look reference's navy, or light grey. */
-:root { --ring3d-bg-1: #0c1a30; --ring3d-bg-2: #050b16; }
-:root[data-theme="light"] { --ring3d-bg-1: #ffffff; --ring3d-bg-2: #e6ecf3; }
-
-/*
- * Trial palette, on the Command Center only for now (data-palette="material" on its view).
- * Sampled from the palette card: Graphite #171C20, Ivory #EAE7DF, Copper #A87955, Sage #718B85;
- * supporting Sand #B5A27D, Rust #9B6257, Stone #B9B9B0, Slate #38444A.
- * Each theme has one job: dark = Graphite, the working surface; light = Ivory, for reading.
- * Matte cards with a soft shadow, no glow. Copper and sage keep their hue and change only
- * lightness where text needs 4.5:1, also on their own tint (buttons).
- * The data colours (risk, review, inferred, bystander, unknown, simulated) are NOT changed:
- * they keep their meaning and the legend, and stay at 3:1 or more on these surfaces.
- */
-[data-palette="material"] {
-  --color-canvas: #171c20;      /* graphite */
-  --color-surface: #1d2328;     /* graphite, one step up for cards */
-  --color-surface-2: #171c20;
-  --color-border: #38444a;      /* slate */
-  --color-control: #767c7b;     /* 3:1 for form fields */
-  --color-grid: #2a3237;
-  --color-fg: #eae7df;          /* ivory */
-  --color-fg-muted: #a3a39b;    /* stone, darker for a quieter 6:1 */
-  --color-accent: #deab85;      /* copper #a87955, lighter for 4.5:1 */
-  --color-accent-2: #a0bbb5;    /* sage #718b85, lighter for 4.5:1 */
-  --ring3d-bg-1: #232a30;
-  --ring3d-bg-2: #121619;
-  background-color: var(--color-canvas);
-  color: var(--color-fg);
-}
-:root[data-theme="light"] [data-palette="material"] {
-  --color-canvas: #eae7df;      /* ivory */
-  --color-surface: #f4f2ed;     /* ivory, one step lighter for cards (ceramic) */
-  --color-surface-2: #eae7df;
+  --color-canvas: #eae7df;      /* page: ivory */
+  --color-surface: #f4f2ed;     /* cards: ivory, one step lighter (ceramic) */
+  --color-surface-2: #eae7df;   /* table header band */
   --color-border: #d6d1c5;      /* stone and sand, light */
-  --color-control: #85847c;     /* 3:1 for form fields */
-  --color-grid: #e0dcd2;
-  --color-fg: #171c20;          /* graphite */
+  --color-control: #85847c;     /* 3:1 for form fields (WCAG 1.4.11) */
+  --color-grid: #e0dcd2;        /* row dividers */
+  --color-fg: #0e1418;          /* graphite #171c20, darker so 60% tab text keeps 4.5:1 on ivory */
   --color-fg-muted: #4f5a5e;    /* slate, lighter */
-  --color-accent: #764c2a;      /* copper #a87955, darker for 4.5:1 */
+
+  --color-accent: #6f4624;      /* copper #a87955, darker for 4.5:1 (also on its own tint) */
   --color-accent-2: #435b56;    /* sage #718b85, darker for 4.5:1 */
-  --ring3d-bg-1: #f7f5f0;
-  --ring3d-bg-2: #e4e0d6;
+  --color-risk: #b8321a;        /* red */
+  --color-review: #825600;      /* amber: alerts (a touch darker for its badge on ivory) */
+  --color-inferred: #5a3ad0;    /* violet */
+  --color-bystander: #056d47;   /* sampled green #1d7a52, darker for 4.5:1 on its tint over ivory */
+  --color-unknown: #6b7f93;     /* gray */
+  --color-simulated: #922fb0;   /* one step darker for its badge on ivory */
 }
-[data-palette="material"] section {
+
+/* The 3D ring view's background (read by Ring3D.tsx): graphite, or ivory. */
+:root { --ring3d-bg-1: #232a30; --ring3d-bg-2: #121619; }
+:root[data-theme="light"] { --ring3d-bg-1: #f7f5f0; --ring3d-bg-2: #e4e0d6; }
+
+/* Matte cards (Panel): a soft shadow and a faint top edge, no glow. */
+.matte {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 24px -14px rgb(0 0 0 / 0.55);
 }
-:root[data-theme="light"] [data-palette="material"] section {
+:root[data-theme="light"] .matte {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(23 28 32 / 0.06), 0 10px 24px -16px rgb(23 28 32 / 0.22);
 }
 

@@ -5,8 +5,8 @@
 import { expect, test } from "@playwright/test";
 
 const VIEW = "/investigations";
-const LIGHT_CANVAS = "rgb(244, 247, 250)"; // light --color-canvas
-const DARK_CANVAS = "rgb(11, 15, 19)"; // dark --color-canvas
+const LIGHT_CANVAS = "rgb(234, 231, 223)"; // light --color-canvas (ivory)
+const DARK_CANVAS = "rgb(23, 28, 32)"; // dark --color-canvas (graphite)
 
 test("starts from the system setting", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });

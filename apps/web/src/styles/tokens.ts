@@ -24,30 +24,30 @@ export interface Palette {
   simulated: string;
 }
 
-/** Sampled from the light console screenshot (see globals.css for the few lightness changes). */
+/** Ivory theme from the material palette (see globals.css); the data colours are unchanged. */
 const lightColor: Palette = {
-  canvas: "#f4f7fa",
-  surface: "#ffffff",
-  border: "#e3eaf1",
-  fg: "#0b0f13",
-  fgMuted: "#4a5b6d",
-  accent: "#005e76",
+  canvas: "#eae7df",
+  surface: "#f4f2ed",
+  border: "#d6d1c5",
+  fg: "#0e1418",
+  fgMuted: "#4f5a5e",
+  accent: "#6f4624",
   risk: "#b8321a",
-  review: "#8a5d05",
+  review: "#825600",
   inferred: "#5a3ad0",
-  bystander: "#15754e",
+  bystander: "#056d47",
   unknown: "#6b7f93",
-  simulated: "#9330b1",
+  simulated: "#922fb0",
 };
 
-/** Sampled from the dark console screenshot (see globals.css for the few lightness changes). */
+/** Graphite theme from the material palette (see globals.css); the data colours are unchanged. */
 const darkColor: Palette = {
-  canvas: "#0b0f13",
-  surface: "#0f141a",
-  border: "#1a222b",
-  fg: "#eef3f8",
-  fgMuted: "#6d8195",
-  accent: "#22bbdd",
+  canvas: "#171c20",
+  surface: "#1c2227",
+  border: "#38444a",
+  fg: "#eae7df",
+  fgMuted: "#a3a39b",
+  accent: "#deab85",
   risk: "#f26543",
   review: "#f0b53c",
   inferred: "#9a80f7",
