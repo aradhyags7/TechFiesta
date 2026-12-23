@@ -1,0 +1,24 @@
+[package]
+name = "stratum-afce"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+benchmarks = []
+profile-bounds = ["benchmarks"]
+
+[[example]]
+name = "measure"
+required-features = ["benchmarks"]
+
+[dependencies]
+stratum-flow.workspace = true
+sha2 = "0.10"
+serde_json.workspace = true
+stratum-core.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+stratum-graph.workspace = true
+stratum-data.workspace = true

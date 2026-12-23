@@ -1,0 +1,96 @@
+{
+  "snapshot": {
+    "schema_version": "1.0.0", "snapshot_id": "synthetic-current", "graph_id": "synthetic-graph",
+    "as_of": "2026-01-10T10:00:00Z"
+  },
+  "graph": {
+    "schema_version": "1.0.0", "graph_id": "synthetic-graph", "as_of": "2026-01-10T10:00:00Z",
+    "account_ids": ["A", "B", "C", "D", "E", "F", "H", "X", "Y"],
+    "transaction_ids": ["tx-ba", "tx-ch", "tx-dh", "tx-xd"]
+  },
+  "candidate_rings": [
+    {"schema_version": "1.0.0", "snapshot_id": "synthetic-current", "ring_id": "a", "account_ids": ["A"], "score": 0.6},
+    {"schema_version": "1.0.0", "snapshot_id": "synthetic-current", "ring_id": "b", "account_ids": ["B", "X"], "score": 0.8},
+    {"schema_version": "1.0.0", "snapshot_id": "synthetic-current", "ring_id": "c", "account_ids": ["C", "X"], "score": 0.7},
+    {"schema_version": "1.0.0", "snapshot_id": "synthetic-current", "ring_id": "d", "account_ids": ["D"], "score": 0.5},
+    {"schema_version": "1.0.0", "snapshot_id": "synthetic-current", "ring_id": "e", "account_ids": ["E", "Y"], "score": 0.4},
+    {"schema_version": "1.0.0", "snapshot_id": "synthetic-current", "ring_id": "f", "account_ids": ["F", "Y"], "score": 0.5}
+  ],
+  "transactions": [
+    {
+      "schema_version": "1.0.0", "transaction_id": "tx-ba", "dataset_id": "synthetic-ledger",
+      "source_account_id": "B", "destination_account_id": "A",
+      "timestamp": "2026-01-10T09:10:00Z", "amount_minor": 250, "currency": "INR"
+    },
+    {
+      "schema_version": "1.0.0", "transaction_id": "tx-ch", "dataset_id": "synthetic-ledger",
+      "source_account_id": "C", "destination_account_id": "H",
+      "timestamp": "2026-01-10T09:11:00Z", "amount_minor": 100, "currency": "INR"
+    },
+    {
+      "schema_version": "1.0.0", "transaction_id": "tx-dh", "dataset_id": "synthetic-ledger",
+      "source_account_id": "D", "destination_account_id": "H",
+      "timestamp": "2026-01-10T09:12:00Z", "amount_minor": 300, "currency": "INR"
+    },
+    {
+      "schema_version": "1.0.0", "transaction_id": "tx-xd", "dataset_id": "synthetic-ledger",
+      "source_account_id": "X", "destination_account_id": "D",
+      "timestamp": "2026-01-10T09:13:00Z", "amount_minor": 500, "currency": "INR"
+    }
+  ],
+  "requests": [
+    {"schema_version": "1.0.0", "run_id": "run-c", "ring_id": "c", "snapshot_id": "synthetic-current", "seed_transaction_ids": ["tx-ch"], "max_states": 100},
+    {"schema_version": "1.0.0", "run_id": "run-d", "ring_id": "d", "snapshot_id": "synthetic-current", "seed_transaction_ids": ["tx-dh"], "max_states": 100}
+  ],
+  "evidence": [
+    {"schema_version": "1.0.0", "evidence_id": "ev-context-c", "run_id": "run-c", "observed_at": "2026-01-10T09:14:00Z", "transaction_ids": ["tx-ch"]},
+    {"schema_version": "1.0.0", "evidence_id": "ev-context-d", "run_id": "run-d", "observed_at": "2026-01-10T09:14:00Z", "transaction_ids": ["tx-ch"]}
+  ],
+  "identifier_associations": [
+    {
+      "account_id": "A", "kind": "payment_endpoint", "namespace": "synthetic-issuer",
+      "identifier_id": "opaque-endpoint", "evidence_id": "ev-endpoint-a",
+      "observed_at": "2026-01-10T09:00:00Z", "verified_at": "2026-01-10T09:30:00Z"
+    },
+    {
+      "account_id": "B", "kind": "payment_endpoint", "namespace": "synthetic-issuer",
+      "identifier_id": "opaque-endpoint", "evidence_id": "ev-endpoint-b",
+      "observed_at": "2026-01-10T09:00:00Z", "verified_at": "2026-01-10T09:30:00Z"
+    }
+  ],
+  "fingerprints": [
+    {
+      "available_at": "2026-01-10T10:00:02Z",
+      "vector": {
+        "ring_id": "a", "snapshot_id": "synthetic-current", "run_id": "query-a",
+        "as_of": "2026-01-10T10:00:00Z", "currency": "INR", "layout_version": "synthetic-layout",
+        "descriptor_version": "synthetic-profile", "descriptor_names": ["density", "burstiness"], "values": [1, 0]
+      }
+    },
+    {
+      "available_at": "2026-01-05T10:00:00Z",
+      "vector": {
+        "ring_id": "related", "snapshot_id": "synthetic-earlier", "run_id": "older-run",
+        "as_of": "2026-01-05T10:00:00Z", "currency": "INR", "layout_version": "synthetic-layout",
+        "descriptor_version": "synthetic-profile", "descriptor_names": ["density", "burstiness"], "values": [1, null]
+      }
+    },
+    {
+      "available_at": "2026-01-06T10:00:00Z",
+      "vector": {
+        "ring_id": "related", "snapshot_id": "synthetic-other", "run_id": "other-run",
+        "as_of": "2026-01-06T10:00:00Z", "currency": "INR", "layout_version": "synthetic-layout",
+        "descriptor_version": "synthetic-profile", "descriptor_names": ["density", "burstiness"], "values": [1, 1]
+      }
+    },
+    {
+      "available_at": "2026-01-10T10:00:01Z",
+      "vector": {
+        "ring_id": "late", "snapshot_id": "synthetic-late", "run_id": "late-run",
+        "as_of": "2026-01-07T10:00:00Z", "currency": "INR", "layout_version": "synthetic-layout",
+        "descriptor_version": "synthetic-profile", "descriptor_names": ["density", "burstiness"], "values": [1, 0]
+      }
+    }
+  ],
+  "review_at": "2026-01-10T10:00:05Z"
+}

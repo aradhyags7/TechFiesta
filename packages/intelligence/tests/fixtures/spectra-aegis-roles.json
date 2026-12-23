@@ -1,0 +1,26 @@
+[
+  {
+    "schema_version": "1.0.0",
+    "account_id": "B",
+    "ring_id": "ring-02",
+    "snapshot_id": "snap-02",
+    "role": "collector",
+    "confidence": 0.62
+  },
+  {
+    "schema_version": "1.0.0",
+    "account_id": "L",
+    "ring_id": "ring-02",
+    "snapshot_id": "snap-02",
+    "role": "unknown",
+    "confidence": 0.0
+  },
+  {
+    "schema_version": "1.0.0",
+    "account_id": "M",
+    "ring_id": "ring-02",
+    "snapshot_id": "snap-02",
+    "role": "bystander",
+    "confidence": 0.6666666666666666
+  }
+]

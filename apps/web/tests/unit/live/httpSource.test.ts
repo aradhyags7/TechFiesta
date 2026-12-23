@@ -1,0 +1,255 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHttpSource } from "@/api/httpSource";
+import { ApiProblem, Unavailable } from "@/api/http";
+import { check } from "@/api/liveChecks";
+import { retryOnce } from "@/app/providers";
+import * as B from "./backendShapes";
+
+type Route = (url: URL, init?: RequestInit) => Response | Promise<Response>;
+let routes: Record<string, Route>;
+let calls: { url: URL; init?: RequestInit }[];
+
+// A new source per test: each keeps its own /snapshots answer.
+let src = createHttpSource();
+beforeEach(() => {
+  src = createHttpSource();
+  calls = [];
+  routes = {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const url = new URL(input, "http://localhost");
+      calls.push({ url, init });
+      const route = routes[url.pathname];
+      return route ? route(url, init) : B.json(B.apiError("not_found", `Route '${url.pathname}' not found`), 404);
+    }),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const snapshotCalls = () => calls.filter((c) => c.url.pathname === "/api/v1/snapshots").length;
+const reason = async (p: Promise<unknown>) => {
+  const e = await p.then(() => null, (err: unknown) => err);
+  expect(e).toBeInstanceOf(Unavailable);
+  return (e as Unavailable).reason;
+};
+
+describe("contract checks", () => {
+  it("drops extra fields and names missing and malformed ones", () => {
+    const spec = { required: { schema_version: "version", id: "id", score: "unit", ids: "ids" } } as const;
+    expect(check(spec, { schema_version: "1.0.0", id: "X", score: 0.5, ids: ["a"], extra: 1 })).toEqual({ ok: true, value: { schema_version: "1.0.0", id: "X", score: 0.5, ids: ["a"] } });
+    expect(check(spec, { id: "", score: 2, ids: ["a", "a"] })).toEqual({ ok: false, missing: ["schema_version"], invalid: ["id", "score", "ids"] });
+  });
+});
+
+describe("live source on the backend's real shapes", () => {
+  it("pages through cases and keeps run_id", async () => {
+    routes["/api/v1/cases"] = (url) =>
+      url.searchParams.get("cursor") === "c2" ? B.json(B.page([B.caseRow("SYN-C2")])) : B.json(B.page([B.caseRow("SYN-C1", "SYN-RUN1")], "c2"));
+    const cases = await src.listCases();
+    expect(cases.map((c) => c.case_id)).toEqual(["SYN-C1", "SYN-C2"]);
+    expect(cases[0]).toMatchObject({ run_id: "SYN-RUN1" });
+    expect(calls.map((c) => c.url.search)).toEqual(["?limit=100", "?limit=100&cursor=c2"]);
+  });
+
+  it("shows snapshots as Unavailable and names the missing fields", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([B.snapshotRow("SYN-S1"), B.snapshotRow("SYN-S2")]));
+    expect(await reason(src.listSnapshots())).toBe("2 of 2 records missing schema_version, graph_id (outside the v1 contract, H-018)");
+  });
+
+  it("asks for rings per snapshot ID and drops the extra fields", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([B.snapshotRow("SYN-S1"), B.snapshotRow("SYN-S2")]));
+    routes["/api/v1/rings"] = (url) => B.json(B.page([B.ringRow(`R-${url.searchParams.get("snapshot_id")}`, url.searchParams.get("snapshot_id")!)]));
+    const rings = await src.listCandidateRings();
+    expect(rings.map((r) => r.ring_id)).toEqual(["R-SYN-S1", "R-SYN-S2"]);
+    expect(Object.keys(rings[0]!).sort()).toEqual(["account_ids", "ring_id", "schema_version", "score", "snapshot_id"]);
+  });
+
+  it("leaves out accounts the API reports as missing, never scoring them 0", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([B.snapshotRow("SYN-S1")]));
+    routes["/api/v1/risk-scores"] = (url) => B.json(B.page([B.scorePresent("SYN-A1"), B.scoreMissing("SYN-A2", url.searchParams.get("as_of")!)]));
+    const scores = await src.listRiskScores(["SYN-A1", "SYN-A2"]);
+    expect(scores).toEqual([{ schema_version: "1.0.0", score_id: "SYN-SC-SYN-A1", account_id: "SYN-A1", score: 0.6, model_version: "syn-model-1", as_of: "2026-01-01T10:00:00Z" }]);
+    const q = calls.find((c) => c.url.pathname.endsWith("/risk-scores"))!.url.searchParams;
+    expect(q.get("dataset_id")).toBe("SYN-D1");
+    expect(q.get("account_ids")).toBe("SYN-A1,SYN-A2");
+    expect(q.get("as_of")).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  });
+
+  it("reports roles without schema_version as Unavailable", async () => {
+    routes["/api/v1/rings/SYN-R1/roles"] = () => B.json(B.page([B.roleRow("SYN-A1")]));
+    expect(await reason(src.listAccountRoles("SYN-R1", "SYN-S1"))).toBe("the response missing schema_version (outside the v1 contract, H-018)");
+  });
+
+  it("reads the AFCE result from the wrapper's own fields; metrics and bystanders lack fields", async () => {
+    routes["/api/v1/analysis/afce/SYN-RUN1"] = () => B.json(B.afceWrapper("SYN-RUN1"));
+    expect(await src.getAfceResult("SYN-RUN1")).toEqual({
+      schema_version: "1.0.0",
+      run_id: "SYN-RUN1",
+      snapshot_id: "SYN-S1",
+      allocation_ids: ["SYN-AL1"],
+      evidence_ids: ["SYN-E1"],
+      budget_exhausted: false,
+    });
+    expect(await reason(src.getSearchMetrics("SYN-RUN1"))).toBe("the response missing schema_version, run_id (outside the v1 contract, H-018)");
+    expect(await reason(src.listBystanderAssessments("SYN-RUN1"))).toBe("the response missing schema_version, run_id (outside the v1 contract, H-018)");
+  });
+
+  it("treats a 404 as no record and null metrics as not measured", async () => {
+    routes["/api/v1/analysis/afce/SYN-RUN2"] = () => B.json(B.afceWrapper("SYN-RUN2", false));
+    expect(await src.getAfceResult("SYN-NONE")).toBeUndefined();
+    expect(await src.getCase("SYN-NONE")).toBeUndefined();
+    expect(await src.getSearchMetrics("SYN-RUN2")).toBeUndefined();
+  });
+
+  it("checks evidence and network links, dropping extra fields", async () => {
+    routes["/api/v1/evidence"] = () => B.json(B.page([B.evidenceRow("SYN-E1")]));
+    routes["/api/v1/network-links"] = () => B.json(B.page([B.linkRow("SYN-L1")]));
+    expect(await src.listEvidence(["SYN-E1"])).toEqual([{ schema_version: "1.0.0", evidence_id: "SYN-E1", run_id: "SYN-RUN1", transaction_ids: ["SYN-T1"], observed_at: "2026-01-01T10:00:00Z" }]);
+    expect(await src.listNetworkLinks()).toEqual([{ schema_version: "1.0.0", source_ring_id: "SYN-R1", target_ring_id: "SYN-R2", kind: "shared_identifier", evidence_ids: ["SYN-E1"] }]);
+  });
+
+  it("does not pick one of several timelines", async () => {
+    routes["/api/v1/rings/SYN-R1/timeline"] = () => B.json(B.page([B.timelineRow("SYN-S1"), B.timelineRow("SYN-S2", "SYN-RUN2")]));
+    expect(await reason(src.getTimeline("SYN-R1"))).toMatch(/returned 2 timelines/);
+  });
+
+  it("sends only the decision and returns the server's audit event", async () => {
+    routes["/api/v1/cases/SYN-C1/feedback"] = () => B.json(B.auditEvent("SYN-C1"), 201);
+    const ack = await src.submitFeedback({ schema_version: "1.0.0", case_id: "SYN-C1", decision: "approve", reviewed_at: "2026-01-01T10:00:00Z", reviewer_id: "" });
+    expect(JSON.parse(calls[0]!.init!.body as string)).toEqual({ decision: "approve" });
+    expect(calls[0]!.init!.method).toBe("POST");
+    expect(ack.actor_id).toBe("SYN-REVIEWER");
+  });
+
+  it("passes the API's 401 on with its code and message, noting the missing request_id", async () => {
+    routes["/api/v1/cases"] = () => B.json(B.apiError("unauthorized", "Missing x-test-reviewer-id header"), 401);
+    const e = (await src.listCases().catch((x: unknown) => x)) as ApiProblem;
+    expect(e).toBeInstanceOf(ApiProblem);
+    expect(e.status).toBe(401);
+    expect(e.code).toBe("unauthorized");
+    expect(e.message).toBe("HTTP 401 · unauthorized · Missing x-test-reviewer-id header (error body missing request_id)");
+  });
+
+  it("serves nothing from the fixture for routes the backend lacks", async () => {
+    for (const p of [src.getScenario(), src.listTransactions({}), src.listFlowAllocations("x"), src.listExplanations("x"), src.getEmergence("x"), src.listFingerprints(), src.getGroundTruth("x")]) {
+      expect(await reason(p)).toBe("not served by the API yet (awaiting Shrikar, H-018)");
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("loads a valid report, maps 404 to undefined, and rejects invalid payloads", async () => {
+    routes["/api/v1/cases/SYN-C1/report"] = () =>
+      B.json({
+        schema_version: "1.0.0",
+        case_id: "SYN-C1",
+        evidence_ids: ["SYN-E1", "SYN-E2"],
+        summary: "Synthetic report summary.",
+        generated_at: "2026-01-15T00:00:00Z",
+        extra_field: "ignored",
+      });
+    expect(await src.getReport("SYN-C1")).toEqual({
+      schema_version: "1.0.0",
+      case_id: "SYN-C1",
+      evidence_ids: ["SYN-E1", "SYN-E2"],
+      summary: "Synthetic report summary.",
+      generated_at: "2026-01-15T00:00:00Z",
+    });
+
+    expect(await src.getReport("SYN-MISSING")).toBeUndefined();
+
+    routes["/api/v1/cases/SYN-BAD/report"] = () =>
+      B.json({
+        schema_version: "1.0.0",
+        case_id: "SYN-BAD",
+        evidence_ids: ["DUP", "DUP"],
+        generated_at: "not-a-utc-time",
+      });
+    expect(await reason(src.getReport("SYN-BAD"))).toBe("the response missing summary; invalid evidence_ids, generated_at (outside the v1 contract, H-018)");
+  });
+
+  it("retries once, but not what cannot change", () => {
+    expect(retryOnce(0, new Error("x"))).toBe(true);
+    expect(retryOnce(1, new Error("x"))).toBe(false);
+    expect(retryOnce(0, new Unavailable("x", "y"))).toBe(false);
+    expect(retryOnce(0, new ApiProblem(401, "unauthorized", "m", null, null))).toBe(false);
+    expect(retryOnce(0, new ApiProblem(502, null, null, null, null))).toBe(true);
+    expect(retryOnce(0, new ApiProblem(null, null, null, null, null))).toBe(true);
+  });
+});
+
+describe("the /snapshots answer", () => {
+  it("is asked once for the snapshot list, the rings and the risk scores", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([B.snapshotRow("SYN-S1")]));
+    routes["/api/v1/rings"] = () => B.json(B.page([B.ringRow("SYN-R1", "SYN-S1")]));
+    routes["/api/v1/risk-scores"] = () => B.json(B.page([B.scorePresent("SYN-A1")]));
+    // Unusable as snapshots (no schema_version, graph_id), usable for IDs and the dataset.
+    await reason(src.listSnapshots());
+    await reason(src.listSnapshots());
+    await src.listCandidateRings();
+    await src.listRiskScores(["SYN-A1"], "2026-01-01T10:00:00Z");
+    await src.listRiskScores(["SYN-A1"], "2026-01-01T10:01:00Z");
+    expect(snapshotCalls()).toBe(1);
+    src.refresh!();
+    await reason(src.listSnapshots());
+    expect(snapshotCalls()).toBe(2);
+  });
+
+  it("keeps a failed answer until refresh, then asks again", async () => {
+    let up = false;
+    routes["/api/v1/snapshots"] = () => (up ? B.json(B.page([B.snapshotRow("SYN-S1")])) : B.json(B.apiError("internal", "boom"), 503));
+    routes["/api/v1/rings"] = () => B.json(B.page([B.ringRow("SYN-R1", "SYN-S1")]));
+    for (const ask of [() => src.listSnapshots(), () => src.listCandidateRings(), () => src.listRiskScores(["SYN-A1"]), () => src.listSnapshots()]) {
+      expect(await ask().catch((e: unknown) => e)).toBeInstanceOf(ApiProblem);
+    }
+    expect(snapshotCalls()).toBe(1);
+    up = true;
+    expect(await src.listCandidateRings().catch((e: unknown) => e)).toBeInstanceOf(ApiProblem);
+    expect(snapshotCalls()).toBe(1);
+    src.refresh!();
+    expect((await src.listCandidateRings()).map((r) => r.ring_id)).toEqual(["SYN-R1"]);
+    expect(snapshotCalls()).toBe(2);
+  });
+
+  it("keeps an unusable answer, and a new source (mode switch) asks again", async () => {
+    routes["/api/v1/snapshots"] = () => B.json(B.page([{ snapshot_id: "SYN-S1" }]));
+    expect(await reason(src.listRiskScores(["SYN-A1"]))).toBe("1 of 1 rows have no snapshot_id or dataset_id");
+    expect(await reason(src.listRiskScores(["SYN-A1"]))).toBe("1 of 1 rows have no snapshot_id or dataset_id");
+    expect(snapshotCalls()).toBe(1);
+    await reason(createHttpSource().listRiskScores(["SYN-A1"]));
+    expect(snapshotCalls()).toBe(2);
+  });
+});
+
+describe("case context in live mode", () => {
+  it("opens a case whose snapshots are Unavailable, leaving its run unknown", async () => {
+    const { QueryClient } = await import("@tanstack/react-query");
+    const { setSource } = await import("@/api/client");
+    const { mockSource } = await import("@/api/mockSource");
+    const { resolveCaseContext } = await import("@/api/queries/caseContext");
+    routes["/api/v1/cases/SYN-C1"] = () => B.json(B.caseRow("SYN-C1", "SYN-RUN1"));
+    routes["/api/v1/snapshots"] = () => B.json(B.page([B.snapshotRow("SYN-S1")]));
+    routes["/api/v1/rings"] = (url) => B.json(B.page([B.ringRow("SYN-R1", url.searchParams.get("snapshot_id")!)]));
+    routes["/api/v1/evidence"] = () => B.json(B.page([B.evidenceRow("SYN-E1")]));
+    routes["/api/v1/analysis/afce/SYN-RUN1"] = () => B.json(B.afceWrapper("SYN-RUN1"));
+    setSource(src);
+    try {
+      const ctx = await resolveCaseContext(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "SYN-C1");
+      // The ring's only record names its snapshot; the run needs snapshot times, so it stays unknown.
+      expect(ctx).toEqual({
+        caseId: "SYN-C1",
+        ringId: "SYN-R1",
+        snapshotId: "SYN-S1",
+        runId: null,
+        runs: [],
+        runsUnavailable:
+          "the case's runs cannot be placed in time. Snapshots: the response missing schema_version, graph_id (outside the v1 contract, H-018)",
+      });
+      // Any other failure still fails the case.
+      routes["/api/v1/evidence"] = () => B.json(B.apiError("internal", "boom"), 500);
+      await expect(resolveCaseContext(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "SYN-C1")).rejects.toBeInstanceOf(ApiProblem);
+    } finally {
+      setSource(mockSource);
+    }
+  });
+});

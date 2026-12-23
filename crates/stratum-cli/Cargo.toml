@@ -1,0 +1,9 @@
+[package]
+name = "stratum-cli"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+stratum-python = { path = "../stratum-python" }
+serde_json.workspace = true
