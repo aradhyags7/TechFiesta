@@ -16,10 +16,13 @@ const REFERENCE: Rgb[] = [
   [60, 220, 110],
 ];
 
-/** 3D only: its canvas is always dark. 2D uses the theme's grey and ink, so they stay visible in light mode. */
+/** 3D, dark theme: accounts in no ring. (2D uses the theme's own grey and ink.) */
 export const GREY: Rgb = [150, 160, 175];
-/** 3D only. Accounts in more than one ring: neutral, never one ring's colour. */
+/** 3D, dark theme. Accounts in more than one ring: neutral, never one ring's colour. */
 export const MULTI: Rgb = [228, 233, 242];
+/** 3D, light theme: the same grey as 2D (#6b7f93) and a dark ink, so both show on a light background. */
+export const GREY_LIGHT: Rgb = [107, 127, 147];
+export const MULTI_LIGHT: Rgb = [38, 46, 60];
 
 /** Ring k's colour (k is the ring's index in ringGroups.ts, stable for the whole replay). */
 export function ringRgb(k: number): Rgb {

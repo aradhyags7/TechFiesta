@@ -4,10 +4,13 @@ import { expect, test, type Page } from "@playwright/test";
 const overview = (page: Page) => page.getByTestId("cosmos-overview");
 const inspector = (page: Page) => page.getByRole("complementary", { name: "Context inspector" });
 
+/** The Command Center opens in 3D; these tests are about the 2D overview, in its Risk colouring. */
 async function openCommandCenter(page: Page) {
   await page.goto("/");
+  await page.getByRole("button", { name: "2D", exact: true }).click();
   // The first load after the server starts is slow: 3.4 s here, longer on a busy or throttled laptop.
   await expect(overview(page)).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+  await page.getByRole("radiogroup", { name: "Encoding mode" }).getByRole("radio", { name: "Risk" }).click();
 }
 
 /** Screen position of each labelled account, rounded to whole pixels. */
@@ -60,6 +63,7 @@ test("falls back to the SVG graph without WebGL2", async ({ page }) => {
     } as typeof original;
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "2D", exact: true }).click();
   await expect(page.getByTestId("svg-fallback")).toBeVisible();
   await expect(page.getByText("Simplified view: WebGL2 unavailable")).toBeVisible();
   await page.getByRole("button", { name: "Account B", exact: true }).click();

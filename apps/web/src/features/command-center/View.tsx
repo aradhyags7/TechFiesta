@@ -31,8 +31,8 @@ export function CommandCenterView() {
   const mode = useInvestigation((s) => s.mode);
   const setMode = useInvestigation((s) => s.setMode);
   const [asList, setAsList] = useState(false);
-  // 2D is the default and the fallback; 3D shows the supplied candidate rings only.
-  const [dim, setDim] = useState<"2d" | "3d">("2d");
+  // 3D (the supplied candidate rings) is the default. 2D is the fallback: above MAX_3D_ACCOUNTS, or when the canvas fails.
+  const [dim, setDim] = useState<"2d" | "3d">("3d");
   const [fallback, setFallback] = useState<string | null>(null);
   // Both ring-view buttons colour the 2D view by ring, so 2D and 3D show the same rings in the same colours.
   const showRings = useCallback(

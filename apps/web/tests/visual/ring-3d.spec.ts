@@ -29,10 +29,20 @@ const inspector = (page: Page) => page.getByRole("complementary", { name: "Conte
 const legend3d = (page: Page) => panel(page).locator("button[data-ring]");
 const key2d = (page: Page) => page.getByTestId("cluster-key").locator("li[data-ring]");
 
+/** The Command Center opens in 3D. */
 async function openCommandCenter(page: Page) {
   await page.goto("/");
-  await expect(page.getByTestId("cosmos-overview")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+  await expect(panel(page)).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
 }
+
+const show2d = async (page: Page) => {
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await expect(page.getByTestId("cosmos-overview")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+};
+
+/** The red, green and blue of one canvas pixel, near the top-left corner where nothing is drawn but the background. */
+const backgroundOf = (page: Page) =>
+  canvas(page).evaluate((c: HTMLCanvasElement) => [...c.getContext("2d")!.getImageData(4, c.height - 4, 1, 1).data.slice(0, 3)]);
 
 async function open3d(page: Page) {
   await page.getByRole("button", { name: "3D", exact: true }).click();
@@ -56,16 +66,17 @@ const screenOf = (page: Page, id: string) =>
     return [r.left + at[0]!, r.top + at[1]!];
   }, id);
 
-test("2D is the default and the 3D code loads only when 3D is opened", async ({ page }) => {
+test("the Command Center opens in 3D, and the 3D code loads only there", async ({ page }) => {
   // The view itself (dev: Ring3D.tsx, build: a Ring3D-<hash>.js chunk). Its small error boundary loads with the page.
   const isView = (u: string) => /\/Ring3D(\.tsx|-[\w-]+\.js)(\?|$)/.test(u);
   const scripts: string[] = [];
   page.on("request", (r) => scripts.push(r.url()));
-  await openCommandCenter(page);
-  await expect(page.getByRole("button", { name: "2D", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(panel(page)).toHaveCount(0);
+  await page.goto("/live");
+  await expect(page.getByText("Transactions per minute, by event time")).toBeVisible({ timeout: 15_000 });
   expect(scripts.filter(isView)).toEqual([]);
-  await open3d(page);
+  await page.getByRole("link", { name: "Command Center" }).click();
+  await expect(panel(page)).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "3D", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(scripts.filter(isView).length).toBeGreaterThan(0);
   await expect(legend3d(page)).toHaveText([/^Candidate ring A \(suspected\)/, /^Candidate ring B \(suspected\)/]);
   await expect(panel(page).getByText("Not in any candidate ring")).toBeVisible();
@@ -74,9 +85,8 @@ test("2D is the default and the 3D code loads only when 3D is opened", async ({ 
 
 test("2D and 3D show the same rings at the same replay time, and none before its snapshot", async ({ page }) => {
   await openCommandCenter(page);
-  await page.getByRole("radiogroup", { name: "Encoding mode" }).getByRole("radio", { name: "Rings" }).click();
   const check = async (expected: string[]) => {
-    await page.getByRole("button", { name: "2D", exact: true }).click();
+    await page.getByRole("button", { name: "2D", exact: true }).click(); // colours 2D by ring
     await expect(page.getByTestId("cluster-key")).toBeVisible();
     await expect.poll(() => rings(key2d(page))).toEqual(expected);
     if (expected.length === 0) await expect(page.getByTestId("cluster-key")).toContainText("No candidate rings supplied at this time");
@@ -95,25 +105,35 @@ test("2D and 3D show the same rings at the same replay time, and none before its
 
 test("a ring has the same colour in the 2D key and the 3D legend", async ({ page }) => {
   await openCommandCenter(page);
-  await page.getByRole("radiogroup", { name: "Encoding mode" }).getByRole("radio", { name: "Rings" }).click();
-  await expect(page.getByTestId("cluster-key")).toBeVisible();
-  const two = await swatches(key2d(page));
-  expect(two).toEqual(["SYN-C1:rgb(40, 180, 255)", "SYN-C2:rgb(180, 90, 255)"]);
-  await open3d(page);
-  expect(await swatches(legend3d(page))).toEqual(two);
+  const three = await swatches(legend3d(page));
+  expect(three).toEqual(["SYN-C1:rgb(40, 180, 255)", "SYN-C2:rgb(180, 90, 255)"]);
+  await show2d(page);
+  await expect.poll(() => swatches(key2d(page))).toEqual(three);
 });
 
 test("the 2D / 3D buttons colour 2D by ring, so coming back from 3D shows the rings", async ({ page }) => {
   await openCommandCenter(page);
   const modes = page.getByRole("radiogroup", { name: "Encoding mode" });
-  await expect(modes.getByRole("radio", { name: "Risk" })).toBeChecked(); // the page still opens in Risk
-  await open3d(page);
-  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await show2d(page);
   await expect(modes.getByRole("radio", { name: "Rings" })).toBeChecked();
   await expect.poll(() => swatches(key2d(page))).toEqual(["SYN-C1:rgb(40, 180, 255)", "SYN-C2:rgb(180, 90, 255)"]);
-  // Choosing another colouring afterwards still works.
+  // Choosing another colouring afterwards still works, and going to 3D and back shows the rings again.
   await modes.getByRole("radio", { name: "Risk" }).click();
   await expect(page.getByTestId("cluster-key")).toHaveCount(0);
+  await open3d(page);
+  await show2d(page);
+  await expect(modes.getByRole("radio", { name: "Rings" })).toBeChecked();
+});
+
+test("in the light theme the 3D view draws on a light background, and follows a theme switch", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("stratum-theme", "light"));
+  await openCommandCenter(page);
+  await expect.poll(async () => Math.min(...(await backgroundOf(page)))).toBeGreaterThan(200);
+  await expect(panel(page).getByRole("group", { name: "Candidate rings" })).toHaveCSS("color", "rgb(11, 15, 19)"); // light theme ink
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await expect.poll(async () => Math.max(...(await backgroundOf(page)))).toBeLessThan(40);
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await expect.poll(async () => Math.min(...(await backgroundOf(page)))).toBeGreaterThan(200);
 });
 
 test("hover lists the account's rings and a click opens it in the inspector", async ({ page }) => {
@@ -175,6 +195,7 @@ test("with reduced motion the view does not spin until asked", async ({ page }) 
 
 test("works from the keyboard, and the list view stays available", async ({ page }) => {
   await openCommandCenter(page);
+  await show2d(page);
   await page.getByRole("button", { name: "3D", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(panel(page)).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
@@ -204,7 +225,12 @@ test("if the 3D canvas cannot start, the 2D view comes back with a notice", asyn
       return (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
     } as typeof original;
   });
-  await openCommandCenter(page);
+  // 3D is the default, so the page itself starts in the fallback.
+  await page.goto("/");
+  await expect(page.getByText("3D could not start here, so the 2D view is shown.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "2D", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("cosmos-overview")).toBeVisible();
+  // Asking for 3D again falls back the same way.
   await page.getByRole("button", { name: "3D", exact: true }).click();
   await expect(page.getByText("3D could not start here, so the 2D view is shown.")).toBeVisible();
   await expect(page.getByRole("button", { name: "2D", exact: true })).toHaveAttribute("aria-pressed", "true");

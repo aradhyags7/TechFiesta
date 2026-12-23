@@ -267,7 +267,11 @@ test.describe("with reduced motion", () => {
 
     await page.goto("/");
     await expect(page.getByText("Synthetic fixture")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("ring-3d").getByRole("button", { name: "Spin" })).toBeVisible(); // the 3D view does not spin
+    await page.getByRole("button", { name: "2D", exact: true }).click(); // the particles are in the 2D view
+    await expect(page.getByTestId("cosmos-overview")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("money-flow")).toHaveCount(0); // the money-movement particles
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // so Space below goes to the shortcut, not the 2D button
     expect(await looping()).toBe(0);
 
     // Play and pause, with the Space shortcut.

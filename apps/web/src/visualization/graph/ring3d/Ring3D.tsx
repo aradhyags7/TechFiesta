@@ -1,8 +1,10 @@
 /**
  * 3D candidate-ring view: plain 2D canvas with its own projection, after
- * cluster-3d-reference.html (its look, none of its data). Loaded only when 3D is
- * opened. Rings are the supplied ml/candidate-ring records at the replay cursor
- * (ringGroups.ts); colour tells them apart and means nothing else.
+ * cluster-3d-reference.html (its look, none of its data). The Command Center's
+ * default view, in its own chunk. Rings are the supplied ml/candidate-ring
+ * records at the replay cursor (ringGroups.ts); colour tells them apart and
+ * means nothing else. Follows the theme: the reference's dark glow in dark
+ * mode; in light mode a light background, plain blending and darker links.
  *
  * A canvas has no focusable accounts: the view that mounts this keeps the list
  * view for keyboard and screen-reader use.
@@ -11,8 +13,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useInvestigation } from "@/stores/investigation";
+import { useTokens } from "@/stores/theme";
+import { themes } from "@/styles/tokens";
 import { cn } from "@/utils/cn";
 import { MULTI_RING_LABEL, NO_RING_LABEL, NONE, ringLabel, ringLetter, ringsText, useRingGroups } from "../ringGroups";
+import { GREY_LIGHT, MULTI_LIGHT } from "../ringPalette";
 import type { GraphVM } from "../viewModel";
 import { buildScene, css, GREY, HOME, MULTI, pick, project, ringRgb, type Camera, type Rgb, type Scene, type Vec3 } from "./scene";
 
@@ -41,6 +46,7 @@ export default function Ring3D({ graph, onFail }: Props) {
   const groups = useRingGroups(true) ?? NONE;
   const scene = useMemo(() => buildScene(graph, groups), [graph, groups]);
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const light = useTokens() !== themes.dark;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [focus, setFocus] = useState<number | null>(null);
   const [spin, setSpin] = useState(!reduced);
@@ -63,10 +69,16 @@ export default function Ring3D({ graph, onFail }: Props) {
     dirty: true,
     /** Width the legend covers on the left; the drawing fits beside it. */
     inset: 0,
+    light,
   });
   const legendRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setSpin(!reduced), [reduced]);
+
+  useEffect(() => {
+    live.current.light = light;
+    live.current.dirty = true;
+  }, [light]);
 
   // Showing or hiding the legend changes the room beside it.
   useEffect(() => {
@@ -236,6 +248,7 @@ export default function Ring3D({ graph, onFail }: Props) {
   };
 
   const hovered = hover ? scene.nodes[hover.i] : undefined;
+  const muted = light ? "text-fg-muted" : "text-[#a9b7d0]";
   const inNone = scene.nodes.filter((n) => n.rings.length === 0).length;
   const inSeveral = scene.nodes.filter((n) => n.rings.length > 1).length;
   const summary =
@@ -245,7 +258,7 @@ export default function Ring3D({ graph, onFail }: Props) {
 
   return (
     <div className="flex h-full flex-col" data-testid="ring-3d" data-ready={ready} data-snapshot={groups.snapshotId ?? ""}>
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-md bg-[#050b16]">
+      <div className={cn("relative min-h-0 flex-1 overflow-hidden rounded-md", light ? "bg-[#eef2f7]" : "bg-[#050b16]")}>
         <canvas
           ref={canvasRef}
           role="img"
@@ -318,11 +331,16 @@ export default function Ring3D({ graph, onFail }: Props) {
           <Button size="sm" variant="outline" aria-expanded={showLegend} onClick={() => setShowLegend((v) => !v)}>Legend</Button>
         </div>
         {groups.rings.length === 0 && (
-          <p className="pointer-events-none absolute top-2 left-2 rounded bg-black/50 px-2 py-1 text-xs text-[#a9b7d0]">No candidate rings supplied at this replay time</p>
+          <p className={cn("pointer-events-none absolute top-2 left-2 rounded px-2 py-1 text-xs", light ? "border border-border bg-surface/85 text-fg-muted" : "bg-black/50 text-[#a9b7d0]")}>
+            No candidate rings supplied at this replay time
+          </p>
         )}
         {hovered && hover && (
           <div
-            className="pointer-events-none absolute z-10 max-w-80 rounded-md border border-[#2a3a55] bg-[#111c30]/95 px-2.5 py-2 text-xs text-[#e8eefb] shadow-lg"
+            className={cn(
+              "pointer-events-none absolute z-10 max-w-80 rounded-md border px-2.5 py-2 text-xs shadow-lg",
+              light ? "border-border bg-surface/95 text-fg" : "border-[#2a3a55] bg-[#111c30]/95 text-[#e8eefb]",
+            )}
             style={{ left: Math.min(hover.x + 14, (canvasRef.current?.clientWidth ?? 0) - 300), top: hover.y + 14 }}
             aria-hidden="true"
             data-testid="ring-3d-tooltip"
@@ -331,14 +349,22 @@ export default function Ring3D({ graph, onFail }: Props) {
             {ringsText(hovered.rings, groups)
               .split("; ")
               .map((line) => <div key={line}>{line}</div>)}
-            <div className="text-[#a9b7d0]">
+            <div className={muted}>
               {hovered.degree} {hovered.degree === 1 ? "link" : "links"} so far
               {hovered.firstSeen && ` · first seen ${hovered.firstSeen.slice(11, 19)} UTC`}
             </div>
-            {hovered.hub && <div className="text-[#a9b7d0]">Most links in this ring so far (a count, not a judgment)</div>}
+            {hovered.hub && <div className={muted}>Most links in this ring so far (a count, not a judgment)</div>}
           </div>
         )}
-      {showLegend && <div ref={legendRef} className="absolute bottom-2 left-2 flex max-h-[85%] max-w-[60%] flex-col gap-1 overflow-y-auto rounded-lg border border-[#2a3a55] bg-[#0a1424]/80 p-2 text-[11px] text-[#e8eefb] backdrop-blur-sm" role="group" aria-label="Candidate rings">
+      {showLegend && <div
+        ref={legendRef}
+        className={cn(
+          "absolute bottom-2 left-2 flex max-h-[85%] max-w-[60%] flex-col gap-1 overflow-y-auto rounded-lg border p-2 text-[11px] backdrop-blur-sm",
+          light ? "border-border bg-surface/85 text-fg" : "border-[#2a3a55] bg-[#0a1424]/80 text-[#e8eefb]",
+        )}
+        role="group"
+        aria-label="Candidate rings"
+      >
         {groups.rings.map((r) => (
           <button
             key={r.ringId}
@@ -350,26 +376,26 @@ export default function Ring3D({ graph, onFail }: Props) {
             onClick={() => setFocus((f) => (f === r.index ? null : r.index))}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-left",
-              focus === r.index ? "border-[#5aa9ff] bg-[#5aa9ff]/15" : "border-transparent hover:border-[#2a3a55]",
+              focus === r.index ? "border-[#5aa9ff] bg-[#5aa9ff]/15" : cn("border-transparent", light ? "hover:border-border" : "hover:border-[#2a3a55]"),
             )}
           >
             <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: css(ringRgb(r.index)), boxShadow: `0 0 6px ${css(ringRgb(r.index))}` }} />
             <span className="font-semibold">{ringLabel(r.index)}</span>
-            <span className="ml-auto pl-2 font-mono text-[#a9b7d0]">{r.size}</span>
+            <span className={cn("ml-auto pl-2 font-mono", muted)}>{r.size}</span>
           </button>
         ))}
         {inSeveral > 0 && (
           <span className="inline-flex items-center gap-1.5 px-1.5">
-            <span className="inline-block size-2.5 rounded-full ring-1 ring-white" style={{ background: css(MULTI) }} />
+            <span className={cn("inline-block size-2.5 rounded-full ring-1", light ? "ring-fg" : "ring-white")} style={{ background: css(light ? MULTI_LIGHT : MULTI) }} />
             {MULTI_RING_LABEL}
           </span>
         )}
-        <span className="inline-flex items-center gap-1.5 px-1.5 text-[#a9b7d0]">
-          <span className="inline-block size-2.5 rounded-full" style={{ background: css(GREY) }} />
+        <span className={cn("inline-flex items-center gap-1.5 px-1.5", muted)}>
+          <span className="inline-block size-2.5 rounded-full" style={{ background: css(light ? GREY_LIGHT : GREY) }} />
           {NO_RING_LABEL}
         </span>
-        <span className="max-w-56 px-1.5 text-[#a9b7d0]">Suspected, not proven. Colour tells the rings apart only, not risk.</span>
-        <span className="max-w-56 px-1.5 text-[#a9b7d0]">{HINT}</span>
+        <span className={cn("max-w-56 px-1.5", muted)}>Suspected, not proven. Colour tells the rings apart only, not risk.</span>
+        <span className={cn("max-w-56 px-1.5", muted)}>{HINT}</span>
       </div>}
       </div>
     </div>
@@ -379,18 +405,21 @@ export default function Ring3D({ graph, onFail }: Props) {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 const sprites = new Map<string, HTMLCanvasElement>();
-/** The reference's glowing dot: white core, then the colour, fading out. Drawn once per colour. */
-function sprite(c: Rgb): HTMLCanvasElement {
-  const key = c.join();
+/**
+ * The reference's glowing dot: white core, then the colour, fading out. On a light background
+ * a white core would look like a hole, so there the dot is the colour all through. Drawn once per colour.
+ */
+function sprite(c: Rgb, light: boolean): HTMLCanvasElement {
+  const key = `${c.join()}${light ? "l" : "d"}`;
   let s = sprites.get(key);
   if (s) return s;
   s = document.createElement("canvas");
   s.width = s.height = 64;
   const g = s.getContext("2d")!;
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, "rgba(255,255,255,1)");
-  grad.addColorStop(0.16, css(c, 1));
-  grad.addColorStop(0.34, css(c, 0.35));
+  grad.addColorStop(0, light ? css(c, 1) : "rgba(255,255,255,1)");
+  grad.addColorStop(light ? 0.2 : 0.16, css(c, 1));
+  grad.addColorStop(light ? 0.36 : 0.34, css(c, light ? 0.25 : 0.35));
   grad.addColorStop(1, css(c, 0));
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
@@ -400,6 +429,7 @@ function sprite(c: Rgb): HTMLCanvasElement {
 
 interface Live {
   inset: number;
+  light: boolean;
   scene: Scene;
   cam: Camera;
   pos: Map<string, Vec3>;
@@ -417,10 +447,10 @@ function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, l: Live)
     canvas.height = Math.round(h * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const { scene, cam, focus, hover } = l;
+  const { scene, cam, focus, hover, light } = l;
   const bg = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
-  bg.addColorStop(0, "#0c1a30");
-  bg.addColorStop(1, "#050b16");
+  bg.addColorStop(0, light ? "#ffffff" : "#0c1a30");
+  bg.addColorStop(1, light ? "#e6ecf3" : "#050b16");
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
   ctx.fillStyle = bg;
@@ -435,7 +465,8 @@ function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, l: Live)
   const proj = scene.nodes.map((n) => at(l.pos.get(n.id) ?? n.p));
   l.proj = proj;
   const on = (rings: number[]) => focus === null || rings.includes(focus);
-  ctx.globalCompositeOperation = "lighter";
+  // Adding light only glows on a dark background; on a light one it would wash out to white.
+  ctx.globalCompositeOperation = light ? "source-over" : "lighter";
 
   // Bubbles: soft, brighter at the rim.
   const labels: { x: number; y: number; ring: number; color: Rgb }[] = [];
@@ -444,13 +475,19 @@ function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, l: Live)
     const r = b.r * 1.12 * q[2];
     const a = on([b.ring]) ? 1 : 0.2;
     const g = ctx.createRadialGradient(q[0], q[1], r * 0.1, q[0], q[1], r);
-    g.addColorStop(0, css(b.color, 0.16 * a));
-    g.addColorStop(0.85, css(b.color, 0.09 * a));
-    g.addColorStop(1, css(b.color, 0.2 * a));
+    g.addColorStop(0, css(b.color, (light ? 0.1 : 0.16) * a));
+    g.addColorStop(0.85, css(b.color, (light ? 0.05 : 0.09) * a));
+    g.addColorStop(1, css(b.color, (light ? 0.22 : 0.2) * a));
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(q[0], q[1], r, 0, Math.PI * 2);
     ctx.fill();
+    if (light) {
+      // A thin rim, since a pale wash alone is faint on a light background.
+      ctx.strokeStyle = css(b.color, 0.35 * a);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
     labels.push({ x: q[0], y: q[1] - r, ring: b.ring, color: b.color });
   }
 
@@ -468,9 +505,10 @@ function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, l: Live)
     const na = scene.nodes[link.a]!, nb = scene.nodes[link.b]!;
     const hi = hover >= 0 && (link.a === hover || link.b === hover);
     const visible = on(na.rings) || on(nb.rings);
-    if (hi) add("hi", link.ring === null ? "rgba(165, 190, 230, 0.95)" : css(ringRgb(link.ring), 1), 1.8, a, b);
-    else if (link.ring !== null) add(`r${link.ring}${visible}`, css(ringRgb(link.ring), visible ? 0.42 : 0.07), 0.8, a, b);
-    else add(`x${visible}`, `rgba(165, 190, 230, ${visible ? 0.32 : 0.05})`, 0.9, a, b);
+    const pale = light ? "70, 85, 110" : "165, 190, 230";
+    if (hi) add("hi", link.ring === null ? `rgba(${pale}, 0.95)` : css(ringRgb(link.ring), 1), 1.8, a, b);
+    else if (link.ring !== null) add(`r${link.ring}${visible}`, css(ringRgb(link.ring), visible ? (light ? 0.5 : 0.42) : light ? 0.08 : 0.07), 0.8, a, b);
+    else add(`x${visible}`, `rgba(${pale}, ${visible ? (light ? 0.3 : 0.32) : light ? 0.06 : 0.05})`, 0.9, a, b);
   }
   for (const p of paths.values()) {
     ctx.strokeStyle = p.style;
@@ -492,10 +530,11 @@ function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, l: Live)
     const p = proj[i]!;
     const r = n.size * 3.1 * p[2] * (i === hover ? 1.5 : 1);
     ctx.globalAlpha = (on(n.rings) ? 1 : 0.15) * clamp(0.8 + p[3] / depthSpan, 0.5, 1);
-    ctx.drawImage(sprite(n.color), p[0] - r, p[1] - r, r * 2, r * 2);
+    const c = !light ? n.color : n.color === GREY ? GREY_LIGHT : n.color === MULTI ? MULTI_LIGHT : n.color;
+    ctx.drawImage(sprite(c, light), p[0] - r, p[1] - r, r * 2, r * 2);
     if (n.rings.length > 1) {
       // Several rings: a neutral dot with a ring round it, never one ring's colour.
-      ctx.strokeStyle = "rgba(240, 244, 250, 0.85)";
+      ctx.strokeStyle = light ? "rgba(20, 26, 38, 0.85)" : "rgba(240, 244, 250, 0.85)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(p[0], p[1], Math.max(4, r * 0.45), 0, Math.PI * 2);
@@ -514,14 +553,14 @@ function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, l: Live)
     const width = ctx.measureText(text).width + 12;
     const y = Math.max(48, t.y - 10); // below the button row
     ctx.globalAlpha = on([t.ring]) ? 1 : 0.35;
-    ctx.fillStyle = "rgba(5, 11, 22, 0.75)";
+    ctx.fillStyle = light ? "rgba(255, 255, 255, 0.9)" : "rgba(5, 11, 22, 0.75)";
     ctx.beginPath();
     ctx.roundRect(t.x - width / 2, y - 9, width, 18, 9);
     ctx.fill();
     ctx.strokeStyle = css(t.color, 0.9);
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = "#e8eefb";
+    ctx.fillStyle = light ? "#111823" : "#e8eefb";
     ctx.fillText(text, t.x, y + 0.5);
   }
   ctx.globalAlpha = 1;

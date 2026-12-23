@@ -26,6 +26,9 @@ import { performance } from "node:perf_hooks";
 import { chromium } from "@playwright/test";
 import { build, preview } from "vite";
 
+/** The Command Center's default view, drawn: 3D up to 1,000 accounts, 2D above. */
+const VIEW_READY = '[data-testid="ring-3d"][data-ready="true"], [data-testid="cosmos-overview"][data-ready="true"]';
+
 const arg = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? fallback;
 const sizes = arg("sizes", "1000,5000").split(",").map(Number);
 const runs = Number(arg("runs", "3"));
@@ -83,8 +86,13 @@ async function measureOverview(browser, viewport) {
   });
   const t0 = Date.now();
   await page.goto(`http://localhost:${PORT}/`);
-  await page.locator('[data-testid="cosmos-overview"][data-ready="true"]').waitFor({ timeout: 60_000 });
+  // The Command Center opens in 3D up to 1,000 accounts and in 2D above that; readyMs is its default view.
+  await page.locator(VIEW_READY).waitFor({ timeout: 60_000 });
   const readyMs = Date.now() - t0;
+  // The phases below measure the 2D overview in its Risk colouring, as before 3D became the default.
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await page.locator('[data-testid="cosmos-overview"][data-ready="true"]').waitFor({ timeout: 60_000 });
+  await page.getByRole("radiogroup", { name: "Encoding mode" }).getByRole("radio", { name: "Risk" }).click();
   const counts = await page.getByText(/accounts · .* tx \(loaded\)/).textContent();
   const startup = await page.evaluate(() => window.__startup.map(Math.round));
   await page.waitForTimeout(1500);
@@ -161,7 +169,7 @@ async function measureDemo(browser, viewport) {
   let valid = true;
   try {
     await step("1 First load: Command Center drawn", () => page.goto(`http://localhost:${PORT}/`), () =>
-      page.locator('[data-testid="cosmos-overview"][data-ready="true"]').waitFor({ timeout: 60_000 }));
+      page.locator(VIEW_READY).waitFor({ timeout: 60_000 }));
     await step("2 Lab: view shown", () => nav(/Stratum Lab/).click(), () => shown(page.getByRole("form", { name: "Simulation configuration" })));
     const form = page.getByRole("form", { name: "Simulation configuration" });
     await form.getByLabel("scenario_id").fill("SCN-layered-01");
@@ -173,7 +181,7 @@ async function measureDemo(browser, viewport) {
     await step("3 Replay at 8x to the end (paced by the replay speed)", () => page.getByRole("button", { name: "Play replay" }).click(), () =>
       shown(footer.getByText("status: ended"), 120_000));
     await step("4 Command Center: view shown", () => nav(/Command Center/).click(), () =>
-      page.locator('[data-testid="cosmos-overview"][data-ready="true"]').waitFor({ timeout: 60_000 }));
+      page.locator(VIEW_READY).waitFor({ timeout: 60_000 }));
     await step("4 Open CASE-001: Network Explorer graph drawn", () => page.getByRole("button", { name: "Open in Network Explorer" }).first().click(), async () => {
       await shown(page.getByRole("group", { name: /^Ring SYN-C1: \d+ accounts/ }));
       await graphDrawn();
