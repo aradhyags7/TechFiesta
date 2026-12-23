@@ -1,4 +1,4 @@
-/** ReportMount: fetches and checks the active case's report; never renders its content itself. */
+/** ReportMount: fetches, checks, and renders the active case's validated report. */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,12 +32,15 @@ describe("ReportMount", () => {
     setSource(mockSource);
   });
 
-  it("says the fixture report for CASE-001 is valid, without rendering its summary", async () => {
+  it("renders the validated fixture report for CASE-001", async () => {
     await open("CASE-001");
-    const status = await screen.findByText(/passes the investigation\/report check/);
-    expect(status.textContent).toContain("generated 2026-01-01 11:05:00 UTC, 4 evidence IDs");
+    const meta = await screen.findByText(/Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/);
+    const reportStatus = within(meta.parentElement!);
     expect(screen.getByText(AWAITING)).toBeTruthy();
-    expect(screen.queryByText(reports[0]!.summary)).toBeNull();
+    expect(reportStatus.getByText(reports[0]!.summary)).toBeTruthy();
+    for (const id of reports[0]!.evidence_ids) {
+      expect(reportStatus.getByText(id)).toBeTruthy();
+    }
   });
 
   it("says when a case has no report", async () => {
@@ -54,6 +57,6 @@ describe("ReportMount", () => {
     for (const p of ["report_id is not allowed", "case_id is CASE-009, not CASE-001", "evidence_ids has duplicates", "summary is empty", "generated_at is not a UTC time"]) {
       expect(alert.getByText(p)).toBeTruthy();
     }
-    expect(screen.queryByText(/passes the investigation\/report check/)).toBeNull();
+    expect(screen.queryByText(/Generated /)).toBeNull();
   });
 });
