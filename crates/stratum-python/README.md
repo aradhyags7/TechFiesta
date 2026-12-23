@@ -105,7 +105,15 @@ the shared schemas. No new API route or event is implied.
    can vary without changing the context. A new handle or CLI invocation
    has no prior bindings, so cross-process enforcement stays with the worker.
 
-### Internal adapter version 2
+### Internal adapter version 3
+
+The worker reads `manifest.lineage_ring_ids`, keyed by snapshot ID.
+Version 3 includes the validated input ring in this map even for an empty
+search. It records the candidate submitted to the engine. It does not
+confirm a ring or create a candidate record in the database. The map
+is covered by the manifest digest and is outside the closed v1 result.
+Recompute older baselines before using them with this build of Prism.
+See the [AMLSim reproduction](../daily-handoff.md).
 
 The eligibility policy `seed-boundary-v1` permits termination at a second
 seed and forbids using it as an intermediate event. Rebuild the CLI and

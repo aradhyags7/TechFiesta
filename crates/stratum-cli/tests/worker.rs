@@ -26,6 +26,8 @@ fn example_follows_contract_and_crosses_ring_boundary() {
         json!([[["TX-01", "TX-02"], 9000000]])
     );
     assert_eq!(result["manifest"]["context"]["candidate_score"], 0.82);
+    assert_eq!(result["manifest"]["lineage_ring_ids"], json!({"S1":"C1"}));
+    assert!(result["v1"]["result"].get("lineage_ring_ids").is_none());
 }
 
 #[test]

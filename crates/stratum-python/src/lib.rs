@@ -190,7 +190,7 @@ impl Handle {
             .map_err(|_| Failure::Config)?;
         let req = run.request();
         let mut context = json!({
-            "adapter_version": 2,
+            "adapter_version": 3,
             "eligibility": "seed-boundary-v1",
             "mode": "budgeted",
             "engine_version": env!("CARGO_PKG_VERSION"),
@@ -259,6 +259,8 @@ impl Handle {
             .collect::<Vec<_>>();
         let stop = report.stop().code();
         let manifest = json!({
+            // Input lineage exists even when no path is eligible for attribution.
+            "lineage_ring_ids": { (req.snapshot_id.as_str()): req.ring_id.as_str() },
             "context": context,
             "context_sha256": digest(&context),
             "stop": stop,
