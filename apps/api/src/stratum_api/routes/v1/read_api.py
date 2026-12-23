@@ -85,6 +85,18 @@ class ReadAPIRouter:
                     return _error(404, "not_found", f"Case '{parts[1]}' not found")
                 return _error(501, "not_implemented", "Explanations are not served yet")
 
+            if len(parts) == 3 and parts[0] == "cases" and parts[2] == "audit-events":
+                case = self._repo.get_case(parts[1])
+                if case is None:
+                    return _error(404, "not_found", f"Case '{parts[1]}' not found")
+                return _paginated(self._repo.list_case_audit_events(parts[1]), None)
+
+            if parts == ["events", "generations"]:
+                return _paginated(
+                    self._repo.list_event_generations(run_id=params.get("run_id")),
+                    None,
+                )
+
             if parts == ["snapshots"]:
                 return _paginated(self._repo.list_snapshots(dataset_id=params.get("dataset_id")), None)
 

@@ -363,3 +363,32 @@ class ReadQueryRepository:
             }
             for r in rows
         ]
+
+    def list_event_generations(self, *, run_id: str | None = None) -> list[dict[str, Any]]:
+        if run_id is not None:
+            rows = self._conn.execute(
+                "SELECT generation, run_id, created_at FROM event_generations WHERE run_id = ? ORDER BY generation ASC",
+                (run_id,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT generation, run_id, created_at FROM event_generations ORDER BY generation ASC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_case_audit_events(self, case_id: str) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT * FROM audit_events WHERE case_id = ? ORDER BY timestamp ASC, event_id ASC",
+            (case_id,),
+        ).fetchall()
+        return [
+            {
+                "schema_version": "1.0.0",
+                "event_id": r["event_id"],
+                "case_id": r["case_id"],
+                "actor_id": r["actor_id"],
+                "action": r["action"],
+                "timestamp": r["timestamp"],
+            }
+            for r in rows
+        ]
