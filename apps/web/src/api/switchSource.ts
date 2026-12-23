@@ -17,9 +17,16 @@ import { usePlayback } from "@/stores/playback";
  */
 export function switchSource(mode: SourceMode, qc: QueryClient): void {
   if (getSource().mode === mode) return;
+  const urlCaseId =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("case_id")?.trim() || null
+      : null;
   void qc.cancelQueries();
   qc.clear();
   usePlayback.getState().reset();
   useInvestigation.getState().reset();
   setSource(mode === "live" ? createHttpSource() : fixtureSource);
+  if (mode === "live" && urlCaseId) {
+    useInvestigation.getState().openCase({ caseId: urlCaseId, ringId: null, openInspector: false });
+  }
 }

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setSource } from "@/api/client";
 import type { Report } from "@/api/generated/contracts";
 import { mockSource } from "@/api/mockSource";
-import { AWAITING } from "@/app/ReportMount";
 import { Providers } from "@/app/providers";
 import { routes } from "@/app/router";
 import { reports } from "@/mocks/fixtures/syntheticDemo";
@@ -36,7 +35,7 @@ describe("ReportMount", () => {
     await open("CASE-001");
     const meta = await screen.findByText(/Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/);
     const reportStatus = within(meta.parentElement!);
-    expect(screen.getByText(AWAITING)).toBeTruthy();
+    expect(screen.queryByText(/Report view not mounted/)).toBeNull();
     expect(reportStatus.getByText(reports[0]!.summary)).toBeTruthy();
     for (const id of reports[0]!.evidence_ids) {
       expect(reportStatus.getByText(id)).toBeTruthy();

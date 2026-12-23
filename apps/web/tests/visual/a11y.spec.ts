@@ -160,7 +160,7 @@ test("the demo path works from the keyboard alone", async ({ page }) => {
 
   // Report.
   await press(page, nav(page, /^Report$/));
-  await expect(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("status").filter({ hasText: /Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/ })).toBeVisible({ timeout: 15_000 });
 });
 
 const VIEWS: [string, RegExp][] = [

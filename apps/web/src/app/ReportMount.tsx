@@ -48,7 +48,6 @@ export function ReportMount() {
         actions={getSource().mode === "fixture" ? <ProvenanceBadge kind="synthetic" /> : undefined}
       >
         <div className="space-y-3 p-4 text-sm">
-          <p className="text-fg-muted">{AWAITING}</p>
           {!checked ? (
             <p role="status">No report supplied for {caseId}.</p>
           ) : checked.ok ? (
