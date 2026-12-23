@@ -339,6 +339,72 @@ def _check_artifacts(
     return missing
 
 
+def aggregate_afce_outputs(outputs: list[Any]) -> Any:
+    """Aggregate multiple ``AFCEOutput`` objects without duplicating evidence or rings."""
+    if not outputs:
+        raise ValueError("aggregate_afce_outputs requires at least one AFCEOutput")
+    first = outputs[0]
+    seen_alloc_ids: dict[str, None] = {}
+    seen_ev_ids: dict[str, None] = {}
+    seen_afce_ev: dict[str, dict[str, Any]] = {}
+    seen_id_assoc: dict[str, dict[str, Any]] = {}
+    allocations: list[dict[str, Any]] = []
+    lineage_ring_ids: dict[str, str] = {}
+    explored = 0
+    pruned = 0
+    elapsed_ms = 0
+    budget_exhausted = False
+
+    for out in outputs:
+        res = out.result
+        for aid in res.get("allocation_ids", []):
+            seen_alloc_ids.setdefault(str(aid), None)
+        for eid in res.get("evidence_ids", []):
+            seen_ev_ids.setdefault(str(eid), None)
+        if res.get("budget_exhausted", False):
+            budget_exhausted = True
+        for alloc in getattr(out, "allocations", ()):
+            allocations.append(dict(alloc))
+        for ev in getattr(out, "afce_evidence", ()):
+            if isinstance(ev, dict) and "evidence_id" in ev:
+                seen_afce_ev.setdefault(str(ev["evidence_id"]), dict(ev))
+        for assoc in getattr(out, "identifier_associations", ()):
+            if isinstance(assoc, dict) and "evidence_id" in assoc:
+                seen_id_assoc.setdefault(str(assoc["evidence_id"]), dict(assoc))
+        for k, v in (getattr(out, "lineage_ring_ids", None) or {}).items():
+            if k not in lineage_ring_ids:
+                lineage_ring_ids[str(k)] = str(v)
+        metrics = getattr(out, "metrics", None) or {}
+        explored += int(metrics.get("explored", 0))
+        pruned += int(metrics.get("pruned", 0))
+        elapsed_ms += int(metrics.get("elapsed_ms", 0))
+
+    merged_result = dict(first.result)
+    merged_result["allocation_ids"] = list(seen_alloc_ids.keys())
+    merged_result["evidence_ids"] = list(seen_ev_ids.keys())
+    merged_result["budget_exhausted"] = budget_exhausted
+
+    merged_metrics = {
+        "schema_version": "1.0.0",
+        "run_id": first.metrics.get("run_id", merged_result.get("run_id", "")),
+        "explored": explored,
+        "pruned": pruned,
+        "elapsed_ms": elapsed_ms,
+    }
+    return type(first)(
+        run_id=first.run_id,
+        dataset_id=first.dataset_id,
+        snapshot_id=first.snapshot_id,
+        currency=first.currency,
+        result=merged_result,
+        metrics=merged_metrics,
+        afce_evidence=tuple(seen_afce_ev.values()),
+        identifier_associations=tuple(seen_id_assoc.values()),
+        lineage_ring_ids=lineage_ring_ids,
+        allocations=tuple(allocations),
+    )
+
+
 def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     output_path = pathlib.Path(args.output)
     if output_path.exists():
@@ -376,7 +442,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     )
     from stratum_worker.pipeline.ml_adapter import (
         GraphSAGEMLAdapter,
-        candidate_to_afce_inputs,
+        candidates_to_afce_inputs,
     )
     from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
 
@@ -403,35 +469,51 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         ml_adapter = GraphSAGEMLAdapter.from_checkpoint(loadable_ckpt)
     ml_output = ml_adapter.infer(snapshot, run_id=run_id)
 
-    afce_request, afce_config = candidate_to_afce_inputs(
+    candidate_pairs = candidates_to_afce_inputs(
         ml_output,
         run_id=run_id,
         observed_at=snapshot.as_of,
+        max_candidates=getattr(args, "max_candidates", 10),
     )
+    override: dict[str, Any] = {}
     if args.afce_config:
-        override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
-        if not isinstance(override, dict):
+        loaded_override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
+        if not isinstance(loaded_override, dict):
             raise ValueError("--afce-config must contain a JSON object.")
-        afce_config = {**afce_config, **override}
-    envelope = prepare_afce_envelope_payload(
-        snapshot=snapshot,
-        job_configuration={"afce_config": afce_config},
-    )
-    afce_snapshot = type(snapshot)(
-        dataset_id=snapshot.dataset_id,
-        dataset_version=snapshot.dataset_version,
-        snapshot_id=snapshot.snapshot_id,
-        as_of=snapshot.as_of,
-        currency=snapshot.currency,
-        payload=envelope,
-    )
+        override = loaded_override
+
     afce_adapter = SubprocessAFCEAdapter(cli_path=cli_binary)
-    afce_output = afce_adapter.run(afce_request, snapshot=afce_snapshot)
+    afce_outputs: list[Any] = []
+    primary_request: dict[str, Any] | None = None
+    primary_config: dict[str, Any] | None = None
+    primary_snapshot: Any = None
+
+    for afce_request, afce_config in candidate_pairs:
+        merged_config = {**afce_config, **override} if override else afce_config
+        envelope = prepare_afce_envelope_payload(
+            snapshot=snapshot,
+            job_configuration={"afce_config": merged_config},
+        )
+        afce_snapshot = type(snapshot)(
+            dataset_id=snapshot.dataset_id,
+            dataset_version=snapshot.dataset_version,
+            snapshot_id=snapshot.snapshot_id,
+            as_of=snapshot.as_of,
+            currency=snapshot.currency,
+            payload=envelope,
+        )
+        afce_outputs.append(afce_adapter.run(afce_request, snapshot=afce_snapshot))
+        if primary_request is None:
+            primary_request = afce_request
+            primary_config = merged_config
+            primary_snapshot = afce_snapshot
+
+    afce_output = aggregate_afce_outputs(afce_outputs)
 
     spectra_payload = build_spectra_payload(
-        snapshot=afce_snapshot,
-        afce_request=afce_request,
-        afce_config=afce_config,
+        snapshot=primary_snapshot,
+        afce_request=primary_request,
+        afce_config=primary_config,
         afce_output=afce_output,
     )
     spectra_snapshot = type(snapshot)(
@@ -512,6 +594,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--checkpoint", default=None)
     parser.add_argument("--cli-binary", default=None)
     parser.add_argument("--afce-config", default=None)
+    parser.add_argument("--max-candidates", type=int, default=10)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 
