@@ -3,7 +3,7 @@
  * at the replay cursor. Filters, highlights and layouts change what is drawn,
  * never the records behind it.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCase, useEvidence } from "@/api/queries";
 import { GraphFilters } from "@/components/controls/GraphFilters";
 import { EmptyState, ErrorState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
@@ -26,6 +26,8 @@ const NONE: string[] = [];
 
 export function NetworkExplorerView() {
   const { caseId, selection, mode, filters, setFilters, setExpanded } = useInvestigation();
+  // Opens on the candidate rings, in the Command Center's 2D ring look. Risk, Role and Flow stay one click away.
+  useEffect(() => useInvestigation.getState().setMode("cluster"), []);
   const { ringId, ring, isLoading, snapshotId, runId, runIsLater, asOf } = useCaseAtCursor();
   const { query, visible } = useVisibleTransactions();
   const [asTable, setAsTable] = useState(false);
@@ -142,6 +144,7 @@ export function NetworkExplorerView() {
                 fitKey={`${ringId}/${byTime}`}
                 onToggleExpand={toggleExpand}
                 label={`Ring ${ringId}`}
+                look="rings"
               />
             )}
             {graph.nodes.length === 0 && (

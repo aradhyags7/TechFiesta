@@ -253,3 +253,18 @@ test("a reviewer decision shows its audit event and never reaches the URL", asyn
   await expect(form.getByText("Synthetic: nothing was saved")).toBeVisible();
   await expect(page).toHaveURL(/\/investigations\?case_id=CASE-002$/);
 });
+
+test("opens on the candidate rings with a key, and hovering an account highlights it with a card", async ({ page }) => {
+  await page.goto("/explorer?case_id=CASE-001");
+  await expect(page.getByTestId("case-graph")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+  await expect(page.getByTestId("ring-key").locator('[data-ring="SYN-C1"]')).toContainText("Candidate ring A (suspected)");
+  const b = await page.locator('[data-account="B"]').boundingBox();
+  await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2);
+  const card = page.getByTestId("graph-hover-card");
+  await expect(card).toContainText("B");
+  await expect(card).toContainText("Candidate ring A (suspected) · SYN-C1");
+  await expect(card).toContainText("Supplied score");
+  await expect(card).toHaveCSS("backdrop-filter", /blur/); // translucent
+  await page.mouse.move(2, 2);
+  await expect(card).toHaveCount(0);
+});
