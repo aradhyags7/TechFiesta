@@ -33,6 +33,8 @@ interface Mock {
   snapshots?: () => unknown[];
   /** Counts /snapshots requests. */
   onSnapshots?: () => void;
+  /** The /events/generations items; default: generation 1. */
+  generations?: () => unknown[];
 }
 
 /** Answers every /api/v1 route as the backend does. Records event requests. */
@@ -56,6 +58,14 @@ async function mockApi(page: Page, mock: Mock) {
       return json(route, page1(mock.snapshots?.() ?? [snapshotRow]));
     }
     if (path === "/api/v1/rings") return json(route, page1([]));
+    if (path === "/api/v1/events/generations") {
+      return json(route, page1(mock.generations?.() ?? [{ generation: 1, run_id: "SYN-RUN-2", created_at: "2026-01-01T10:00:00Z" }]));
+    }
+    // Served since d2536bb: one bounded page for the newest snapshot's dataset.
+    if (path === "/api/v1/transactions") {
+      if (url.searchParams.get("dataset_id") !== "SYN-DS-1") return json(route, apiError("invalid_request", "Missing required query parameter 'dataset_id'"), 400);
+      return json(route, page1([tx("t1", "2026-01-01T09:00:00Z")]));
+    }
     return json(route, apiError("not_found", `Route '${path}' not found`), 404);
   });
   return eventRequests;
@@ -67,7 +77,7 @@ async function goLive(page: Page, generation: number | null) {
   await page.goto("/");
   await page.getByRole("group", { name: "Data source" }).waitFor({ timeout: 15_000 });
   await expect(page.getByRole("radio", { name: "Fixture" })).toBeChecked();
-  // No generation route exists yet (H-018): set what .env.local would.
+  // Pins the generation as VITE_STRATUM_REPLAY_GENERATION would; null asks GET /events/generations.
   await page.evaluate(async (g) => {
     const path = "/src/api/liveConfig.ts";
     const { liveConfig } = await import(/* @vite-ignore */ path);
@@ -80,14 +90,14 @@ async function goLive(page: Page, generation: number | null) {
 const footer = (page: Page) => page.getByRole("contentinfo", { name: "Playback controls" });
 const play = (page: Page) => footer(page).getByRole("button", { name: "Run live demo", exact: true }).click();
 
-test("fixture is the default; live mode shows Unavailable and no fixture records", async ({ page }) => {
+test("fixture is the default; live mode shows live records and no fixture records", async ({ page }) => {
   await mockApi(page, { events: () => sse("") });
   await goLive(page, 1);
   await expect(page.getByText("Synthetic fixture")).toHaveCount(0);
   await expect(page.getByText("SYN-CASE-1")).toBeVisible();
-  await expect(page.getByText("Transactions: not served by the API yet (awaiting Shrikar, H-018)").first()).toBeVisible();
+  // The one live transfer (two accounts), not the fixture's network.
+  await expect(page.getByText("2 accounts · 1 tx (loaded)")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("CASE-001")).toHaveCount(0);
-  await expect(page.getByText(/accounts · .* tx \(loaded\)/)).toHaveCount(0);
   await expect(footer(page).getByText("Speed and seek: Unavailable in live mode (no seek route yet, H-018)")).toBeVisible();
 });
 
@@ -148,12 +158,23 @@ test("an unusable /snapshots answer offers Try again, which asks once more", asy
   expect(asked).toBe(2);
 });
 
-test("without a server generation the stream is Unavailable and asks nothing", async ({ page }) => {
-  const requests = await mockApi(page, { events: () => sse("") });
+test("without a configured generation the stream asks the server, and opens nothing when it lists none", async ({ page }) => {
+  const requests = await mockApi(page, { events: () => sse(""), generations: () => [] });
   await goLive(page, null);
   await play(page);
-  await expect(page.getByText(/Unavailable: no server generation to replay/)).toBeVisible();
+  await expect(page.getByText("No server generations available to replay.").first()).toBeVisible({ timeout: 10_000 });
   expect(requests).toEqual([]);
+});
+
+test("without a configured generation the stream replays the newest one the server lists", async ({ page }) => {
+  const requests = await mockApi(page, {
+    events: () => sse(frame("e1", "2026-01-01T11:00:00Z", 3)),
+    generations: () => [1, 3, 2].map((generation) => ({ generation, run_id: "SYN-RUN-2", created_at: "2026-01-01T10:00:00Z" })),
+  });
+  await goLive(page, null);
+  await play(page);
+  await expect(footer(page).getByText("events: 1")).toBeVisible({ timeout: 10_000 });
+  expect(requests[0]).toBeNull();
 });
 
 test.describe("at 1920x1080", () => {
