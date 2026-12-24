@@ -193,6 +193,7 @@ class ReadAPIRouter:
                     dataset_id=dataset_id,
                     snapshot_id=params.get("snapshot_id"),
                     account_id=params.get("account_id"),
+                    transaction_ids=_csv_param(params, "ids") or None,
                     limit=limit,
                     cursor=params.get("cursor"),
                 )

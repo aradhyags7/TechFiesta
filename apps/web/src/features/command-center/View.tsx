@@ -26,7 +26,8 @@ import { EmptyState, ErrorState, LoadingState, Missing, ProvenanceBadge, StreamN
 const Ring3D = lazy(() => import("@/visualization/graph/ring3d/Ring3D"));
 
 export function CommandCenterView() {
-  const { query, visible, asOf } = useVisibleTransactions();
+  const [txCursor, setTxCursor] = useState<string | undefined>(undefined);
+  const { query, visible, asOf } = useVisibleTransactions(txCursor);
   const recent = usePlayback((s) => s.events);
   const mode = useInvestigation((s) => s.mode);
   const setMode = useInvestigation((s) => s.setMode);
@@ -79,6 +80,33 @@ export function CommandCenterView() {
           title="Live network"
           actions={
             <>
+              {getSource().mode === "live" && (
+                <div className="flex items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!getSource().getNextTransactionsCursor?.() || query.isFetching}
+                    title="Load the next 100 transactions from the live database"
+                    onClick={() => {
+                      const next = getSource().getNextTransactionsCursor?.();
+                      if (next) setTxCursor(next);
+                    }}
+                  >
+                    Next 100
+                  </Button>
+                  {txCursor && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={query.isFetching}
+                      title="Return to the first 100 transactions"
+                      onClick={() => setTxCursor(undefined)}
+                    >
+                      Reset
+                    </Button>
+                  )}
+                </div>
+              )}
               {getSource().mode === "fixture" && <ProvenanceBadge kind="synthetic" />}
               {/* A count only of what loaded: never 0 for transactions that could not be had. */}
               {query.isSuccess && <ProvenanceBadge kind="observed">{`${graph.nodes.length} accounts · ${graph.edges.length} tx (loaded)`}</ProvenanceBadge>}

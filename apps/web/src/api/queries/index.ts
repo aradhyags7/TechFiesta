@@ -24,8 +24,11 @@ export const afceQuery = (runId: string) =>
 /** A run with no metrics is cached as null: missing, not an error. */
 export const searchMetricsQuery = (runId: string) =>
   queryOptions({ queryKey: qk.searchMetrics(runId), queryFn: async () => (await src().getSearchMetrics(runId)) ?? null });
-export const transactionsQuery = (asOf?: string) =>
-  queryOptions({ queryKey: qk.transactions(asOf), queryFn: () => src().listTransactions({ asOf }) });
+export const transactionsQuery = (asOf?: string, cursor?: string) =>
+  queryOptions({
+    queryKey: [...qk.transactions(asOf), cursor ?? null] as const,
+    queryFn: () => src().listTransactions({ asOf, cursor }),
+  });
 export const rolesQuery = (ringId: string, snapshotId: string) =>
   queryOptions({ queryKey: qk.roles(ringId, snapshotId), queryFn: () => src().listAccountRoles(ringId, snapshotId) });
 export const evidenceQuery = (ids: string[]) =>
@@ -45,7 +48,7 @@ export const groundTruthQuery = (scenarioId: string) =>
 
 export const useScenario = () => useQuery({ queryKey: qk.scenario(), queryFn: () => src().getScenario() });
 export const useSnapshots = () => useQuery(snapshotsQuery());
-export const useTransactions = (asOf?: string) => useQuery(transactionsQuery(asOf));
+export const useTransactions = (asOf?: string, cursor?: string) => useQuery(transactionsQuery(asOf, cursor));
 export const useCases = () => useQuery(casesQuery());
 export const useCase = (caseId: string | null) =>
   useQuery({ ...caseQuery(caseId ?? ""), enabled: !!caseId });

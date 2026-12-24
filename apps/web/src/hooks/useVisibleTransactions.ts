@@ -9,8 +9,8 @@ import { usePlayback } from "@/stores/playback";
 /** While playing, views catch up with the cursor this often instead of on every event. */
 const REFRESH_MS = 200;
 
-export function useVisibleTransactions() {
-  const query = useTransactions();
+export function useVisibleTransactions(txCursor?: string) {
+  const query = useTransactions(undefined, txCursor);
   const status = usePlayback((s) => s.status);
   const asOf = useReplayCursor();
   const visible = useMemo(() => {

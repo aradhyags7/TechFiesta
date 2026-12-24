@@ -73,6 +73,7 @@ def materialize_live_case_records(
     risk_scores: list[dict[str, Any]],
     model_version: str,
     candidate: dict[str, Any] | None = None,
+    extra_candidates: list[dict[str, Any]] | None = None,
     status: str = "open",
 ) -> dict[str, Any]:
     """Insert minimal live-UI records derived strictly from real pipeline outputs.
@@ -80,17 +81,23 @@ def materialize_live_case_records(
     Preserves zero-evidence outcomes honestly: an empty ``evidence_ids`` list is
     stored as ``[]`` and never replaced with synthetic placeholders.
     """
+    all_candidates: list[dict[str, Any]] = []
+    seen_ring_ids: set[str] = set()
+    for cand in [candidate, *(extra_candidates or [])]:
+        if cand is not None and cand.get("ring_id") and cand["ring_id"] not in seen_ring_ids:
+            seen_ring_ids.add(cand["ring_id"])
+            all_candidates.append(cand)
     unique_rings = list(dict.fromkeys(r for r in ring_ids if r))
     unique_evidence = list(dict.fromkeys(e for e in evidence_ids if e))
 
     with conn:
-        if candidate is not None:
+        for cand in all_candidates:
             conn.execute(
                 """INSERT OR IGNORE INTO candidate_rings
                    (dataset_id, snapshot_id, run_id, currency, ring_id, account_ids_json, score)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (dataset_id, snapshot_id, run_id, currency, candidate["ring_id"],
-                 json.dumps(candidate["account_ids"]), candidate["score"]),
+                (dataset_id, snapshot_id, run_id, currency, cand["ring_id"],
+                 json.dumps(cand["account_ids"]), cand["score"]),
             )
         conn.execute(
             """
@@ -590,6 +597,11 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         risk_scores = list(getattr(ml_output, "risk_scores", None) or [])
         model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
 
+        extra_candidates = (
+            [cfg["candidate"] for _, cfg in candidate_pairs if cfg.get("candidate")]
+            if getattr(args, "persist_all_candidates", False)
+            else None
+        )
         summary = materialize_live_case_records(
             conn,
             dataset_id=snapshot.dataset_id,
@@ -600,6 +612,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             case_id=args.case_id or f"CASE-{args.snapshot_id}",
             ring_ids=ring_ids,
             candidate=candidate,
+            extra_candidates=extra_candidates,
             evidence_ids=evidence_ids,
             risk_scores=risk_scores,
             model_version=model_version,
@@ -642,6 +655,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--afce-config", default=None)
     parser.add_argument("--seed-transaction-id", help="Investigate a visible receipt into a Leiden candidate")
     parser.add_argument("--max-candidates", type=int, default=10)
+    parser.add_argument("--persist-all-candidates", action="store_true")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 
