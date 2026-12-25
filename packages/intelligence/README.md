@@ -278,6 +278,27 @@ with its snapshot for investigation. Use `result.assessments` for explanations,
 uncertainty, exposure ratios and supporting transactions, and `result.spectra`
 for the original candidate score, snapshot and reconstruction details.
 
+### Export coded Aegis reasons (H-011)
+
+Call `result.review_handoff(evidence=evidence_records)` or add
+`--include-reasons` to the fixture command. The proposed handoff returns
+`assessments` with the existing v1 records and `explanations` with coded
+reasons for the same rows. Within the snapshot, join on `run_id`,
+`account_id` and `currency`. Each explanation also includes the snapshot,
+ring, cutoff and preliminary outlook.
+
+Reasons and uncertainties are arrays of `{code, text}` objects. For
+example, `{"code": "forwarding_unknown", "text": "No verified forwarding
+links. Forwarding is unknown."}` belongs in `uncertainties`. Use codes for
+logic and text for display. An empty array means no indicators were supplied
+in that category. A snapshot without an assessed reconstruction returns
+`{"assessments": [], "explanations": []}`. Both arrays are available only
+after the same evidence validation used for the v1 assessments.
+
+The worker can carry the explanations alongside its v1 assessments.
+Backend and workstation consumers need to review the transport before
+exposing reasons in the live view.
+
 ## Prepare historical snapshots for Chronos
 
 Pass v1 transaction records from one dataset and v1 snapshot records to
