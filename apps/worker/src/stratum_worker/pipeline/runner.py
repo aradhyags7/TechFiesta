@@ -48,21 +48,71 @@ class PipelineInvestigationRunner(InvestigationRunner):
         self._event_publisher = event_publisher
         self._daily_window_policy_path = daily_window_policy_path
 
+    def _emit_stage(
+        self,
+        stage: str,
+        status: str,
+        *,
+        run_id: str,
+        dataset_id: str,
+        snapshot_id: str,
+        case_id: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        if self._event_publisher is None:
+            return
+        publish = getattr(self._event_publisher, "publish_stage", None)
+        if publish is None:
+            return
+        payload: dict[str, object] = {
+            "stage": stage,
+            "status": status,
+            "run_id": run_id,
+            "dataset_id": dataset_id,
+            "snapshot_id": snapshot_id,
+        }
+        if case_id:
+            payload["case_id"] = case_id
+        if error:
+            payload["error"] = error
+        publish(payload)
+
     def run(self, request: WorkerJobRequest) -> InvestigationResult:
         run_id = request.configuration.get("run_id") or f"run-{request.job_id}"
+        case_id = request.configuration.get("case_id")
         if not isinstance(run_id, str) or not run_id.strip():
             raise InvalidJobConfigError("configuration.run_id must be a non-empty string")
 
+        self._emit_stage(
+            "ingestion", "started",
+            run_id=run_id, dataset_id=request.dataset_id,
+            snapshot_id=request.snapshot_id, case_id=case_id,
+        )
         try:
             snapshot = self._dataset_loader.load(
                 dataset_id=request.dataset_id,
                 dataset_version=request.dataset_version,
                 snapshot_id=request.snapshot_id,
             )
-        except MissingDatasetError:
+        except MissingDatasetError as exc:
+            self._emit_stage(
+                "ingestion", "failed",
+                run_id=run_id, dataset_id=request.dataset_id,
+                snapshot_id=request.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise
         except Exception as exc:
+            self._emit_stage(
+                "ingestion", "failed",
+                run_id=run_id, dataset_id=request.dataset_id,
+                snapshot_id=request.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise MissingDatasetError(f"Failed to load snapshot '{request.snapshot_id}': {exc}") from exc
+        self._emit_stage(
+            "ingestion", "succeeded",
+            run_id=run_id, dataset_id=request.dataset_id,
+            snapshot_id=request.snapshot_id, case_id=case_id,
+        )
 
         if (
             snapshot.dataset_id != request.dataset_id
@@ -79,6 +129,11 @@ class PipelineInvestigationRunner(InvestigationRunner):
             else None
         )
 
+        self._emit_stage(
+            "scoring", "started",
+            run_id=run_id, dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id, case_id=case_id,
+        )
         try:
             if policy is not None:
                 ml_output = self._ml_adapter.infer(
@@ -88,10 +143,25 @@ class PipelineInvestigationRunner(InvestigationRunner):
                 )
             else:
                 ml_output = self._ml_adapter.infer(snapshot, run_id=run_id)
-        except MLInferenceError:
+        except MLInferenceError as exc:
+            self._emit_stage(
+                "scoring", "failed",
+                run_id=run_id, dataset_id=snapshot.dataset_id,
+                snapshot_id=snapshot.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise
         except Exception as exc:
+            self._emit_stage(
+                "scoring", "failed",
+                run_id=run_id, dataset_id=snapshot.dataset_id,
+                snapshot_id=snapshot.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise MLInferenceError(f"ML inference failed: {exc}") from exc
+        self._emit_stage(
+            "scoring", "succeeded",
+            run_id=run_id, dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id, case_id=case_id,
+        )
 
         if "afce_config" in request.configuration:
             job_cfg = dict(request.configuration)

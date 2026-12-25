@@ -102,6 +102,58 @@ class Phase4WorkerE2ETests(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_stage_progress_events_emitted_in_order(self) -> None:
+        events: list[dict[str, object]] = []
+
+        class _Publisher:
+            def publish_stage(self, payload: dict[str, object]) -> None:
+                events.append(payload)
+
+            def publish(self, **kwargs: object) -> None:
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect(str(pathlib.Path(tmp) / "sse_stage.db"))
+            apply_migrations(conn)
+            try:
+                runner = PipelineInvestigationRunner(
+                    dataset_loader=SimulationDatasetLoader(
+                        scenario_id="fan-in", seed=21, account_count=8, event_count=10
+                    ),
+                    ml_adapter=_RecordingML(),
+                    afce_adapter=_StubAFCE(),
+                    intelligence_adapter=_StubIntelligence(),
+                    persistence_adapter=SQLiteLineagePersistenceAdapter(conn),
+                    event_publisher=_Publisher(),
+                )
+                runner.run(
+                    WorkerJobRequest(
+                        schema_version="1.0.0",
+                        job_id="run-stage-1",
+                        dataset_id="ds-stage",
+                        dataset_version="v1",
+                        snapshot_id="snap-stage-1",
+                        configuration={"run_id": "run-stage-1", "case_id": "CASE-stage-1"},
+                    )
+                )
+                pairs = [(e["stage"], e["status"]) for e in events]
+                self.assertEqual(
+                    pairs,
+                    [
+                        ("ingestion", "started"),
+                        ("ingestion", "succeeded"),
+                        ("scoring", "started"),
+                        ("scoring", "succeeded"),
+                    ],
+                )
+                for e in events:
+                    self.assertEqual(e["run_id"], "run-stage-1")
+                    self.assertEqual(e["dataset_id"], "ds-stage")
+                    self.assertEqual(e["snapshot_id"], "snap-stage-1")
+                    self.assertEqual(e["case_id"], "CASE-stage-1")
+            finally:
+                conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()
