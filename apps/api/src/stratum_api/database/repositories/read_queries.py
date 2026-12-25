@@ -784,3 +784,200 @@ class ReadQueryRepository:
             "as_of": cutoff,
             "items": totals,
         }
+
+    def _require_dataset_snapshot(self, dataset_id: str, snapshot_id: str) -> str:
+        if not isinstance(dataset_id, str) or not dataset_id.strip():
+            raise ValueError("Missing required query parameter 'dataset_id'")
+        if not isinstance(snapshot_id, str) or not snapshot_id.strip():
+            raise ValueError("Missing required query parameter 'snapshot_id'")
+        ds_row = self._conn.execute(
+            "SELECT 1 FROM datasets WHERE dataset_id = ?", (dataset_id.strip(),)
+        ).fetchone()
+        if ds_row is None:
+            raise LookupError(f"Dataset '{dataset_id.strip()}' not found")
+        snap_row = self._conn.execute(
+            "SELECT as_of FROM snapshots WHERE dataset_id = ? AND snapshot_id = ?",
+            (dataset_id.strip(), snapshot_id.strip()),
+        ).fetchone()
+        if snap_row is None:
+            raise LookupError(
+                f"Snapshot '{snapshot_id.strip()}' not found in dataset '{dataset_id.strip()}'"
+            )
+        return str(snap_row[0])
+
+    def list_accounts(
+        self,
+        *,
+        dataset_id: str,
+        snapshot_id: str,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """List distinct accounts visible at ``snapshot_id`` with keyset pagination."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 200:
+            raise ValueError("Query parameter 'limit' must be an integer between 1 and 200")
+        cutoff = self._require_dataset_snapshot(dataset_id, snapshot_id)
+        after_id: str | None = None
+        if cursor:
+            after_id = cursor
+        sql = (
+            "SELECT account_id FROM ("
+            "  SELECT source_account_id AS account_id FROM transactions "
+            "  WHERE dataset_id = ? AND timestamp <= ? "
+            "  UNION "
+            "  SELECT destination_account_id AS account_id FROM transactions "
+            "  WHERE dataset_id = ? AND timestamp <= ?"
+            ")"
+            + (" WHERE account_id > ?" if after_id is not None else "")
+            + " ORDER BY account_id ASC LIMIT ?"
+        )
+        params: list[Any] = [dataset_id, cutoff, dataset_id, cutoff]
+        if after_id is not None:
+            params.append(after_id)
+        params.append(limit + 1)
+        rows = self._conn.execute(sql, params).fetchall()
+        has_more = len(rows) > limit
+        page = rows[:limit]
+        items = [
+            {
+                "schema_version": "1.0.0",
+                "dataset_id": dataset_id,
+                "snapshot_id": snapshot_id,
+                "account_id": str(r[0]),
+            }
+            for r in page
+        ]
+        next_cursor = str(page[-1][0]) if has_more and page else None
+        return items, next_cursor
+
+    def get_account_detail(
+        self,
+        *,
+        account_id: str,
+        dataset_id: str,
+        snapshot_id: str,
+    ) -> dict[str, Any]:
+        """Return persisted risk score, role, and per-currency tx aggregates for one account."""
+        cutoff = self._require_dataset_snapshot(dataset_id, snapshot_id)
+        tx_rows = self._conn.execute(
+            "SELECT currency, "
+            "  SUM(CASE WHEN destination_account_id = ? THEN 1 ELSE 0 END), "
+            "  SUM(CASE WHEN destination_account_id = ? THEN amount_minor ELSE 0 END), "
+            "  SUM(CASE WHEN source_account_id = ? THEN 1 ELSE 0 END), "
+            "  SUM(CASE WHEN source_account_id = ? THEN amount_minor ELSE 0 END) "
+            "FROM transactions "
+            "WHERE dataset_id = ? AND timestamp <= ? "
+            "  AND (source_account_id = ? OR destination_account_id = ?) "
+            "GROUP BY currency ORDER BY currency ASC",
+            (account_id, account_id, account_id, account_id, dataset_id, cutoff, account_id, account_id),
+        ).fetchall()
+
+        rs_row = self._conn.execute(
+            "SELECT score_id, model_version, score, as_of FROM risk_scores "
+            "WHERE dataset_id = ? AND snapshot_id = ? AND account_id = ? LIMIT 1",
+            (dataset_id, snapshot_id, account_id),
+        ).fetchone()
+        role_row = self._conn.execute(
+            "SELECT ring_id, role, confidence FROM account_roles "
+            "WHERE dataset_id = ? AND snapshot_id = ? AND account_id = ? LIMIT 1",
+            (dataset_id, snapshot_id, account_id),
+        ).fetchone()
+
+        if not tx_rows and rs_row is None and role_row is None:
+            raise LookupError(
+                f"Account '{account_id}' not found in dataset '{dataset_id}' at snapshot '{snapshot_id}'"
+            )
+
+        activity_by_currency = [
+            {
+                "currency": str(r[0]),
+                "incoming_count": int(r[1] or 0),
+                "incoming_amount_minor": int(r[2] or 0),
+                "outgoing_count": int(r[3] or 0),
+                "outgoing_amount_minor": int(r[4] or 0),
+            }
+            for r in tx_rows
+        ]
+        return {
+            "schema_version": "1.0.0",
+            "dataset_id": dataset_id,
+            "snapshot_id": snapshot_id,
+            "as_of": cutoff,
+            "account_id": account_id,
+            "risk_score": (
+                {
+                    "score_id": rs_row[0],
+                    "model_version": rs_row[1],
+                    "score": float(rs_row[2]),
+                    "as_of": rs_row[3],
+                }
+                if rs_row is not None
+                else None
+            ),
+            "account_role": (
+                {
+                    "ring_id": role_row[0],
+                    "role": role_row[1],
+                    "confidence": float(role_row[2]),
+                }
+                if role_row is not None
+                else None
+            ),
+            "activity_by_currency": activity_by_currency,
+        }
+
+    def list_account_counterparties(
+        self,
+        *,
+        account_id: str,
+        dataset_id: str,
+        snapshot_id: str,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Return deduplicated counterparties with per-currency in/out totals."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 200:
+            raise ValueError("Query parameter 'limit' must be an integer between 1 and 200")
+        # Ensures 404 for unknown/absent accounts.
+        self.get_account_detail(
+            account_id=account_id, dataset_id=dataset_id, snapshot_id=snapshot_id
+        )
+        cutoff = self._require_dataset_snapshot(dataset_id, snapshot_id)
+        rows = self._conn.execute(
+            "SELECT counterparty_id, currency, "
+            "  SUM(in_cnt), SUM(in_amt), SUM(out_cnt), SUM(out_amt) "
+            "FROM ("
+            "  SELECT source_account_id AS counterparty_id, currency, 1 AS in_cnt, amount_minor AS in_amt, 0 AS out_cnt, 0 AS out_amt "
+            "  FROM transactions WHERE dataset_id = ? AND timestamp <= ? AND destination_account_id = ? AND source_account_id != ? "
+            "  UNION ALL "
+            "  SELECT destination_account_id AS counterparty_id, currency, 0 AS in_cnt, 0 AS in_amt, 1 AS out_cnt, amount_minor AS out_amt "
+            "  FROM transactions WHERE dataset_id = ? AND timestamp <= ? AND source_account_id = ? AND destination_account_id != ?"
+            ") "
+            "GROUP BY counterparty_id, currency "
+            + ("HAVING counterparty_id > ? " if cursor else "")
+            + "ORDER BY counterparty_id ASC, currency ASC LIMIT ?",
+            (
+                [dataset_id, cutoff, account_id, account_id, dataset_id, cutoff, account_id, account_id]
+                + ([cursor] if cursor else [])
+                + [limit + 1]
+            ),
+        ).fetchall()
+        has_more = len(rows) > limit
+        page = rows[:limit]
+        items = [
+            {
+                "schema_version": "1.0.0",
+                "dataset_id": dataset_id,
+                "snapshot_id": snapshot_id,
+                "account_id": account_id,
+                "counterparty_id": str(r[0]),
+                "currency": str(r[1]),
+                "incoming_count": int(r[2] or 0),
+                "incoming_amount_minor": int(r[3] or 0),
+                "outgoing_count": int(r[4] or 0),
+                "outgoing_amount_minor": int(r[5] or 0),
+            }
+            for r in page
+        ]
+        next_cursor = str(page[-1][0]) if has_more and page else None
+        return items, next_cursor

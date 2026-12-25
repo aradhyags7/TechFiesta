@@ -207,6 +207,39 @@ class ReadAPIRouter:
                     snapshot_id=params.get("snapshot_id"),
                 )
 
+            if parts == ["accounts"]:
+                dataset_id = params.get("dataset_id", "").strip()
+                snapshot_id = params.get("snapshot_id", "").strip()
+                if not dataset_id or not snapshot_id:
+                    return _error(400, "invalid_request", "Query parameters 'dataset_id' and 'snapshot_id' are required")
+                raw_limit = params.get("limit")
+                limit = 50 if raw_limit is None or raw_limit == "" else int(raw_limit)
+                items, next_cursor = self._repo.list_accounts(
+                    dataset_id=dataset_id, snapshot_id=snapshot_id, limit=limit, cursor=params.get("cursor")
+                )
+                return _paginated(items, next_cursor)
+
+            if len(parts) == 2 and parts[0] == "accounts":
+                dataset_id = params.get("dataset_id", "").strip()
+                snapshot_id = params.get("snapshot_id", "").strip()
+                if not dataset_id or not snapshot_id:
+                    return _error(400, "invalid_request", "Query parameters 'dataset_id' and 'snapshot_id' are required")
+                return 200, self._repo.get_account_detail(
+                    account_id=parts[1], dataset_id=dataset_id, snapshot_id=snapshot_id
+                )
+
+            if len(parts) == 3 and parts[0] == "accounts" and parts[2] == "counterparties":
+                dataset_id = params.get("dataset_id", "").strip()
+                snapshot_id = params.get("snapshot_id", "").strip()
+                if not dataset_id or not snapshot_id:
+                    return _error(400, "invalid_request", "Query parameters 'dataset_id' and 'snapshot_id' are required")
+                raw_limit = params.get("limit")
+                limit = 50 if raw_limit is None or raw_limit == "" else int(raw_limit)
+                items, next_cursor = self._repo.list_account_counterparties(
+                    account_id=parts[1], dataset_id=dataset_id, snapshot_id=snapshot_id, limit=limit, cursor=params.get("cursor")
+                )
+                return _paginated(items, next_cursor)
+
             if parts == ["transactions"]:
                 dataset_id = params.get("dataset_id", "").strip()
                 if not dataset_id:
