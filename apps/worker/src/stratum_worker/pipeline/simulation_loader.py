@@ -55,7 +55,7 @@ class SimulationDatasetLoader(DatasetLoader):
         self._seed = seed
         self._account_count = account_count
         self._event_count = event_count
-        self._start_time = start_time or dt.datetime(2026, 1, 1, 0, 0, 0, tzinfo=dt.timezone.utc)
+        self._start_time = start_time or dt.datetime(2026, 1, 21, 0, 0, 0, tzinfo=dt.timezone.utc)
         self._currency = currency
 
     def load(
