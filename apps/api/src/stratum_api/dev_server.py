@@ -113,13 +113,41 @@ def make_thread_safe_wsgi_app(
     return app
 
 
+DATASET_CHECKPOINTS: dict[str, str] = {
+    "sim-live-demo": "sim-live-demo-graphsage-v1.pt",
+    "amlsim-24k": "amlsim-24k-graphsage-std-v1.pt",
+}
+
+
+def resolve_checkpoint_path(
+    dataset_id: str,
+    *,
+    models_dir: str | pathlib.Path | None = None,
+) -> pathlib.Path:
+    """Resolve the explicit GraphSAGE checkpoint path for a known dataset_id."""
+    import os
+
+    filename = DATASET_CHECKPOINTS.get(dataset_id)
+    if filename is None:
+        raise ValueError(
+            f"No GraphSAGE checkpoint configured for dataset_id {dataset_id!r}. "
+            f"Supported datasets: {sorted(DATASET_CHECKPOINTS)}"
+        )
+    base = (
+        pathlib.Path(models_dir)
+        if models_dir is not None
+        else (pathlib.Path(os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home())) / "STRATUM" / "models")
+    )
+    return base / filename
+
+
 def build_default_runner_factory(
     *,
     checkpoint_path: str | pathlib.Path | None = None,
     cli_path: str | pathlib.Path | None = None,
+    dataset_id: str = "sim-live-demo",
 ) -> Callable[[sqlite3.Connection], Any]:
     """Construct a real ``PipelineInvestigationRunner`` factory for ``--enable-worker``."""
-    import os
     from stratum_worker.pipeline.adapters import SubprocessAFCEAdapter
     from stratum_worker.pipeline.afce_input import default_daily_window_policy_path
     from stratum_worker.pipeline.intelligence_adapter import StratumIntelligenceAdapter
@@ -128,10 +156,10 @@ def build_default_runner_factory(
     from stratum_worker.pipeline.runner import PipelineInvestigationRunner
     from stratum_worker.pipeline.simulation_loader import SimulationDatasetLoader
 
-    local_base = pathlib.Path(os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home())) / "STRATUM"
-    ckpt = pathlib.Path(
-        checkpoint_path
-        or (local_base / "models" / "amlsim-24k-graphsage-std-v1.pt")
+    ckpt = (
+        pathlib.Path(checkpoint_path)
+        if checkpoint_path is not None
+        else resolve_checkpoint_path(dataset_id)
     )
     cli = pathlib.Path(
         cli_path

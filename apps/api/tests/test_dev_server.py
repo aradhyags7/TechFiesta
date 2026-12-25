@@ -73,3 +73,15 @@ def test_optional_worker_lifecycle(tmp_path: pathlib.Path) -> None:
     assert worker is not None and worker.is_running
     worker.stop()
     assert not worker.is_running
+
+
+def test_resolve_checkpoint_path_explicit_selection() -> None:
+    import pytest
+    from stratum_api.dev_server import resolve_checkpoint_path
+
+    sim_path = resolve_checkpoint_path("sim-live-demo", models_dir="M:/models")
+    aml_path = resolve_checkpoint_path("amlsim-24k", models_dir="M:/models")
+    assert sim_path.name == "sim-live-demo-graphsage-v1.pt"
+    assert aml_path.name == "amlsim-24k-graphsage-std-v1.pt"
+    with pytest.raises(ValueError, match="No GraphSAGE checkpoint configured"):
+        resolve_checkpoint_path("unknown-dataset", models_dir="M:/models")
