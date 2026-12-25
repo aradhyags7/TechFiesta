@@ -92,6 +92,36 @@ the median is the earliest duration at which at least half the matched
 amount has accumulated. The linked amounts must fit within both allocation
 capacities across all matches in the run.
 
+### Consume ordered native AFCE paths
+
+Pass the original v1 Spectra payload and the native v4 manifest for each
+selected AFCE run. `NativeManifest` pairs the worker-supplied manifest with
+its original digest for provenance.
+
+```python
+from stratum_intelligence.spectra.native_paths import NativeManifest
+from stratum_intelligence.spectra.pipeline import run_spectra
+
+spectra = run_spectra(
+    payload,
+    native_manifests=[NativeManifest(native_manifest, manifest_sha256)],
+)
+```
+
+`spectra.native_paths` keeps every lead and the transaction IDs in each path
+in native order. A path entry such as `[["z-in", "a-out"], 50]` attributes
+50 minor units to that directed sequence. Evidence transaction lists can
+be in a different order. The reader checks the snapshot, run, currency,
+transfer direction, and agreement between the paths and native transitions.
+For each currency, only its rank-one lead may contribute holding links, and
+its amounts and evidence ID must agree with the published AFCE result.
+Competing leads remain separate for review. The digest is carried through
+as a source reference supplied by the worker.
+
+Leave `native_manifests` empty when the worker has no manifest. Manual
+holding links remain supported for other runs. The worker needs to supply
+the manifest and digest before this path can run in the live integration.
+
 ## Propose Spectra roles
 
 Call `stratum_intelligence.spectra.role_rules.propose_roles(inputs)` with the

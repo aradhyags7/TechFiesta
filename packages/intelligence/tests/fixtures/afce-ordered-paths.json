@@ -1,0 +1,33 @@
+{
+  "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "manifest": {
+    "context": {
+      "adapter_version": 4, "dataset_id": "synthetic-01", "graph_id": "graph-01",
+      "snapshot_id": "snap-01", "ring_id": "ring-01", "run_id": "run-01",
+      "as_of": "2026-01-01T10:05:00Z"
+    },
+    "leads": [
+      {
+        "hypothesis_id": "winner",
+        "support": {
+          "currency": "INR", "rank": 1,
+          "transitions": [
+            {"from": "z-in", "to": "a-out", "amount_minor": 50},
+            {"from": "z-in", "to": "b-out", "amount_minor": 25}
+          ]
+        },
+        "paths": [[["z-in", "a-out"], 50], [["z-in", "b-out"], 25]],
+        "evidence": {"schema_version": "1.0.0", "run_id": "run-01", "evidence_id": "ev-01", "observed_at": "2026-01-01T10:05:00Z", "transaction_ids": ["a-out", "b-out", "z-in"]}
+      },
+      {
+        "hypothesis_id": "alternative",
+        "support": {
+          "currency": "INR", "rank": 2,
+          "transitions": [{"from": "z-in", "to": "c-out", "amount_minor": 40}]
+        },
+        "paths": [[["z-in", "c-out"], 40]],
+        "evidence": {"schema_version": "1.0.0", "run_id": "run-01", "evidence_id": "ev-alternative", "observed_at": "2026-01-01T10:05:00Z", "transaction_ids": ["c-out", "z-in"]}
+      }
+    ]
+  }
+}

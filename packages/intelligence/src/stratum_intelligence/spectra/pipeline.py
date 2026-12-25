@@ -11,6 +11,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator, ValidationError
 
 from .inputs import Record, SpectraInputs, load_spectra_inputs
+from .native_paths import NativeManifest, NativeRunPaths, resolve_native_paths
 from .role_rules import RoleProposal, propose_roles
 from .temporal import HoldingLink
 
@@ -44,6 +45,7 @@ class SpectraResult:
     inputs: SpectraInputs
     proposals: dict[str, RoleProposal]
     holding_links: tuple[HoldingLink, ...] = ()
+    native_paths: tuple[NativeRunPaths, ...] = ()
 
     def account_roles(self) -> list[dict[str, str | float]]:
         validator = _validator("intelligence/account-role")
@@ -64,7 +66,7 @@ class SpectraResult:
 
 
 def run_spectra(
-    payload: Record, *, holding_links: Iterable[HoldingLink] = ()
+    payload: Record, *, holding_links: Iterable[HoldingLink] = (), native_manifests: Iterable[NativeManifest] = (),
 ) -> SpectraResult:
     """Validate the fixture records, check references and propose roles."""
     fields = SINGLE_RECORDS.keys() | RECORD_LISTS.keys()
@@ -83,8 +85,15 @@ def run_spectra(
 
     inputs = load_spectra_inputs(**payload)
     links = tuple(holding_links)
+    native_paths = tuple(resolve_native_paths(inputs, source) for source in native_manifests)
+    native_run_ids = {item.run_id for item in native_paths}
+    if len(native_run_ids) != len(native_paths):
+        raise ValueError("duplicate native AFCE manifest for one run")
+    if any(link.run_id in native_run_ids for link in links):
+        raise ValueError("holding links and a native AFCE manifest cannot both supply the same run")
+    links += tuple(link for item in native_paths for link in item.holding_links)
     proposals = propose_roles(inputs, holding_links=links)
-    return SpectraResult(inputs, proposals, links)
+    return SpectraResult(inputs, proposals, links, native_paths)
 
 
 def main() -> None:
