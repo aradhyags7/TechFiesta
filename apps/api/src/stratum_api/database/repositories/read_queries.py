@@ -721,3 +721,66 @@ class ReadQueryRepository:
             ).encode("utf-8")
             next_cursor = base64.urlsafe_b64encode(token).decode("ascii").rstrip("=")
         return items, next_cursor
+
+    def get_activity_totals(
+        self,
+        *,
+        dataset_id: str,
+        snapshot_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Aggregate transaction counts, integer minor amounts, and timestamps per currency."""
+        if not isinstance(dataset_id, str) or not dataset_id.strip():
+            raise ValueError("Missing required query parameter 'dataset_id'")
+        dataset_id = dataset_id.strip()
+
+        ds_row = self._conn.execute(
+            "SELECT 1 FROM datasets WHERE dataset_id = ?", (dataset_id,)
+        ).fetchone()
+        if ds_row is None:
+            raise LookupError(f"Dataset '{dataset_id}' not found")
+
+        cutoff: str | None = None
+        if snapshot_id is not None:
+            snapshot_id = snapshot_id.strip() or None
+        if snapshot_id is not None:
+            snap_row = self._conn.execute(
+                "SELECT as_of FROM snapshots WHERE dataset_id = ? AND snapshot_id = ?",
+                (dataset_id, snapshot_id),
+            ).fetchone()
+            if snap_row is None:
+                raise LookupError(
+                    f"Snapshot '{snapshot_id}' not found in dataset '{dataset_id}'"
+                )
+            cutoff = str(snap_row[0])
+
+        clauses = ["dataset_id = ?"]
+        params: list[Any] = [dataset_id]
+        if cutoff is not None:
+            clauses.append("timestamp <= ?")
+            params.append(cutoff)
+
+        rows = self._conn.execute(
+            "SELECT currency, COUNT(*), SUM(amount_minor), MIN(timestamp), MAX(timestamp) "
+            "FROM transactions WHERE "
+            + " AND ".join(clauses)
+            + " GROUP BY currency ORDER BY currency ASC",
+            params,
+        ).fetchall()
+
+        totals = [
+            {
+                "currency": row[0],
+                "transaction_count": int(row[1]),
+                "total_amount_minor": int(row[2]),
+                "min_timestamp": row[3],
+                "max_timestamp": row[4],
+            }
+            for row in rows
+        ]
+        return {
+            "schema_version": "1.0.0",
+            "dataset_id": dataset_id,
+            "snapshot_id": snapshot_id,
+            "as_of": cutoff,
+            "items": totals,
+        }

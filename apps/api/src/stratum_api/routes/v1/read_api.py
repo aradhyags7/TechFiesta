@@ -198,6 +198,15 @@ class ReadAPIRouter:
                 )
                 return _paginated(items, next_cursor)
 
+            if parts == ["activity", "totals"]:
+                dataset_id = params.get("dataset_id", "").strip()
+                if not dataset_id:
+                    return _error(400, "invalid_request", "Missing required query parameter 'dataset_id'")
+                return 200, self._repo.get_activity_totals(
+                    dataset_id=dataset_id,
+                    snapshot_id=params.get("snapshot_id"),
+                )
+
             if parts == ["transactions"]:
                 dataset_id = params.get("dataset_id", "").strip()
                 if not dataset_id:
