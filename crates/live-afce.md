@@ -2,8 +2,9 @@
 
 This check exercises the native stage of Run Live Demo. It calls the
 compiled simulator, ML seed selector, worker subprocess adapter, PyO3
-binding and the Spectra and Aegis adapter. The candidate membership and
-score are synthetic test inputs. The check needs no model or database.
+binding and the Spectra and Aegis adapter. It also exercises the worker
+SQLite writer and API read repository in memory. Candidate membership and
+score are synthetic test inputs. No checkpoint or shared database is needed.
 
 ## Run from the repository root
 
@@ -19,6 +20,9 @@ python -B -m unittest discover -s crates -p test_live_afce.py -v
 Use a fresh wheel and CLI built together. The internal manifest is now
 version 4. Recompute older baselines with fresh run IDs before Prism.
 The closed v1 records and shared schemas are unchanged.
+The CLI escapes non-ASCII characters in JSON after computing native hashes.
+This preserves Unicode identifiers when Windows reads pipes using a legacy
+code page. Parse JSON before comparing records.
 
 ## Shrikar · request and completion
 
@@ -59,6 +63,8 @@ The current worker's `AFCEOutput` projects v1 records and ring lineage.
 To retain ordered paths and detailed outcomes, Shrikar's adapter must
 also retain the native manifest and `manifest_sha256` alongside the result.
 These fields remain internal pending consumer review.
+The SQLite lineage writer stores allocation IDs. Consumers needing amounts
+per transfer also need the allocation rows from the worker output.
 
 | Per-currency outcome | Meaning |
 |---|---|
@@ -80,8 +86,12 @@ explored three states, pruned one, and returned two allocations and one
 evidence record without exhausting the budget. These single timings
 include process startup and exclude snapshot generation and intelligence.
 
-The four integration tests verified fresh identifiers, schema and reference
-checks, CLI and binding parity, stable replay, daily boundaries, partial
-results, path-limit rejection, recovery and mismatched candidate lineage.
+The five integration tests verified fresh identifiers, schema and reference
+checks, CLI and binding parity, Unicode run IDs, stable replay, daily
+boundaries, partial results, path-limit rejection, recovery and mismatched
+candidate lineage. The split-path check verifies that the two exits of 800
+and 100 debit the shared source by 900 minor units. After two writes the
+API repository returned each run's original evidence, metrics, ring lineage
+and allocation IDs.
 Trained inference, durable case persistence, API, SSE and browser execution
 require the separate team acceptance test.

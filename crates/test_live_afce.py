@@ -10,6 +10,8 @@ from uuid import uuid4
 
 import stratum_native as native
 from demo import ROOT, read, schema, stable
+from stratum_api.database import apply_migrations, connect
+from stratum_api.database.repositories.read_queries import ReadQueryRepository
 from stratum_ml.discovery.leiden import CandidateRing, CandidateRingBatch, LeidenConfig
 from stratum_ml.discovery.seeds import suggest_seed_transactions
 from stratum_ml.features import build_account_features
@@ -22,6 +24,7 @@ from stratum_worker.pipeline import (
 from stratum_worker.pipeline.ml_adapter import candidates_to_afce_inputs
 from stratum_worker.pipeline.afce_input import prepare_afce_envelope_payload
 from stratum_worker.pipeline.intelligence_adapter import build_spectra_payload
+from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
 
 
 CLI = Path(os.getenv("STRATUM_CLI", ROOT / "target/release" /
@@ -128,6 +131,12 @@ class LiveAFCE(unittest.TestCase):
 
     def test_two_new_snapshots_with_replay_and_intelligence(self):
         seen = set()
+        conn = connect(":memory:")
+        self.addCleanup(conn.close)
+        apply_migrations(conn)
+        writer = SQLiteLineagePersistenceAdapter(conn)
+        reader = ReadQueryRepository(conn)
+        runs = []
         for seed in (41, 42):
             request, snapshot = generate(seed)
             output, manifest = self.run_checked(request, snapshot)
@@ -156,10 +165,31 @@ class LiveAFCE(unittest.TestCase):
             for assessment in intelligence.bystander_assessments:
                 schema("intelligence/bystander-assessment", assessment)
                 self.assertTrue(set(assessment["evidence_ids"]) <= set(output.result["evidence_ids"]))
+            writer.persist_run(snapshot=snapshot, run_id=output.run_id, ml_output=None,
+                               afce_output=output, intelligence_output=intelligence)
+            runs.append((snapshot, output))
             if seed == 41:
                 original = request, snapshot, output.result
         request, snapshot, saved = original
         self.assertEqual(self.worker.run(request, snapshot=snapshot).result, saved)
+        # Read both after the second write to catch cross-run replacement.
+        for snapshot, output in runs:
+            stored = reader.get_afce_analysis(output.run_id)
+            self.assertEqual(stored["snapshot_id"], snapshot.snapshot_id)
+            self.assertEqual(stored["metrics"], output.metrics)
+            for field in ("allocation_ids", "evidence_ids", "budget_exhausted"):
+                self.assertEqual(stored["result"][field], output.result[field])
+            self.assertEqual(stored["result"]["lineage_ring_ids"], output.lineage_ring_ids)
+            record, = reader.get_evidence_by_ids(
+                evidence_ids=stored["result"]["evidence_ids"], dataset_id=snapshot.dataset_id)
+            self.assertEqual(record["snapshot_id"], snapshot.snapshot_id)
+            for key, value in output.afce_evidence[0].items():
+                self.assertEqual(record[key], value)
+
+    def test_worker_preserves_unicode_run_id(self):
+        request, snapshot = generate(43)
+        request["run_id"] += "-₹-🧭"
+        self.run_checked(request, snapshot)
 
     def test_daily_boundaries_and_partial_status(self):
         self.assertEqual(POLICY, dict(depth=2, gap_seconds=172800, horizon_seconds=172800))
@@ -192,8 +222,18 @@ class LiveAFCE(unittest.TestCase):
         self.assertEqual(failed.stdout, "")
         self.assertEqual(json.loads(failed.stderr), {"error": "path_limit"})
         config["max_paths"] = 2
-        result, _ = self.run_checked(dict(request, run_id="retry-"+request["run_id"]), snapshot)
+        result, manifest = self.run_checked(dict(request, run_id="retry-"+request["run_id"]), snapshot)
         self.assertEqual(len(result.afce_evidence), 1)
+        lead, = (item for item in manifest["leads"] if item["support"]["rank"] == 1)
+        source, = request["seed_transaction_ids"]
+        exits = {row["transaction_id"]: row["amount_minor"] for row in snapshot.payload["batch"]
+                 if row["transaction_id"] != source}
+        self.assertCountEqual(lead["paths"], [[[source, end], amount] for end, amount in exits.items()])
+        self.assertCountEqual(lead["support"]["transitions"],
+                              [{"from": source, "to": end, "amount_minor": amount}
+                               for end, amount in exits.items()])
+        self.assertCountEqual([(a["transaction_id"], a["amount_minor"]) for a in result.allocations],
+                              [(source, sum(exits.values())), *exits.items()])
 
     def test_candidate_lineage_is_checked(self):
         request, snapshot = generate(80)
