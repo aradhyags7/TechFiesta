@@ -450,7 +450,10 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         raise FileNotFoundError("Missing required artifacts:\n  - " + "\n  - ".join(missing))
 
     from stratum_worker.pipeline.adapters import SubprocessAFCEAdapter
-    from stratum_worker.pipeline.afce_input import prepare_afce_envelope_payload
+    from stratum_worker.pipeline.afce_input import (
+        load_daily_window_policy,
+        prepare_afce_envelope_payload,
+    )
     from stratum_worker.pipeline.amlsim_loader import AMLSimDatasetLoader
     from stratum_worker.pipeline.errors import AFCEExecutionError
     from stratum_worker.pipeline.intelligence_adapter import (
@@ -484,9 +487,8 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     }
     with enriched_checkpoint_if_needed(checkpoint, metadata=ckpt_metadata) as loadable_ckpt:
         ml_adapter = GraphSAGEMLAdapter.from_checkpoint(loadable_ckpt)
-    # AMLSim timestamps have daily resolution. Use a two-day tracing window so
-    # a next-day continuation has positive temporal reward.
-    override = {"gap_seconds": 172800, "horizon_seconds": 172800, "depth": 2}
+    # AMLSim timestamps have daily resolution; load the authoritative policy from crates/daily-window.json.
+    override: dict[str, Any] = dict(load_daily_window_policy())
     if args.afce_config:
         supplied = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
         if not isinstance(supplied, dict):
