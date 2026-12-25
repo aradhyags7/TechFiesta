@@ -144,6 +144,12 @@ class Phase4WorkerE2ETests(unittest.TestCase):
                         ("ingestion", "succeeded"),
                         ("scoring", "started"),
                         ("scoring", "succeeded"),
+                        ("afce", "started"),
+                        ("afce", "succeeded"),
+                        ("intelligence", "started"),
+                        ("intelligence", "succeeded"),
+                        ("persistence", "started"),
+                        ("persistence", "succeeded"),
                     ],
                 )
                 for e in events:

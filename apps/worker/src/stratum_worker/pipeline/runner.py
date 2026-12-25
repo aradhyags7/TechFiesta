@@ -189,22 +189,67 @@ class PipelineInvestigationRunner(InvestigationRunner):
             "max_states": int(request.configuration.get("max_states", 1000)),
         }
 
+        self._emit_stage(
+            "afce", "started",
+            run_id=run_id, dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id, case_id=case_id,
+        )
         try:
             afce_output = self._afce_adapter.run(afce_request, snapshot=snapshot)
-        except (AFCEEngineUnavailableError, AFCEExecutionError):
+        except (AFCEEngineUnavailableError, AFCEExecutionError) as exc:
+            self._emit_stage(
+                "afce", "failed",
+                run_id=run_id, dataset_id=snapshot.dataset_id,
+                snapshot_id=snapshot.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise
         except Exception as exc:
+            self._emit_stage(
+                "afce", "failed",
+                run_id=run_id, dataset_id=snapshot.dataset_id,
+                snapshot_id=snapshot.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise AFCEExecutionError(f"AFCE execution failed: {exc}") from exc
+        self._emit_stage(
+            "afce", "succeeded",
+            run_id=run_id, dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id, case_id=case_id,
+        )
 
+        self._emit_stage(
+            "intelligence", "started",
+            run_id=run_id, dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id, case_id=case_id,
+        )
         try:
             intelligence_output = self._intelligence_adapter.process(
                 afce_output, snapshot=snapshot
             )
-        except (IntelligenceUnavailableError, IntelligenceProcessingError):
+        except (IntelligenceUnavailableError, IntelligenceProcessingError) as exc:
+            self._emit_stage(
+                "intelligence", "failed",
+                run_id=run_id, dataset_id=snapshot.dataset_id,
+                snapshot_id=snapshot.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise
         except Exception as exc:
+            self._emit_stage(
+                "intelligence", "failed",
+                run_id=run_id, dataset_id=snapshot.dataset_id,
+                snapshot_id=snapshot.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise IntelligenceProcessingError(f"Intelligence processing failed: {exc}") from exc
+        self._emit_stage(
+            "intelligence", "succeeded",
+            run_id=run_id, dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id, case_id=case_id,
+        )
 
+        self._emit_stage(
+            "persistence", "started",
+            run_id=run_id, dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id, case_id=case_id,
+        )
         try:
             artifact_refs = self._persistence_adapter.persist_run(
                 snapshot=snapshot,
@@ -213,10 +258,25 @@ class PipelineInvestigationRunner(InvestigationRunner):
                 afce_output=afce_output,
                 intelligence_output=intelligence_output,
             )
-        except PersistenceError:
+        except PersistenceError as exc:
+            self._emit_stage(
+                "persistence", "failed",
+                run_id=run_id, dataset_id=snapshot.dataset_id,
+                snapshot_id=snapshot.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise
         except Exception as exc:
+            self._emit_stage(
+                "persistence", "failed",
+                run_id=run_id, dataset_id=snapshot.dataset_id,
+                snapshot_id=snapshot.snapshot_id, case_id=case_id, error=str(exc),
+            )
             raise PersistenceError(f"Durable persistence failed: {exc}") from exc
+        self._emit_stage(
+            "persistence", "succeeded",
+            run_id=run_id, dataset_id=snapshot.dataset_id,
+            snapshot_id=snapshot.snapshot_id, case_id=case_id,
+        )
 
         if self._event_publisher is not None:
             generation = int(request.configuration.get("event_generation", 1))
