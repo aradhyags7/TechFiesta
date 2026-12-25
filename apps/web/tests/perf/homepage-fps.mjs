@@ -1,5 +1,5 @@
 /**
- * FPS of /welcome in a visible browser window: idle at the hero, idle at chapter 3
+ * FPS of the homepage (/) in a visible browser window: idle at the hero, idle at chapter 3
  * (night), and while scrolling through the chapters. Counts frames the scene
  * actually rendered (data-frames on the stage), not only animation callbacks.
  *
@@ -16,7 +16,7 @@ const base = process.argv[2] ?? "http://localhost:5180";
 const [w, h] = (process.argv[3] ?? "1440x900").split("x").map(Number);
 const browser = await chromium.launch({ channel: process.env.BROWSER ?? "chrome", headless: false, args: [`--window-size=${w},${h + 120}`, "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"] });
 const page = await browser.newPage({ viewport: { width: w, height: h } });
-await page.goto(`${base}/welcome`);
+await page.goto(`${base}/`);
 await page.waitForSelector('.stratum-home[data-scene="live"]', { timeout: 30_000 });
 await page.waitForTimeout(2000);
 

@@ -65,7 +65,7 @@ export function WorkstationLayout() {
     const search = caseSearch(link.linkCaseId);
     switch (id) {
       case "command-center":
-        return void navigate({ pathname: "/", search });
+        return void navigate({ pathname: "/command-center", search });
       case "explorer":
         return void navigate({ pathname: "/explorer", search });
       case "toggle-inspector":

@@ -6,7 +6,7 @@ const inspector = (page: Page) => page.getByRole("complementary", { name: "Conte
 
 /** The Command Center opens in 3D; these tests are about the 2D overview, in its Risk colouring. */
 async function openCommandCenter(page: Page) {
-  await page.goto("/");
+  await page.goto("/command-center");
   await page.getByRole("button", { name: "2D", exact: true }).click();
   // The first load after the server starts is slow: 3.4 s here, longer on a busy or throttled laptop.
   await expect(overview(page)).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
@@ -62,7 +62,7 @@ test("falls back to the SVG graph without WebGL2", async ({ page }) => {
       return type === "webgl2" ? null : (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
     } as typeof original;
   });
-  await page.goto("/");
+  await page.goto("/command-center");
   await page.getByRole("button", { name: "2D", exact: true }).click();
   await expect(page.getByTestId("svg-fallback")).toBeVisible();
   await expect(page.getByText("Simplified view: WebGL2 unavailable")).toBeVisible();

@@ -74,7 +74,7 @@ async function mockApi(page: Page, mock: Mock) {
 const sse = (body: string) => ({ status: 200, contentType: "text/event-stream; charset=utf-8", body });
 
 async function goLive(page: Page, generation: number | null) {
-  await page.goto("/");
+  await page.goto("/command-center");
   await page.getByRole("group", { name: "Data source" }).waitFor({ timeout: 15_000 });
   await expect(page.getByRole("radio", { name: "Fixture" })).toBeChecked();
   // Pins the generation as VITE_STRATUM_REPLAY_GENERATION would; null asks GET /events/generations.

@@ -1,4 +1,4 @@
-/** /welcome: the fixture reads, the layout rules and the scroll mapping behind the homepage. */
+/** The homepage (/): the fixture reads, the layout rules and the scroll mapping behind the homepage. */
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { riskScores, transactions } from "@/mocks/fixtures/syntheticDemo";

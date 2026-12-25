@@ -69,7 +69,7 @@ test.describe("below 1280px", () => {
   });
 
   test("widening the window docks both panels again", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/command-center");
     await expect(inspector(page)).toBeHidden();
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(nav(page)).toBeVisible();
@@ -78,7 +78,7 @@ test.describe("below 1280px", () => {
 });
 
 test("opening a case from the queue survives a reload", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/command-center");
   await page.getByRole("button", { name: "Open in Network Explorer" }).nth(1).click();
   await expect(page).toHaveURL(/\/explorer\?case_id=CASE-002$/);
   await expect(page.getByText(/Ring SYN-C2/)).toBeVisible();
@@ -95,7 +95,7 @@ test("switching views while the Network Explorer is still loading keeps the case
     await held;
     await route.continue();
   });
-  await page.goto("/");
+  await page.goto("/command-center");
   await page.getByRole("button", { name: "Open in Network Explorer" }).first().click();
   await expect(page).toHaveURL(/\/explorer\?case_id=CASE-001$/);
 

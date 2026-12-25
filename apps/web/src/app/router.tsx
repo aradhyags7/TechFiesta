@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType } from "react";
-import { createBrowserRouter, type RouteObject } from "react-router";
+import { createBrowserRouter, Navigate, useLocation, type RouteObject } from "react-router";
 import { WorkstationLayout } from "@/layouts/WorkstationLayout";
 import { ReportMount } from "@/app/ReportMount";
 
@@ -25,16 +25,26 @@ const TelemetryView = view(() => import("@/features/telemetry/View"), "Telemetry
 const VisualsView = view(() => import("@/features/visuals/View"), "VisualsView");
 const HomepageView = view(() => import("@/features/homepage/View"), "HomepageView");
 
+/**
+ * The bare address is the homepage. A link from before the Command Center had its own
+ * path (/?case_id=...) still opens the Command Center, with its case.
+ */
+function Root() {
+  const { search, hash } = useLocation();
+  if (search) return <Navigate replace to={{ pathname: "/command-center", search, hash }} />;
+  return <Suspense fallback={null}><HomepageView /></Suspense>;
+}
+
 export const routes: RouteObject[] = [
   // Outside the workstation shell: the graphs lesson while it is reviewed.
   { path: "/artifacts/visuals", element: <Suspense fallback={null}><VisualsView /></Suspense> },
-  // The homepage, outside the workstation shell.
-  { path: "/welcome", element: <Suspense fallback={null}><HomepageView /></Suspense> },
+  // The homepage, outside the workstation shell, at the bare address. /welcome was its old path.
+  { path: "/", element: <Root /> },
+  { path: "/welcome", element: <Navigate replace to="/" /> },
   {
-    path: "/",
     element: <WorkstationLayout />,
     children: [
-      { index: true, element: <CommandCenterView /> },
+      { path: "command-center", element: <CommandCenterView /> },
       { path: "live", element: <LiveIntelligenceView /> },
       { path: "investigations", element: <InvestigationsView /> },
       { path: "explorer", element: <NetworkExplorerView /> },

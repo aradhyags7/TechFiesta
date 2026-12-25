@@ -47,7 +47,7 @@ const detail = async (page: Page, heading: string) => {
 test("the same ID opens the same thing from the queue, the graph and the table", async ({ page }) => {
   test.slow(); // three page loads, the first one cold
   // A case: Command Center queue, Investigations queue and link.
-  await page.goto("/");
+  await page.goto("/command-center");
   await page.getByRole("button", { name: "Open in Network Explorer" }).first().click();
   await expect(page).toHaveURL(/\/explorer\?case_id=CASE-001$/);
   await expect(drawer(page).getByRole("button")).toHaveCount(4); // EV-001 to EV-003 and the 10:40 run's SYN-EV-201

@@ -23,35 +23,35 @@ const MAIN: TourTarget = { sel: "main#main" };
 
 export const TOUR_STEPS: TourStep[] = [
   {
-    route: "/",
+    route: "/command-center",
     section: "Welcome",
     title: "A quick tour of STRATUM",
     body: "STRATUM helps investigate money-mule rings. Up here: the data source (synthetic fixture or live API), the case, snapshot and run in view, connection status, inspector and theme.",
     targets: [{ sel: "header" }],
   },
   {
-    route: "/",
+    route: "/command-center",
     section: "Workstation",
     title: "Views",
     body: "Views are grouped by job: Operate, Investigate, Intelligence and Evidence. P1 marks later-priority views; Account Intelligence is still planned.",
     targets: [{ sel: 'nav[aria-label="Workstation views"]' }, { sel: 'button[aria-label="Open navigation"]' }],
   },
   {
-    route: "/",
+    route: "/command-center",
     section: "Workstation",
     title: "Replay",
     body: "Play the recorded events back in order: pause, change the speed or jump to snapshots S1 to S3. Every view shows the case as known at this point.",
     targets: [{ sel: 'footer[aria-label="Playback controls"]' }],
   },
   {
-    route: "/",
+    route: "/command-center",
     section: "Workstation",
     title: "Inspector",
     body: "Anything you select (a case, account, transfer, allocation, evidence item or role) opens here, and stays open as you switch views.",
     targets: [{ sel: 'aside[aria-label="Context inspector"]' }, { sel: 'button[aria-label="Toggle inspector"]' }],
   },
   {
-    route: "/",
+    route: "/command-center",
     section: "Operate",
     title: "Command Center",
     body: "The starting point: the live transaction network, the stream of transfers as they arrive, and the queue of suspicious cases. Opening a case sets what every view works on.",

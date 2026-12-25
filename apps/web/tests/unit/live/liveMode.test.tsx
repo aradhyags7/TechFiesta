@@ -64,7 +64,7 @@ describe("source switch", () => {
       if (url.pathname === "/api/v1/transactions") return B.json(B.page([B.txPayload("SYN-TX-1", "2026-01-01T09:00:00Z")]));
       return base(input, init);
     });
-    const router = createMemoryRouter(routes, { initialEntries: ["/"] });
+    const router = createMemoryRouter(routes, { initialEntries: ["/command-center"] });
     render(<Providers><RouterProvider router={router} /></Providers>);
     const group = await screen.findByRole("group", { name: "Data source" }, { timeout: 10_000 });
     expect(within(group).getByRole("radio", { name: "Fixture" })).toHaveProperty("checked", true);
@@ -125,13 +125,13 @@ describe("error and stream states", () => {
 describe("snapshots in live mode", () => {
   it("asks /snapshots once across views after a failed answer, and again after a mode switch", async () => {
     const snapshots = () => fetchMock.mock.calls.filter(([u]) => new URL(String(u), "http://localhost").pathname === "/api/v1/snapshots").length;
-    const router = createMemoryRouter(routes, { initialEntries: ["/"] });
+    const router = createMemoryRouter(routes, { initialEntries: ["/command-center"] });
     render(<Providers><RouterProvider router={router} /></Providers>);
     const group = await screen.findByRole("group", { name: "Data source" }, { timeout: 10_000 });
     fireEvent.click(within(group).getByRole("radio", { name: "Live API" }));
     // The mocked API answers /snapshots with a 404 (an API error, not retried).
     await waitFor(() => expect(snapshots()).toBe(1), { timeout: 10_000 });
-    for (const path of ["/explorer", "/chronos", "/live", "/"]) {
+    for (const path of ["/explorer", "/chronos", "/live", "/command-center"]) {
       await act(async () => {
         await router.navigate(path);
         await new Promise((r) => setTimeout(r, 600));
