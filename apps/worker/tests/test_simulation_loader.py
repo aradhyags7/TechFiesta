@@ -14,17 +14,27 @@ class SimulationDatasetLoaderTests(unittest.TestCase):
         s1 = l1.load(dataset_id="ds-live", dataset_version="v1", snapshot_id="snap-1")
         s2 = l2.load(dataset_id="ds-live", dataset_version="v1", snapshot_id="snap-2")
 
+        from stratum_ml.graphs.account_graph import AccountGraph
+
         self.assertEqual(s1.dataset_id, "ds-live")
         self.assertEqual(s1.snapshot_id, "snap-1")
         self.assertNotIn("truth", s1.payload)
         self.assertNotIn("ground_truth", s1.payload)
-        self.assertEqual(set(s1.payload.keys()), {"batch", "manifest"})
+        self.assertEqual(set(s1.payload.keys()), {"batch", "manifest", "account_graph"})
+        self.assertIsInstance(s1.payload["account_graph"], AccountGraph)
+        self.assertEqual(s1.payload["account_graph"].dataset_id, "ds-live")
+        self.assertEqual(s1.payload["account_graph"].snapshot_id, "snap-1")
+        self.assertEqual(
+            set(s1.payload["account_graph"].account_ids),
+            set(s1.payload["manifest"]["graph"]["account_ids"]),
+        )
         self.assertGreater(len(s1.payload["batch"]), 0)
         self.assertNotEqual(s1.payload["batch"], s2.payload["batch"])
 
         # Same seed is reproducible.
         s1_again = l1.load(dataset_id="ds-live", dataset_version="v1", snapshot_id="snap-1")
         self.assertEqual(s1.payload["batch"], s1_again.payload["batch"])
+        self.assertEqual(s1.payload["account_graph"], s1_again.payload["account_graph"])
 
 
 if __name__ == "__main__":

@@ -97,11 +97,44 @@ class SimulationDatasetLoader(DatasetLoader):
                 "as_of": as_of,
             },
         }
+        from stratum_ml.features import build_account_features
+        from stratum_ml.graphs.account_graph import build_account_graph
+        from stratum_ml.graphs.snapshot import TransactionSnapshot, Transfer
+
+        transfers = tuple(
+            Transfer(
+                transaction_id=tx["transaction_id"],
+                source_account_id=tx["source_account_id"],
+                destination_account_id=tx["destination_account_id"],
+                amount_minor=int(tx["amount_minor"]),
+                currency=tx["currency"],
+                timestamp=tx["timestamp"],
+                channel=tx.get("channel"),
+            )
+            for tx in batch
+        )
+        tx_snapshot = TransactionSnapshot(
+            dataset_id=dataset_id,
+            snapshot_id=snapshot_id,
+            as_of=as_of,
+            transfers=transfers,
+        )
+        features = build_account_features(
+            tx_snapshot,
+            currency=self._currency,
+            account_ids=account_ids,
+        )
+        account_graph = build_account_graph(tx_snapshot, features)
+
         return LoadedSnapshot(
             dataset_id=dataset_id,
             dataset_version=dataset_version,
             snapshot_id=snapshot_id,
             as_of=as_of,
             currency=self._currency,
-            payload={"batch": batch, "manifest": manifest},
+            payload={
+                "batch": batch,
+                "manifest": manifest,
+                "account_graph": account_graph,
+            },
         )
