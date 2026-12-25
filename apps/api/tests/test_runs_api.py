@@ -38,6 +38,19 @@ class RunsAPITests(unittest.TestCase):
         self.assertEqual(bg["case_id"], b1["case_id"])
         self.assertEqual(bg["status"], "queued")
 
+        import json
+        raw_req = self.conn.execute(
+            "SELECT request_json FROM worker_jobs WHERE job_id = ?", (b1["run_id"],)
+        ).fetchone()[0]
+        parsed_req = json.loads(raw_req)
+        self.assertEqual(parsed_req["schema_version"], "1.0.0")
+        self.assertEqual(parsed_req["job_id"], b1["run_id"])
+        self.assertEqual(parsed_req["dataset_id"], "amlsim-24k")
+        self.assertEqual(parsed_req["dataset_version"], "v1")
+        self.assertEqual(parsed_req["snapshot_id"], b1["snapshot_id"])
+        self.assertEqual(parsed_req["configuration"]["run_id"], b1["run_id"])
+        self.assertEqual(parsed_req["configuration"]["case_id"], b1["case_id"])
+
     def test_idempotency_and_conflict(self) -> None:
         body = {"dataset_id": "amlsim-24k", "seed": 7, "idempotency_key": "k-1"}
         s1, b1 = self.router.create_run(body=body, headers=self.hdrs)

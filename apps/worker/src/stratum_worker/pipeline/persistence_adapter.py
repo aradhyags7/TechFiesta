@@ -184,6 +184,147 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                             int(assessment["exposure_minor"]),
                         ),
                     )
+
+                batch = snapshot.payload.get("batch", ())
+                inserted_txs: list[dict[str, Any]] = []
+                for tx in batch:
+                    if not isinstance(tx, dict) or not tx.get("transaction_id"):
+                        continue
+                    tx_row = {
+                        "schema_version": str(tx.get("schema_version") or "1.0.0"),
+                        "dataset_id": str(tx.get("dataset_id") or ds),
+                        "transaction_id": str(tx["transaction_id"]),
+                        "source_account_id": str(tx["source_account_id"]),
+                        "destination_account_id": str(tx["destination_account_id"]),
+                        "amount_minor": int(tx["amount_minor"]),
+                        "currency": str(tx.get("currency") or cur),
+                        "timestamp": str(tx["timestamp"]),
+                        "channel": str(tx.get("channel") or "sim"),
+                    }
+                    self._conn.execute(
+                        """
+                        INSERT OR IGNORE INTO transactions
+                            (dataset_id, transaction_id, source_account_id, destination_account_id,
+                             amount_minor, currency, timestamp, channel, schema_version)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            tx_row["dataset_id"],
+                            tx_row["transaction_id"],
+                            tx_row["source_account_id"],
+                            tx_row["destination_account_id"],
+                            tx_row["amount_minor"],
+                            tx_row["currency"],
+                            tx_row["timestamp"],
+                            tx_row["channel"],
+                            tx_row["schema_version"],
+                        ),
+                    )
+                    inserted_txs.append(tx_row)
+
+                ring_ids: list[str] = []
+                for cand in getattr(ml_output, "candidates", ()) or ():
+                    ring = getattr(cand, "ring", cand)
+                    if isinstance(ring, dict):
+                        rid = ring.get("ring_id")
+                        acct_ids = list(ring.get("account_ids", ()))
+                        rscore = ring.get("score")
+                    else:
+                        rid = getattr(ring, "ring_id", None)
+                        acct_ids = list(getattr(ring, "account_ids", ()))
+                        rscore = getattr(ring, "score", None)
+                    if not isinstance(rid, str) or not rid or not isinstance(rscore, (int, float)):
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT OR IGNORE INTO candidate_rings
+                            (dataset_id, snapshot_id, run_id, currency, ring_id, account_ids_json, score)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (ds, snap, run_id, cur, rid, _dumps(acct_ids), float(rscore)),
+                    )
+                    if rid not in ring_ids:
+                        ring_ids.append(rid)
+
+                for rid in afce_output.lineage_ring_ids.values():
+                    if isinstance(rid, str) and rid and rid not in ring_ids:
+                        ring_ids.append(rid)
+
+                model_version = str(getattr(ml_output, "model_version", None) or "unknown")
+                for row in getattr(ml_output, "risk_scores", ()) or ():
+                    if not isinstance(row, dict):
+                        continue
+                    acct_id = row.get("account_id")
+                    score_val = row.get("score")
+                    if not isinstance(acct_id, str) or not acct_id or not isinstance(score_val, (int, float)):
+                        continue
+                    score_id = str(row.get("score_id") or f"{run_id}:{acct_id}")
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO risk_scores
+                            (score_id, dataset_id, snapshot_id, run_id, currency,
+                             account_id, model_version, score, as_of)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            score_id,
+                            ds,
+                            snap,
+                            run_id,
+                            cur,
+                            acct_id,
+                            str(row.get("model_version") or model_version),
+                            float(score_val),
+                            str(row.get("as_of") or as_of),
+                        ),
+                    )
+
+                evidence_ids = list(dict.fromkeys(e for e in res.get("evidence_ids", []) if isinstance(e, str) and e))
+                self._conn.execute(
+                    """
+                    UPDATE cases
+                    SET ring_ids_json = ?, evidence_ids_json = ?
+                    WHERE current_run_id = ?
+                    """,
+                    (_dumps(ring_ids), _dumps(evidence_ids), run_id),
+                )
+
+                if inserted_txs:
+                    gen_row = self._conn.execute(
+                        "SELECT generation FROM event_generations WHERE run_id = ? LIMIT 1",
+                        (run_id,),
+                    ).fetchone()
+                    if gen_row is None:
+                        next_gen = int(
+                            self._conn.execute(
+                                "SELECT COALESCE(MAX(generation), 0) + 1 FROM event_generations"
+                            ).fetchone()[0]
+                        )
+                        self._conn.execute(
+                            "INSERT INTO event_generations (generation, run_id, created_at) VALUES (?, ?, ?)",
+                            (next_gen, run_id, as_of),
+                        )
+                        generation = next_gen
+                    else:
+                        generation = int(gen_row[0])
+
+                    for tx_row in inserted_txs:
+                        event_id = f"evt-{run_id}-{tx_row['transaction_id']}"
+                        self._conn.execute(
+                            """
+                            INSERT OR IGNORE INTO event_log
+                                (event_id, schema_version, event_type, generation, subject,
+                                 occurred_at, run_id, payload_json)
+                            VALUES (?, '1.0.0', 'transactions.ingested', ?, 'transactions.ingested', ?, ?, ?)
+                            """,
+                            (
+                                event_id,
+                                generation,
+                                tx_row["timestamp"],
+                                run_id,
+                                _dumps(tx_row),
+                            ),
+                        )
         except Exception as exc:
             raise PersistenceError(f"Failed to persist run '{run_id}': {exc}") from exc
 

@@ -156,13 +156,18 @@ class RunsAPIRouter:
                     job_id,
                     json.dumps(
                         {
-                            "run_id": job_id,
+                            "schema_version": "1.0.0",
+                            "job_id": job_id,
                             "dataset_id": dataset_id,
+                            "dataset_version": "v1",
                             "snapshot_id": snapshot_id,
-                            "case_id": case_id,
-                            "currency": currency,
-                            "seed": seed,
-                            "window": window,
+                            "configuration": {
+                                "run_id": job_id,
+                                "case_id": case_id,
+                                "currency": currency,
+                                "seed": seed,
+                                "window": window,
+                            },
                         },
                         sort_keys=True,
                         separators=(",", ":"),
