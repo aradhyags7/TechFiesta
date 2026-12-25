@@ -97,6 +97,29 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                     ),
                 )
 
+                for alloc in getattr(afce_output, "allocations", ()):
+                    if not isinstance(alloc, dict) or not alloc.get("allocation_id"):
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO afce_allocations
+                            (dataset_id, snapshot_id, run_id, currency, allocation_id,
+                             transaction_id, observed_minor, attributed_minor, allocation_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ds,
+                            snap,
+                            run_id,
+                            str(alloc.get("currency") or cur),
+                            str(alloc["allocation_id"]),
+                            alloc.get("transaction_id"),
+                            alloc.get("observed_minor"),
+                            alloc.get("attributed_minor"),
+                            _dumps(alloc),
+                        ),
+                    )
+
                 for source_name, rows in (
                     ("afce_evidence", afce_output.afce_evidence),
                     ("identifier_associations", afce_output.identifier_associations),
