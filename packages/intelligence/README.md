@@ -92,6 +92,36 @@ the median is the earliest duration at which at least half the matched
 amount has accumulated. The linked amounts must fit within both allocation
 capacities across all matches in the run.
 
+### Consume ordered native AFCE paths
+
+Pass the original v1 Spectra payload and the native v4 manifest for each
+selected AFCE run. `NativeManifest` pairs the worker-supplied manifest with
+its original digest for provenance.
+
+```python
+from stratum_intelligence.spectra.native_paths import NativeManifest
+from stratum_intelligence.spectra.pipeline import run_spectra
+
+spectra = run_spectra(
+    payload,
+    native_manifests=[NativeManifest(native_manifest, manifest_sha256)],
+)
+```
+
+`spectra.native_paths` keeps every lead and the transaction IDs in each path
+in native order. A path entry such as `[["z-in", "a-out"], 50]` attributes
+50 minor units to that directed sequence. Evidence transaction lists can
+be in a different order. The reader checks the snapshot, run, currency,
+transfer direction, and agreement between the paths and native transitions.
+For each currency, only its rank-one lead may contribute holding links, and
+its amounts and evidence ID must agree with the published AFCE result.
+Competing leads remain separate for review. The digest is carried through
+as a source reference supplied by the worker.
+
+Leave `native_manifests` empty when the worker has no manifest. Manual
+holding links remain supported for other runs. The worker needs to supply
+the manifest and digest before this path can run in the live integration.
+
 ## Propose Spectra roles
 
 Call `stratum_intelligence.spectra.role_rules.propose_roles(inputs)` with the
@@ -277,6 +307,27 @@ exposure in minor units, currency and mandatory review flag. Keep the result
 with its snapshot for investigation. Use `result.assessments` for explanations,
 uncertainty, exposure ratios and supporting transactions, and `result.spectra`
 for the original candidate score, snapshot and reconstruction details.
+
+### Export coded Aegis reasons (H-011)
+
+Call `result.review_handoff(evidence=evidence_records)` or add
+`--include-reasons` to the fixture command. The proposed handoff returns
+`assessments` with the existing v1 records and `explanations` with coded
+reasons for the same rows. Within the snapshot, join on `run_id`,
+`account_id` and `currency`. Each explanation also includes the snapshot,
+ring, cutoff and preliminary outlook.
+
+Reasons and uncertainties are arrays of `{code, text}` objects. For
+example, `{"code": "forwarding_unknown", "text": "No verified forwarding
+links. Forwarding is unknown."}` belongs in `uncertainties`. Use codes for
+logic and text for display. An empty array means no indicators were supplied
+in that category. A snapshot without an assessed reconstruction returns
+`{"assessments": [], "explanations": []}`. Both arrays are available only
+after the same evidence validation used for the v1 assessments.
+
+The worker can carry the explanations alongside its v1 assessments.
+Backend and workstation consumers need to review the transport before
+exposing reasons in the live view.
 
 ## Prepare historical snapshots for Chronos
 
@@ -828,6 +879,28 @@ placeholders, then restores only the measured normalized coordinates.
 downstream comparison. Its v1 batch accepts one selected fingerprint per ring
 and snapshot because the record has no AFCE run field.
 
+### Export descriptor metadata for the Genome view (H-014)
+
+Call `descriptor_metadata(handoff.profile)` from
+`stratum_intelligence.genome.pipeline`, or add `--include-metadata` to the
+Genome fixture command. This adds a sibling `descriptor_metadata` object
+to the fixture response. The proposed handoff identifies the exact fitted
+`descriptor_version` and its currency. `features` contains 55 descriptor
+entries followed by their 55 availability flags in vector order.
+
+Each descriptor entry contains `name`, `kind`, `unit`, `raw_unit`, `scale`,
+`min` and `max`. For example, `density` with a fitted scale of `0.5` has raw
+unit `ratio`, normalized unit `normalized`, and bounds `0` and `2`. Bounds
+are in the encoded vector's units. A null bound means no bound is supplied,
+and a null scale means the fitted profile could not measure that descriptor.
+The matching `density_available` position has unit `flag` and range `0` to
+`1`. A zero flag marks a missing observation even when the value slot is zero.
+
+The API and workstation can join this metadata by exact descriptor version.
+For an unknown version or a feature count that differs from the vector length,
+the workstation should leave positions unlabelled. The fixture handoff is
+ready for consumer review before adding a shared transport schema.
+
 ## Map observed transfers between rings in Nexus
 
 ```python
@@ -1064,6 +1137,39 @@ indexes suggest that the fixed representation explains most of the loss on
 this fixture. Nexus uses exact search for live retrieval.
 
 ## Export Nexus v1 records and replay a snapshot
+
+The worker can call `run_nexus_handoff` with its frozen v1 snapshot and graph,
+candidate rings, and observed transactions. Include the matching AFCE requests
+and investigation evidence when available. Identifier associations and
+validated historical similarity leads are optional.
+
+```python
+from stratum_intelligence.nexus.pipeline import run_nexus_handoff
+
+handoff = run_nexus_handoff(
+    snapshot=snapshot,
+    graph=graph_record,
+    candidate_rings=candidate_rings,
+    transactions=transactions,
+    requests=afce_requests,
+    evidence=afce_evidence,
+)
+operations = handoff.operation_records()
+```
+
+Pass the complete set of candidate rings for that snapshot. Evidence must cite
+an AFCE run from the supplied requests and transactions from the selected graph.
+Shared evidence observed after the snapshot cutoff cannot support a group, even
+when `review_at` is later. A snapshot with only similarity leads returns an empty
+operation list. The synthetic replay below includes two operation candidates
+and demonstrates both support with existing evidence IDs and support from
+shared membership alone.
+
+The worker supplies the enclosing dataset, snapshot, run and currency context
+when persisting these records for `/operations`. The v1 records hold the
+operation ID, member ring IDs and existing evidence IDs. The handoff retains the
+underlying transfer IDs, directions and shared evidence with its run provenance
+for review. Worker persistence and API consumption use that handoff separately.
 
 Pass a built graph to `build_nexus_handoff` to obtain the validated network-link
 and candidate-operation records. The handoff also exposes the graph, candidate

@@ -3,7 +3,7 @@
 import argparse
 import json
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from jsonschema import ValidationError
@@ -76,6 +76,25 @@ class AegisResult:
         _validate_evidence_refs(self.spectra.inputs, references, evidence)
         return records
 
+    def review_handoff(self, *, evidence: Iterable[Record] = ()) -> dict[str, list[dict[str, object]]]:
+        """Export validated assessments with their run-scoped explanations."""
+        records = self.bystander_assessments(evidence=evidence)
+        explanations = []
+        for assessment in self.assessments:
+            exposure = assessment.exposure
+            explanations.append({
+                "account_id": exposure.account_id,
+                "run_id": exposure.run_id,
+                "currency": exposure.currency,
+                "snapshot_id": exposure.snapshot_id,
+                "ring_id": exposure.ring_id,
+                "as_of": assessment.as_of,
+                "outlook": assessment.outlook,
+                "reasons": [asdict(item) for item in assessment.coded_reasons],
+                "uncertainties": [asdict(item) for item in assessment.coded_uncertainties],
+            })
+        return {"assessments": records, "explanations": explanations}
+
 
 def run_aegis(spectra: SpectraResult) -> AegisResult:
     """Assess the validated Spectra result, including any verified holding links."""
@@ -86,6 +105,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", type=Path, help="path to a Spectra input fixture")
     parser.add_argument("--evidence", type=Path, help="path to a JSON array of v1 investigation evidence")
+    parser.add_argument("--include-reasons", action="store_true", help="include coded review explanations")
     args = parser.parse_args()
     try:
         payload = json.loads(args.fixture.read_bytes())
@@ -93,7 +113,11 @@ def main() -> None:
         if not isinstance(evidence, list):
             raise ValueError("Aegis evidence file must contain a JSON array")
         result = run_aegis(run_spectra(payload))
-        print(json.dumps(result.bystander_assessments(evidence=evidence), indent=2, allow_nan=False))
+        if args.include_reasons:
+            output = result.review_handoff(evidence=evidence)
+        else:
+            output = result.bystander_assessments(evidence=evidence)
+        print(json.dumps(output, indent=2, allow_nan=False))
     except (ValueError, OSError, ValidationError) as exc:
         parser.error(str(exc))
 

@@ -9,7 +9,7 @@ import pytest
 from jsonschema import Draft202012Validator, ValidationError
 
 from stratum_intelligence.genome.fingerprint import DESCRIPTOR_NAMES
-from stratum_intelligence.genome.pipeline import fingerprint_record, load_fingerprint, replay_fixture
+from stratum_intelligence.genome.pipeline import descriptor_metadata, fingerprint_record, load_fingerprint, replay_fixture
 from stratum_intelligence.genome.similarity import cosine_similarity, rank_similar
 
 
@@ -75,6 +75,40 @@ def test_serialized_mask_and_scope_round_trip_without_fabricating_raw_descriptor
     assert rank_similar(
         decoded, restored_candidates, minimum_shared=20, available_at=handoff.available_at
     ) == handoff.matches
+
+
+def test_descriptor_metadata_matches_vector_order_and_fitted_units(handoff):
+    profile = handoff.profile
+    metadata = descriptor_metadata(profile)
+    assert metadata["descriptor_version"] == handoff.fingerprint_records()[0]["descriptor_version"]
+    assert metadata["currency"] == profile.currency
+    features = metadata["features"]
+    assert len(features) == 110
+    values, flags = features[:55], features[55:]
+    assert [item["name"] for item in values] == list(DESCRIPTOR_NAMES)
+    assert [item["name"] for item in flags] == [f"{name}_available" for name in DESCRIPTOR_NAMES]
+    assert all((item["kind"], item["unit"], item["min"], item["max"]) == ("availability", "flag", 0, 1)
+               for item in flags)
+    by_name = {item["name"]: item for item in values}
+    density = by_name["density"]
+    assert density["raw_unit"] == "ratio" and density["max"] == 1 / density["scale"]
+    gross = by_name["observed_gross_transfer_minor"]
+    assert gross["raw_unit"] == "minor_units" and gross["min"] == 0 and gross["max"] is None
+    position = DESCRIPTOR_NAMES.index("observed_boundary_retention_ratio")
+    scales = list(profile.scales)
+    scales[position] = 0.25
+    retention = descriptor_metadata(replace(profile, scales=tuple(scales)))["features"][position]
+    assert retention["min"] is None and retention["max"] == 4
+    missing = by_name["burstiness"]
+    assert missing["scale"] is missing["min"] is missing["max"] is None
+    with pytest.raises(ValueError, match="does not match the Genome v1 layout"):
+        descriptor_metadata(replace(profile, descriptor_names=profile.descriptor_names[::-1]))
+
+
+def test_cli_can_include_metadata_without_changing_the_v1_fingerprints(handoff):
+    output = json.loads(subprocess.check_output([*COMMAND, str(INPUT), "--include-metadata"]))
+    assert output.pop("descriptor_metadata") == descriptor_metadata(handoff.profile)
+    assert output == json.loads(EXPECTED.read_bytes())
 
 
 @pytest.mark.parametrize("defect,message", [

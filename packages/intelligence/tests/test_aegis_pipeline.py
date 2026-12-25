@@ -35,6 +35,8 @@ def test_referenced_evidence_must_resolve_before_export(payload):
 
     with pytest.raises(ValueError, match="missing evidence ev-03 for AFCE run run-03"):
         result.bystander_assessments()
+    with pytest.raises(ValueError, match="missing evidence ev-03 for AFCE run run-03"):
+        result.review_handoff()
 
 
 @pytest.mark.parametrize(("change", "error"), [
@@ -97,7 +99,8 @@ def test_overlapping_runs_keep_distinct_evidence_and_verified_links(evidence):
             ("run-02", "ev-02", ["tx-01"]), ("run-01", "ev-01", ["tx-01", "tx-02"]),
         ]
     ]
-    records = result.bystander_assessments(evidence=overlapping_evidence)
+    handoff = result.review_handoff(evidence=iter(overlapping_evidence))
+    records = handoff["assessments"]
     assert [
         (r["run_id"], r["account_id"], r["exposure_minor"], r["evidence_ids"])
         for r in records
@@ -114,6 +117,18 @@ def test_overlapping_runs_keep_distinct_evidence_and_verified_links(evidence):
     assert active.outlook == "possible_participant"
     assert partial.exposure.budget_exhausted
     assert partial.outlook == "uncertain"
+    explanations = handoff["explanations"]
+    for record, row, assessment in zip(records, explanations, result.assessments, strict=True):
+        assert {key: row[key] for key in ("account_id", "run_id", "currency")} == {
+            key: record[key] for key in ("account_id", "run_id", "currency")
+        }
+        assert row["snapshot_id"] == payload["snapshot"]["snapshot_id"]
+        assert row["ring_id"] == payload["candidate_ring"]["ring_id"]
+        assert tuple(reason["text"] for reason in row["reasons"]) == assessment.reasons
+        assert tuple(reason["text"] for reason in row["uncertainties"]) == assessment.uncertainties
+    assert "high_exposure_rapid_forwarding" in {item["code"] for item in explanations[1]["reasons"]}
+    assert "incomplete_reconstruction" in {item["code"] for item in explanations[3]["uncertainties"]}
+    assert "verified_rapid_forwarding" not in {item["code"] for item in explanations[3]["reasons"]}
 
 
 def test_currency_split_is_stable_without_evidence_ids(payload):
@@ -134,6 +149,7 @@ def test_currency_split_is_stable_without_evidence_ids(payload):
 def test_absent_reconstruction_exports_no_records(payload):
     payload.update(requests=[], results=[], allocations=[])
     assert run_aegis(run_spectra(payload)).bystander_assessments() == []
+    assert run_aegis(run_spectra(payload)).review_handoff() == {"assessments": [], "explanations": []}
 
 
 def test_total_above_v1_limit_fails_without_partial_output(payload, evidence, tmp_path):
@@ -177,7 +193,13 @@ def test_command_rejects_an_unresolved_reference_without_output(payload, tmp_pat
     payload["results"][0]["evidence_ids"].append("ev-missing")
     invalid = tmp_path / "missing-evidence.json"
     invalid.write_text(json.dumps(payload), encoding="utf-8")
-    failure = subprocess.run([*COMMAND, str(invalid)], capture_output=True)
+    failure = subprocess.run([*COMMAND, str(invalid), "--include-reasons"], capture_output=True)
     assert failure.returncode != 0
     assert failure.stdout == b""
     assert b"missing evidence ev-missing for AFCE run run-03" in failure.stderr
+
+
+def test_cli_can_include_coded_reasons_without_changing_v1_assessments(payload, evidence):
+    output = json.loads(subprocess.check_output([*COMMAND, str(HANDOFF), "--include-reasons"]))
+    assert output == run_aegis(run_spectra(payload)).review_handoff(evidence=evidence)
+    assert output["assessments"] == json.loads(EXPECTED.read_bytes())
