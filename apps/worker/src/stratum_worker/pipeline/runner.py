@@ -13,7 +13,7 @@ from .adapters import (
     LoadedSnapshot,
     MLInferenceAdapter,
 )
-from .afce_input import prepare_afce_envelope_payload
+from .afce_input import load_daily_window_policy, prepare_afce_envelope_payload
 from .errors import (
     AFCEEngineUnavailableError,
     AFCEExecutionError,
@@ -38,6 +38,7 @@ class PipelineInvestigationRunner(InvestigationRunner):
         intelligence_adapter: IntelligenceAdapter,
         persistence_adapter: LineagePersistenceAdapter,
         event_publisher: object | None = None,
+        daily_window_policy_path: str | object | None = None,
     ) -> None:
         self._dataset_loader = dataset_loader
         self._ml_adapter = ml_adapter
@@ -45,6 +46,7 @@ class PipelineInvestigationRunner(InvestigationRunner):
         self._intelligence_adapter = intelligence_adapter
         self._persistence_adapter = persistence_adapter
         self._event_publisher = event_publisher
+        self._daily_window_policy_path = daily_window_policy_path
 
     def run(self, request: WorkerJobRequest) -> InvestigationResult:
         run_id = request.configuration.get("run_id") or f"run-{request.job_id}"
@@ -70,17 +72,34 @@ class PipelineInvestigationRunner(InvestigationRunner):
                 "Loaded snapshot does not match requested dataset_id/snapshot_id"
             )
 
+        policy = (
+            load_daily_window_policy(self._daily_window_policy_path)
+            if self._daily_window_policy_path is not None
+            or request.configuration.get("use_daily_window_policy")
+            else None
+        )
+
         try:
-            ml_output = self._ml_adapter.infer(snapshot, run_id=run_id)
+            if policy is not None:
+                ml_output = self._ml_adapter.infer(
+                    snapshot,
+                    run_id=run_id,
+                    max_forward_gap_seconds=min(policy["gap_seconds"], policy["horizon_seconds"]),
+                )
+            else:
+                ml_output = self._ml_adapter.infer(snapshot, run_id=run_id)
         except MLInferenceError:
             raise
         except Exception as exc:
             raise MLInferenceError(f"ML inference failed: {exc}") from exc
 
         if "afce_config" in request.configuration:
+            job_cfg = dict(request.configuration)
+            if policy is not None and isinstance(job_cfg.get("afce_config"), dict):
+                job_cfg["afce_config"] = {**policy, **job_cfg["afce_config"]}
             prepared = prepare_afce_envelope_payload(
                 snapshot=snapshot,
-                job_configuration=request.configuration,
+                job_configuration=job_cfg,
             )
             snapshot = LoadedSnapshot(
                 dataset_id=snapshot.dataset_id,
