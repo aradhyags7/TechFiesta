@@ -78,6 +78,134 @@ async function afceWrapper(runId: string): Promise<AfceWrapper | null> {
   return raw as AfceWrapper;
 }
 
+const RUN_STATUSES = new Set(["queued", "running", "completed", "failed"]);
+
+export type RunStatus = "queued" | "running" | "completed" | "failed";
+
+export interface CreateRunRequest {
+  dataset_id: string;
+  currency?: string;
+  seed?: number;
+  window?: Record<string, unknown>;
+  idempotency_key?: string;
+}
+
+export interface CreateRunResponse {
+  schema_version: "1.0.0";
+  run_id: string;
+  dataset_id: string;
+  snapshot_id: string;
+  case_id: string;
+  currency: string;
+  status: RunStatus;
+  request_id: string;
+}
+
+export interface RunStatusResponse {
+  schema_version: "1.0.0";
+  run_id: string;
+  dataset_id: string;
+  snapshot_id: string;
+  case_id: string | null;
+  currency: string;
+  status: RunStatus;
+  created_at: string;
+}
+
+function isNonEmptyString(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0;
+}
+
+function validateCreateRunResponse(raw: unknown): CreateRunResponse {
+  const what = "Create run";
+  const r = (typeof raw === "object" && raw !== null && !Array.isArray(raw))
+    ? (raw as Record<string, unknown>)
+    : null;
+  const missing: string[] = [];
+  const invalid: string[] = [];
+  const reqStr = (k: string) => {
+    if (!r || r[k] === undefined) missing.push(k);
+    else if (!isNonEmptyString(r[k])) invalid.push(k);
+  };
+  if (!r || r.schema_version === undefined) missing.push("schema_version");
+  else if (r.schema_version !== "1.0.0") invalid.push("schema_version");
+  reqStr("run_id");
+  reqStr("dataset_id");
+  reqStr("snapshot_id");
+  reqStr("case_id");
+  reqStr("currency");
+  reqStr("request_id");
+  if (!r || r.status === undefined) missing.push("status");
+  else if (typeof r.status !== "string" || !RUN_STATUSES.has(r.status)) invalid.push("status");
+  if (missing.length || invalid.length) throw outsideContract(what, { missing, invalid });
+  return {
+    schema_version: "1.0.0",
+    run_id: r!.run_id as string,
+    dataset_id: r!.dataset_id as string,
+    snapshot_id: r!.snapshot_id as string,
+    case_id: r!.case_id as string,
+    currency: r!.currency as string,
+    status: r!.status as RunStatus,
+    request_id: r!.request_id as string,
+  };
+}
+
+function validateRunStatusResponse(raw: unknown, runId: string): RunStatusResponse {
+  const what = `Run ${runId}`;
+  const r = (typeof raw === "object" && raw !== null && !Array.isArray(raw))
+    ? (raw as Record<string, unknown>)
+    : null;
+  const missing: string[] = [];
+  const invalid: string[] = [];
+  const reqStr = (k: string) => {
+    if (!r || r[k] === undefined) missing.push(k);
+    else if (!isNonEmptyString(r[k])) invalid.push(k);
+  };
+  if (!r || r.schema_version === undefined) missing.push("schema_version");
+  else if (r.schema_version !== "1.0.0") invalid.push("schema_version");
+  reqStr("run_id");
+  reqStr("dataset_id");
+  reqStr("snapshot_id");
+  reqStr("currency");
+  reqStr("created_at");
+  if (!r || !("case_id" in r)) missing.push("case_id");
+  else if (r.case_id !== null && !isNonEmptyString(r.case_id)) invalid.push("case_id");
+  if (!r || r.status === undefined) missing.push("status");
+  else if (typeof r.status !== "string" || !RUN_STATUSES.has(r.status)) invalid.push("status");
+  if (missing.length || invalid.length) throw outsideContract(what, { missing, invalid });
+  return {
+    schema_version: "1.0.0",
+    run_id: r!.run_id as string,
+    dataset_id: r!.dataset_id as string,
+    snapshot_id: r!.snapshot_id as string,
+    case_id: r!.case_id as string | null,
+    currency: r!.currency as string,
+    status: r!.status as RunStatus,
+    created_at: r!.created_at as string,
+  };
+}
+
+export async function createRun(request: CreateRunRequest): Promise<CreateRunResponse> {
+  if (!isNonEmptyString(request.dataset_id.trim())) {
+    throw new Unavailable("Create run", "dataset_id must be a non-empty string");
+  }
+  const body: Record<string, unknown> = { dataset_id: request.dataset_id.trim() };
+  if (request.currency !== undefined) body.currency = request.currency;
+  if (request.seed !== undefined) body.seed = request.seed;
+  if (request.window !== undefined) body.window = request.window;
+  if (request.idempotency_key !== undefined) body.idempotency_key = request.idempotency_key;
+  const raw = await requestJson("/runs", { method: "POST", body });
+  return validateCreateRunResponse(raw);
+}
+
+export async function getRunStatus(runId: string): Promise<RunStatusResponse> {
+  if (!isNonEmptyString(runId.trim())) {
+    throw new Unavailable("Run status", "run_id must be a non-empty string");
+  }
+  const raw = await requestJson(`/runs/${enc(runId.trim())}`);
+  return validateRunStatusResponse(raw, runId.trim());
+}
+
 export function createHttpSource(): DataSource {
   // One /snapshots answer per source, shared by the snapshot list, rings per
   // snapshot and the risk-score dataset. A failed or unusable answer is kept as

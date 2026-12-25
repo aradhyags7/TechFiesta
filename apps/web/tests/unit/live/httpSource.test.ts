@@ -291,3 +291,90 @@ describe("case context in live mode", () => {
     }
   });
 });
+
+describe("live run API client", () => {
+  it("posts a run with body and idempotency_key and validates the 202 response", async () => {
+    const { createRun } = await import("@/api/httpSource");
+    let capturedBody: unknown = null;
+    routes["/api/v1/runs"] = (_url, init) => {
+      capturedBody = init?.body ? JSON.parse(String(init.body)) : null;
+      expect(init?.method).toBe("POST");
+      return B.json(
+        {
+          schema_version: "1.0.0",
+          run_id: "run-1234567890abcdef",
+          dataset_id: "sim-demo",
+          snapshot_id: "snap-1234567890abcdef",
+          case_id: "CASE-run-1234567890abcdef",
+          currency: "USD",
+          status: "queued",
+          request_id: "req-abc123",
+        },
+        202,
+      );
+    };
+
+    const res = await createRun({
+      dataset_id: "sim-demo",
+      currency: "USD",
+      seed: 42,
+      window: { days: 7 },
+      idempotency_key: "idem-key-1",
+    });
+
+    expect(capturedBody).toEqual({
+      dataset_id: "sim-demo",
+      currency: "USD",
+      seed: 42,
+      window: { days: 7 },
+      idempotency_key: "idem-key-1",
+    });
+    expect(res.run_id).toBe("run-1234567890abcdef");
+    expect(res.status).toBe("queued");
+    expect(res.case_id).toBe("CASE-run-1234567890abcdef");
+  });
+
+  it("retrieves and validates run status from GET /api/v1/runs/{run_id}", async () => {
+    const { getRunStatus } = await import("@/api/httpSource");
+    routes["/api/v1/runs/run-123"] = () =>
+      B.json({
+        schema_version: "1.0.0",
+        run_id: "run-123",
+        dataset_id: "sim-demo",
+        snapshot_id: "snap-123",
+        case_id: "CASE-run-123",
+        currency: "USD",
+        status: "running",
+        created_at: "2026-12-26T00:00:00Z",
+      });
+
+    const res = await getRunStatus("run-123");
+    expect(res.status).toBe("running");
+    expect(res.case_id).toBe("CASE-run-123");
+  });
+
+  it("propagates HTTP errors as ApiProblem and rejects malformed responses as Unavailable", async () => {
+    const { createRun, getRunStatus } = await import("@/api/httpSource");
+    routes["/api/v1/runs"] = () => B.json(B.apiError("conflict", "duplicate key"), 409);
+    await expect(createRun({ dataset_id: "sim-demo", idempotency_key: "k1" })).rejects.toBeInstanceOf(ApiProblem);
+
+    routes["/api/v1/runs"] = () => B.json({ schema_version: "1.0.0", run_id: "r1" }, 202);
+    await expect(createRun({ dataset_id: "sim-demo" })).rejects.toBeInstanceOf(Unavailable);
+
+    routes["/api/v1/runs/missing"] = () => B.json(B.apiError("not_found", "Run not found"), 404);
+    await expect(getRunStatus("missing")).rejects.toBeInstanceOf(ApiProblem);
+
+    routes["/api/v1/runs/bad"] = () =>
+      B.json({
+        schema_version: "1.0.0",
+        run_id: "bad",
+        dataset_id: "sim-demo",
+        snapshot_id: "snap-bad",
+        case_id: null,
+        currency: "USD",
+        status: "bogus",
+        created_at: "2026-12-26T00:00:00Z",
+      });
+    await expect(getRunStatus("bad")).rejects.toBeInstanceOf(Unavailable);
+  });
+});
