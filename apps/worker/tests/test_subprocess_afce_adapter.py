@@ -101,3 +101,32 @@ def test_run_handles_nonzero_exit_and_malformed_json(tmp_path: pathlib.Path) -> 
         )
         with pytest.raises(AFCEExecutionError, match="malformed JSON"):
             adapter.run(job["request"], snapshot=snap)  # type: ignore[arg-type]
+
+
+def test_parse_output_preserves_native_manifest_hash_and_ordered_paths() -> None:
+    snap = LoadedSnapshot(
+        dataset_id="ds1",
+        dataset_version="v1",
+        snapshot_id="s1",
+        as_of="2017-02-11T00:00:00Z",
+        currency="USD",
+        payload={},
+    )
+    payload = {
+        "v1": {"result": {"evidence_ids": []}, "metrics": {"explored": 2, "pruned": 0, "elapsed_ms": 1}},
+        "manifest": {
+            "lineage_ring_ids": {"s1": "ring-1"},
+            "leads": [{"currency": "USD", "outcome": "witness", "paths": [["tx-2", "tx-1"], ["tx-3"]]}],
+        },
+        "manifest_sha256": "abc123def456",
+    }
+    out = SubprocessAFCEAdapter.parse_output(payload, request={"run_id": "r1"}, snapshot=snap)
+    assert out.manifest_sha256 == "abc123def456"
+    assert out.native_manifest is not None
+    assert out.native_manifest["leads"][0]["outcome"] == "witness"
+    assert out.native_manifest["leads"][0]["paths"] == [["tx-2", "tx-1"], ["tx-3"]]
+
+    with pytest.raises(AFCEExecutionError, match="manifest"):
+        SubprocessAFCEAdapter.parse_output({**payload, "manifest": "bad"}, request={"run_id": "r1"}, snapshot=snap)
+    with pytest.raises(AFCEExecutionError, match="manifest_sha256"):
+        SubprocessAFCEAdapter.parse_output({**payload, "manifest_sha256": ""}, request={"run_id": "r1"}, snapshot=snap)
