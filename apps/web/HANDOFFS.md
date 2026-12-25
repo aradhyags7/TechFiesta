@@ -336,7 +336,7 @@ Missing-data example (valid: a run with a single hypothesis leaves both fields o
 ## H-009: state of an AFCE run that is not finished
 
 - **Owner:** Shrikar (backend APIs), with Aradhya
-- **Status:** open
+- **Status:** answered on main (dcdbe73), not in `contracts/` yet. `POST /analysis/afce` answers 202 `queued`. `GET /analysis/afce/{run_id}` answers 202 `queued` or `running`, 200 `completed` or `failed` (a failed run carries a whole `common/error`), and 404 for an unknown run; a run with a stored result answers with the result. The Lab submits and follows jobs with these (`src/features/laboratory/AfceJob.tsx`), and the AFCE, search-metric and bystander reads now say a run is not finished instead of calling it outside the contract. Our types keep the status reply in `src/api/backendContracts.ts`. Still open: a schema for the status reply, and point 3 below. See H-019.
 - **Contract:** `contracts/api/README.md`, `GET /analysis/afce/{run_id}`
 
 **Problem.** The planned route returns `engine/afce-result` only once a run is complete. The workstation cannot show that a run is queued, still running or failed, and it cannot tell a missing run from one that is not finished. `budget_exhausted` is the only sign of a partial result.
@@ -584,7 +584,7 @@ Missing-data example (valid: a running job has no result yet, which the Lab show
 ## H-014: descriptor feature names, link timing and evidence, and operations
 
 - **Owner:** Mayur (fingerprints, links, chronology)
-- **Status:** partly answered on `origin/backend` (f315b10), not on main yet: `GET /network-links` gives each link a `snapshot_id` and `run_id`, which says when it was seen, and `GET /operations` exists. Still open: descriptor feature names (no fingerprint route yet), and the new link fields need a schema (H-018 §2).
+- **Status:** partly answered. On main (dcdbe73) `GET /operations` serves `intelligence/operation`, and Nexus lists what it returns, but it returns none yet: nothing stores operations (H-019). `GET /network-links` gives each link a `snapshot_id` and `run_id`, which says when it was seen. Still open: descriptor feature names (no fingerprint route yet), and the new link fields need a schema (H-018 §2).
 - **Contract:** `intelligence/fingerprint`, `intelligence/network-link`, `intelligence/operation`, `contracts/api/README.md`
 
 **Problem.**
@@ -592,14 +592,14 @@ Missing-data example (valid: a running job has no result yet, which the Lab show
 - `intelligence/fingerprint` has a `descriptor_version` and a `vector`, but nothing names what each position measures, its unit or its scale. Genome labels them "feature 1 (unlabelled)" and so on, and says the scale is not supplied.
 - `intelligence/network-link` has no time, so a replay cannot tell when a link became known. Nexus shows a link once both of its rings have a record at the replay time.
 - Nothing says what a `shared_identifier` link's `evidence_ids` point to. The legend calls it "Shared identifier (verified)", from the design tokens, not from a contract.
-- `intelligence/operation` exists, but no route serves it and no fixture has one. Nexus never groups rings itself.
+- `intelligence/operation` is served by `GET /operations` on main, which returns no records yet, and no fixture has one. Nexus lists operations only as supplied, once all their rings have a record at the replay time, and never groups rings itself.
 
 **What we need.**
 
 1. Approved feature metadata per `descriptor_version`: a name, a unit and the expected range for each position, in vector order. Genome will show these names only from this metadata.
 2. An optional time on a network link, either the `snapshot_id` it was found in or an `observed_at` time.
 3. What a `shared_identifier` link's evidence is, and whether "verified" is the right word.
-4. Who serves `intelligence/operation`, and on which route.
+4. Who serves `intelligence/operation`, and on which route. (Answered: `GET /operations`. Still needed: the worker storing the Nexus pipeline's operations, H-019.)
 
 Field names below are suggestions.
 
@@ -854,6 +854,8 @@ Missing-data example (valid: the route works and there really are no explanation
 
 `GET /cases/{case_id}/report`, `POST /analysis/afce` and `POST /simulations`. The workstation shows them as "Unavailable" until they exist. Please mark which are planned for which phase.
 
+Update for main at dcdbe73: `GET /cases/{case_id}/report` and `POST /analysis/afce` are served, and the workstation uses both. `POST /simulations` still answers 404 (H-019).
+
 ### 5. Events: finding a generation, seeking, payloads, resume errors
 
 - `GET /events` needs `?generation=N`, but no route says which generations exist or which one to read, and a client cannot start one. For testing, the workstation reads the number from a local setting; without it, live replay is Unavailable.
@@ -908,3 +910,78 @@ From reading the code (not seen at runtime): `GET /risk-scores` compares `as_of`
 `TestAuthProvider` reads `x-test-reviewer-id`. The browser's `EventSource` cannot send headers, so the workstation reads the event stream with `fetch`. Please make sure the production provider also works with a request header (for example a bearer token), or say if it will use cookies.
 
 **Until then.** Live mode in the workstation uses only the routes and fields that conform, shows "Unavailable" with the name of the missing field or route for everything else, and never falls back to fixture data. Fixture mode stays the default.
+
+## H-019: live views on main: what each owner still needs to supply
+
+- **Owners:** Shrikar (API, worker, database), Aradhya (AFCE engine), Mayur (intelligence), Harsh (ML)
+- **Status:** open
+- **Read from:** main at `dcdbe73`: `apps/api/src/stratum_api/app.py`, `routes/v1/read_api.py`, `routes/v1/afce_api.py`, `apps/api/migrations/`, and the worker. Checked on 2026-12-25 against `python -m stratum_api.dev_server --seed synthetic --enable-worker` through the dev proxy.
+- **Contract:** the v1 schemas named in the table, `contracts/api/README.md`, `contracts/events/README.md`
+
+The workstation now reads everything on this list that main serves: operations in Nexus (H-014), and AFCE job submission and status in the Lab (H-009). Everything else stays "Unavailable" with its reason, and nothing is filled in.
+
+| View | Data | What main does today | Owner | What we need |
+|---|---|---|---|---|
+| AFCE, Prism | `engine/flow-allocation` | The AFCE result lists only `allocation_ids`. No route (404), no table | Shrikar, Aradhya | A route for a run's allocations (suggestion: `GET /analysis/afce/{run_id}/allocations`), a table, and the worker storing them |
+| Genome | `intelligence/fingerprint`, descriptor metadata | No route (404), no table. The schema has no feature names, units or ranges | Shrikar, Mayur | A fingerprint route and table; descriptor metadata per `descriptor_version` (H-014, point 1) |
+| Chronos | `intelligence/emergence` | `GET /rings/{ring_id}/emergence` answers 501 `not_implemented`. No table | Shrikar, Mayur | Emergence records served (H-011) |
+| Nexus | `intelligence/operation` | `GET /operations` answers 200 with no items: the worker leaves operations empty (`apps/worker/src/stratum_worker/pipeline/intelligence_adapter.py`), and the Nexus output of `packages/intelligence` is not stored | Shrikar, Mayur | The worker storing the operations the Nexus pipeline finds |
+| Aegis | bystander reasons | Assessments are served inside the AFCE result. Neither the schema nor the table has a reason | Shrikar, Mayur | A reason, or a link to the evidence that explains one (H-010, H-011) |
+| Lab | simulations | `POST /simulations` answers 404 | Shrikar, Mayur | The route and a job status (H-013) |
+| Lab | finished AFCE jobs | Submission and status work, but `dev_server --enable-worker` has no runner, so every job ends `failed` with "runner failed: No investigation runner is configured for dev_server --enable-worker." | Shrikar, Aradhya | A runner that calls the engine, so a job can complete |
+| Lab | `afce.completed` event | Not in `events/envelope`; it appears only in `docs/development/live-worker-simulation-plan.md`. The worker publishes `analysis.completed`, with the run ID as `subject` and an empty payload | Shrikar | Either add `afce.completed` to the envelope with a payload schema (`case_id`, `snapshot_id`, `run_id`, `generation`, as the plan says), or confirm that `analysis.completed` is the signal and give it a payload. Until then the Lab asks for the job status every 2 s |
+| Telemetry | engine stream latency and throughput | No route (404), no schema | Shrikar, Aradhya | H-015 |
+| Benchmarks | ML results, run context | No route (404), no schema | Harsh, Aradhya | H-016 |
+| Accounts | accounts, counterparties | No route (404), no table. The schemas hold IDs only | Shrikar | H-020 |
+
+**`dataset_id` on an AFCE request.** `engine/afce-request` does not allow `dataset_id` (`additionalProperties: false`), but `POST /analysis/afce` accepts it, and the worker refuses a run whose dataset does not match its snapshot (`apps/worker/src/stratum_worker/pipeline/runner.py`). The Lab sends it, taken from the transfers picked as seeds. Please add it to the schema as an optional field, or say how the worker should find the dataset without it.
+
+What the Lab sends (valid for the API today, outside the schema because of `dataset_id`):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "run_id": "LAB-6f1c2d3e-0000-4000-8000-000000000001",
+  "snapshot_id": "SYN-SNAP-1",
+  "ring_id": "SYN-RING-1",
+  "seed_transaction_ids": ["SYN-TX-1"],
+  "max_states": 10,
+  "dataset_id": "SYN-DS-1"
+}
+```
+
+Missing-data example (valid for the schema: no `dataset_id`; the worker then cannot match the snapshot, and the run fails):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "run_id": "LAB-6f1c2d3e-0000-4000-8000-000000000002",
+  "snapshot_id": "SYN-SNAP-1",
+  "ring_id": "SYN-RING-1",
+  "seed_transaction_ids": ["SYN-TX-1"],
+  "max_states": 10
+}
+```
+
+**The job status has no schema.** The statuses `queued | running | completed | failed` and the reply shape exist only in `afce_api.py`. Please publish them (H-009).
+
+## H-020: account and counterparty data for /accounts
+
+- **Owner:** Shrikar (backend APIs, data)
+- **Status:** waiting. Shrikar will publish the schema and examples on main first; the workstation does not build /accounts until then.
+- **Contract:** `domain/account` (`account_id`, `dataset_id`), `domain/counterparty` (`counterparty_id`, `dataset_id`, optional `account_id`), `domain/customer`. All set `additionalProperties: false`.
+
+**Today on main (dcdbe73).** `GET /accounts` and `GET /counterparties` answer 404, and no table holds accounts or counterparties beyond the IDs on `transactions`.
+
+**What the schema and examples should settle.**
+
+1. Routes, for example `GET /accounts?dataset_id&snapshot_id&ids&cursor`, `GET /accounts/{account_id}`, and counterparties as `GET /accounts/{account_id}/counterparties` or `GET /counterparties?account_id=`.
+2. The fields an account carries beyond its ID and dataset (for example type, opening date, country, customer link, status), added to `domain/account`.
+3. Which fields the workstation may show, and whether names and identifiers are pseudonymised in the demo and AMLSim data.
+4. Whether a counterparty is always an account in the same dataset or can be external, and how `counterparty_id` relates to the source and destination accounts of a transaction.
+5. Whether account details and counterparty lists belong to a snapshot or an `as_of` time, like risk scores, and which wins when both are given.
+6. Totals (volumes, transfer counts, counterparty counts), if the page is to show them, served by the API: the workstation does not compute authoritative amounts.
+7. Whether an account answer includes its ring memberships and roles, or the workstation keeps using `GET /rings/{ring_id}/roles`.
+8. Page size, cursor, the cap on `ids`, 404 or an empty page for an unknown account, and how a missing value differs from zero.
+9. Whether the synthetic seed and `scripts/build_amlsim_demo_db.py` fill these tables, so the workstation can be tested on real responses.
+10. Whether an event says that account data changed, or the workstation should only ask again on a new snapshot.

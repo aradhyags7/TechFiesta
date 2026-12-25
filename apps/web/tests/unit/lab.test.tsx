@@ -10,6 +10,7 @@ import { mockSource } from "@/api/mockSource";
 import { qk } from "@/api/queryKeys";
 import { Providers } from "@/app/providers";
 import { routes } from "@/app/router";
+import { AFCE_LIVE_ONLY } from "@/features/laboratory/AfceJob";
 import { FIXTURE_DEMO, REVEAL } from "@/features/laboratory/View";
 import * as fx from "@/mocks/fixtures/syntheticDemo";
 import { useInvestigation } from "@/stores/investigation";
@@ -139,6 +140,8 @@ describe("Lab", { timeout: 15_000 }, () => {
     const calls = spySource();
     await open();
     expect(screen.getByText(FIXTURE_DEMO)).toBeTruthy();
+    // The fixture starts no AFCE job either.
+    expect(screen.getByText(AFCE_LIVE_ONLY)).toBeTruthy();
     expect(capture()).toHaveProperty("disabled", true);
     expect(toggle().disabled).toBe(true);
 

@@ -1,15 +1,18 @@
-/** Nexus: rings and links at the cursor, solid vs dashed link styles, keyboard picking, opening a ring's case. */
+/** Nexus: rings, links and supplied operations at the cursor, solid vs dashed link styles, keyboard picking, opening a ring's case. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CandidateRing, NetworkLink, Snapshot } from "@/api/generated/contracts";
+import { setSource } from "@/api/client";
+import type { CandidateRing, NetworkLink, Operation, Snapshot } from "@/api/generated/contracts";
+import { ApiProblem } from "@/api/http";
+import { mockSource } from "@/api/mockSource";
 import { Providers } from "@/app/providers";
 import { routes } from "@/app/router";
-import { LINK_TIME_NOTE } from "@/features/nexus/View";
+import { LINK_TIME_NOTE, OPERATIONS_NOTE } from "@/features/nexus/View";
 import { candidateRings, networkLinks, snapshots } from "@/mocks/fixtures/syntheticDemo";
 import { useInvestigation } from "@/stores/investigation";
 import { usePlayback } from "@/stores/playback";
-import { linkDash, metaGraph } from "@/utils/nexus";
+import { linkDash, metaGraph, operationsShown } from "@/utils/nexus";
 import { NexusSvg } from "@/visualization/graph/NexusGraph";
 
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -42,6 +45,19 @@ describe("metaGraph", () => {
     const a = metaGraph(candidateRings, snapshots, networkLinks, IDLE).rings.map((r) => [r.x, r.y]);
     const b = metaGraph(candidateRings, snapshots, networkLinks, IDLE).rings.map((r) => [r.x, r.y]);
     expect(a).toEqual(b);
+  });
+});
+
+// Test-only operations: the fixture has none, and none ships.
+const op = (operation_id: string, ring_ids: string[], evidence_ids: string[] = []): Operation => ({ schema_version: "1.0.0", operation_id, ring_ids, evidence_ids });
+
+describe("operationsShown", () => {
+  it("lists an operation once all its rings show, in ID order, and counts the rest as waiting", () => {
+    const g = metaGraph(candidateRings, snapshots, networkLinks, IDLE);
+    const ops = [op("TEST-OP2", ["SYN-C1", "TEST-R3"]), op("TEST-OP1", ["SYN-C2", "SYN-C1"])];
+    expect(operationsShown(ops, g)).toEqual({ shown: [ops[1]], waiting: 1 });
+    expect(operationsShown(ops, metaGraph(candidateRings, snapshots, networkLinks, { status: "paused", asOf: "2026-01-01T10:20:00Z" }))).toEqual({ shown: [], waiting: 2 });
+    expect(operationsShown([], g)).toEqual({ shown: [], waiting: 0 });
   });
 });
 
@@ -81,7 +97,13 @@ describe("Nexus view", () => {
     useInvestigation.getState().reset();
     usePlayback.getState().reset();
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    setSource(mockSource);
+  });
+
+  const opsStatus = () => screen.getByRole("status", { name: "Operations" }).textContent;
+  const ringOps = () => within(screen.getByRole("region", { name: "Supplied operations naming this ring" }));
 
   it("starts on the open case's ring, with a legend and the link time note", async () => {
     await open();
@@ -118,5 +140,49 @@ describe("Nexus view", () => {
     await open();
     usePlayback.setState({ status: "paused", asOf: "2026-01-01T10:20:00Z", generation: usePlayback.getState().generation + 1 });
     expect(await screen.findByText("Unavailable: no ring record up to 10:20:00 UTC")).toBeTruthy();
+    // With no ring shown, the empty state still says what became of the operations.
+    expect(screen.getByText(/None are made up here\. Operations: Unavailable: the synthetic fixture has no operation records\./)).toBeTruthy();
+  });
+
+  it("says the fixture has no operations, and groups no rings", async () => {
+    await open();
+    expect(opsStatus()).toBe("Operations: Unavailable: the synthetic fixture has no operation records.");
+    expect(screen.getByText(OPERATIONS_NOTE)).toBeTruthy();
+    expect(ringOps().getByText("Operations: Unavailable: the synthetic fixture has no operation records.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("lists supplied operations with their rings and evidence, and holds back one whose ring has not shown", async () => {
+    setSource({ ...mockSource, listOperations: () => Promise.resolve([op("TEST-OP1", ["SYN-C1", "SYN-C2"], ["EV-004"]), op("TEST-OP2", ["SYN-C1", "TEST-R3"])]) });
+    await open();
+    await waitFor(() => expect(opsStatus()).toBe("Operations: 2 supplied, 1 waits for a ring."));
+    const item = within(ringOps().getByLabelText("Operation TEST-OP1"));
+    expect(await item.findByText(/^EV-004/)).toBeTruthy();
+    expect(ringOps().queryByLabelText("Operation TEST-OP2")).toBeNull();
+    fireEvent.click(item.getByRole("button", { name: "Pick ring SYN-C2" }));
+    expect(screen.getByRole("heading", { name: "Ring SYN-C2" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show table" }));
+    const table = within(screen.getByRole("table", { name: "Supplied operations" }));
+    expect(table.getByText("TEST-OP1")).toBeTruthy();
+    expect(table.queryByText("TEST-OP2")).toBeNull();
+    expect(table.getByText("not supplied")).toBeTruthy();
+  });
+
+  it("says none were supplied when the API answers an empty list", async () => {
+    setSource({ ...mockSource, listOperations: () => Promise.resolve([]) });
+    await open();
+    await waitFor(() => expect(opsStatus()).toBe("Operations: none supplied."));
+    expect(ringOps().getByText("No supplied operation names this ring.")).toBeTruthy();
+  });
+
+  it("shows the API's error for operations, keeps the rings, and offers Try again", async () => {
+    const listOperations = vi.fn(() => Promise.reject(new ApiProblem(500, "internal", "boom", "req-1", null)));
+    setSource({ ...mockSource, listOperations });
+    await open();
+    await waitFor(() => expect(opsStatus()).toBe("Operations: couldn't load (HTTP 500 · internal · boom)."), { timeout: 5_000 });
+    expect(screen.getByRole("heading", { name: "Ring SYN-C1" })).toBeTruthy();
+    const calls = listOperations.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(listOperations.mock.calls.length).toBeGreaterThan(calls));
   });
 });

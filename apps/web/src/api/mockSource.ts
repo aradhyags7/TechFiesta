@@ -3,6 +3,7 @@
  * states are visible during development.
  */
 import type { CounterfactualRequest } from "./generated/contracts";
+import { Unavailable } from "./http";
 import type { DataSource } from "./source";
 import * as fx from "@/mocks/fixtures/syntheticDemo";
 
@@ -46,6 +47,8 @@ export const mockSource: DataSource = {
   getEmergence: (ringId) => delay(fx.emergences.find((e) => e.ring_id === ringId)),
   listFingerprints: () => delay(fx.fingerprints),
   listNetworkLinks: () => delay(fx.networkLinks),
+  // The fixture has no intelligence/operation record, and none is made up.
+  listOperations: () => Promise.reject(new Unavailable("Operations", "the synthetic fixture has no operation records")),
   getReport: (caseId) => delay(fx.reports.find((r) => r.case_id === caseId)),
 
   // The fixture cannot run the engine. It looks the request up among the
@@ -80,5 +83,8 @@ export const mockSource: DataSource = {
         (r) => r.configuration.scenario_id === c.scenario_id && r.configuration.seed === c.seed && r.configuration.event_count === c.event_count,
       )?.result,
     ),
+  // The fixture cannot run the engine, so it starts no AFCE job and has no job status.
+  submitAfceJob: () => Promise.reject(new Unavailable("AFCE jobs", "the synthetic fixture runs no engine; switch to the live API")),
+  getAfceJob: () => Promise.reject(new Unavailable("AFCE jobs", "the synthetic fixture runs no engine; switch to the live API")),
   getGroundTruth: (scenarioId) => delay(fx.groundTruth.scenario_id === scenarioId ? fx.groundTruth : undefined),
 };

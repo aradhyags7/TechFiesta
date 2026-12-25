@@ -26,6 +26,7 @@ import type {
   FlowAllocation,
   GroundTruth,
   NetworkLink,
+  Operation,
   Report,
   RiskScore,
   Scenario,
@@ -36,6 +37,7 @@ import type {
   Timeline,
   Transaction,
 } from "./generated/contracts";
+import type { BackendAfceJobStatus, BackendAfceRequest } from "./backendContracts";
 
 export type SourceMode = "fixture" | "live";
 
@@ -69,6 +71,11 @@ export interface DataSource {
   listFingerprints(): Promise<Fingerprint[]>;
   listNetworkLinks(): Promise<NetworkLink[]>;
   /**
+   * intelligence/operation records, as supplied. Live: GET /operations. The
+   * fixture has none, so it answers Unavailable; nothing groups rings itself.
+   */
+  listOperations(): Promise<Operation[]>;
+  /**
    * investigation/report for a case, or undefined if it has none. Planned as
    * GET /cases/{case_id}/report; the backend does not serve it yet, so live mode
    * shows it as Unavailable (H-018).
@@ -82,6 +89,18 @@ export interface DataSource {
    */
   submitCounterfactual(req: CounterfactualRequest): Promise<CounterfactualResult | undefined>;
   submitFeedback(feedback: Feedback): Promise<AuditEvent>;
+  /**
+   * Lab, live only: POST /analysis/afce. Resolves to the status the API answers
+   * (`queued`, or the run's current status when the same request is sent again).
+   * The fixture runs no engine, so it answers Unavailable.
+   */
+  submitAfceJob(req: BackendAfceRequest): Promise<BackendAfceJobStatus>;
+  /**
+   * Lab, live only: the run's status from GET /analysis/afce/{run_id}, or
+   * undefined when the API has no such run. A run with a stored result is answered
+   * with the result, which counts as `completed`.
+   */
+  getAfceJob(runId: string): Promise<BackendAfceJobStatus | undefined>;
   /**
    * Lab. POST /simulations is planned (202 with a scenario_id); no job status
    * route is (awaiting Mayur and Shrikar, H-013). Undefined: no result.
