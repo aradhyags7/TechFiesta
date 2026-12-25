@@ -42,6 +42,8 @@ class AFCEOutput:
     afce_evidence: tuple[dict[str, Any], ...] = ()
     identifier_associations: tuple[dict[str, Any], ...] = ()
     allocations: tuple[dict[str, Any], ...] = ()
+    native_manifest: dict[str, Any] | None = None
+    manifest_sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -136,7 +138,19 @@ class SubprocessAFCEAdapter(AFCEEngineAdapter):
             raise AFCEExecutionError(
                 "AFCE CLI 'v1' output must contain 'result' and 'metrics'"
             )
-        manifest = payload.get("manifest") if isinstance(payload.get("manifest"), dict) else {}
+        raw_manifest = payload.get("manifest")
+        if raw_manifest is not None and not isinstance(raw_manifest, dict):
+            raise AFCEExecutionError(
+                "AFCE CLI 'manifest' must be a JSON object when present"
+            )
+        manifest = raw_manifest if raw_manifest is not None else {}
+
+        raw_sha = payload.get("manifest_sha256")
+        if raw_sha is not None and (not isinstance(raw_sha, str) or not raw_sha.strip()):
+            raise AFCEExecutionError(
+                "AFCE CLI 'manifest_sha256' must be a non-empty string when present"
+            )
+
         return AFCEOutput(
             run_id=str(request["run_id"]),
             dataset_id=snapshot.dataset_id,
@@ -148,6 +162,8 @@ class SubprocessAFCEAdapter(AFCEEngineAdapter):
             afce_evidence=tuple(v1.get("evidence", ())),
             identifier_associations=tuple(manifest.get("identifier_associations", ())),
             allocations=tuple(v1.get("allocations", ())),
+            native_manifest=dict(raw_manifest) if raw_manifest is not None else None,
+            manifest_sha256=raw_sha,
         )
 
     def run(self, request: dict[str, Any], *, snapshot: LoadedSnapshot) -> AFCEOutput:

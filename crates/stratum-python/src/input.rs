@@ -129,6 +129,11 @@ fn sequence<'de, D: Deserializer<'de>>(d: D) -> Result<HashMap<Id, u64>, D::Erro
     d.deserialize_map(Unique)
 }
 
+// Optional v1 lineage fields may be omitted, but explicit null is invalid.
+fn supplied<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Candidate {
@@ -138,6 +143,12 @@ pub struct Candidate {
     pub snapshot_id: Id,
     pub account_ids: Vec<Id>,
     pub score: f64,
+    #[serde(default, deserialize_with = "supplied")]
+    pub dataset_id: Option<Id>,
+    #[serde(default, deserialize_with = "supplied")]
+    pub run_id: Option<Id>,
+    #[serde(default, deserialize_with = "supplied")]
+    pub currency: Option<stratum_core::Currency>,
 }
 
 #[derive(Deserialize)]
