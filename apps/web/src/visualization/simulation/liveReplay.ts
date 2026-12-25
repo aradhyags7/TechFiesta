@@ -36,7 +36,7 @@ export interface LiveReplayOptions {
   /** The stream is open again after a dropped, failed or stale connection. Not called on the first one. */
   onReconnected?: () => void;
   /** An event that is not a transaction arrived (no payload schema yet), e.g. to refresh cases. */
-  onEvent?: (eventType: string) => void;
+  onEvent?: (eventType: string, runId?: string, payload?: unknown) => void;
   staleMs?: number;
   backoffMs?: number[];
 }
@@ -121,7 +121,7 @@ export function createLiveReplay(opts: LiveReplayOptions): ReplayDriver {
       };
       store.apply(gen, ours);
     } else if (store.note(gen, e.event_id, e.occurred_at)) {
-      opts.onEvent?.(e.event_type);
+      opts.onEvent?.(e.event_type, e.run_id, e.payload);
     }
   };
 

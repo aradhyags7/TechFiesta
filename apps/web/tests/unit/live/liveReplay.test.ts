@@ -119,7 +119,7 @@ describe("live replay driver", () => {
     expect(s.events[0]).toMatchObject({ subject: "transactions.ingested", run_id: "SYN-RUN1", payload: { transaction_id: "T-e1" } });
     expect(s.dropped).toEqual({ outsideContract: 1 });
     expect(s.asOf).toBe("2026-01-01T10:03:00Z");
-    expect(onEvent).toHaveBeenCalledWith("investigations.created");
+    expect(onEvent).toHaveBeenCalledWith("investigations.created", "SYN-RUN1", { case_id: "SYN-C1" });
     d.stop();
   });
 

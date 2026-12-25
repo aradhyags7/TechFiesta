@@ -1,10 +1,11 @@
 /** Bottom strip: play / pause / seek / speed / as-of. Drives the replay driver. */
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pause, RotateCcw, SkipBack } from "lucide-react";
 import { showsPause, usePlayback } from "@/stores/playback";
 import { useTransactions } from "@/api/queries";
 import { getSource, useSourceMode } from "@/api/client";
+import { createRun, getRunStatus, type RunStatus } from "@/api/httpSource";
 import { useSeek } from "@/hooks/useSeek";
 import { createFixtureReplay } from "@/visualization/simulation/fixtureReplay";
 import { watchReplay } from "@/visualization/simulation/replayWatch";
@@ -16,14 +17,185 @@ import { Button } from "@/components/ui/button";
 
 /** Live: reconnecting and stale are still running, so the driver keeps its retry loop. */
 const LIVE_RUNNING = new Set(["playing", "reconnecting", "stale"]);
+const POLL_INTERVAL_MS = 1500;
+const MAX_POLL_ATTEMPTS = 60;
+
+interface ActiveLiveRun {
+  runId: string;
+  snapshotId: string;
+  caseId: string;
+  status: RunStatus;
+  lastEvent: string | null;
+  error: string | null;
+}
+
+function makeIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `live-demo-${crypto.randomUUID()}`;
+  }
+  return `live-demo-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export function PlaybackBar() {
   const { status, speed, asOf, events, play, pause, setSpeed, reset, generation, dropped } = usePlayback();
   const live = useSourceMode() === "live";
   const qc = useQueryClient();
   const setSnapshot = useInvestigation((s) => s.setSnapshot);
+  const openCase = useInvestigation((s) => s.openCase);
   const transactions = useTransactions().data;
   const { snapshots: sorted, seek } = useSeek();
+
+  const [activeRun, setActiveRun] = useState<ActiveLiveRun | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const activeRunIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPoll = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearPoll();
+    };
+  }, [clearPoll]);
+
+  const isRunInFlight = submitting || activeRun?.status === "queued" || activeRun?.status === "running";
+
+  const handleRunCompletion = useCallback(
+    (completed: ActiveLiveRun) => {
+      clearPoll();
+      activeRunIdRef.current = null;
+      getSource().refresh?.();
+      void qc.invalidateQueries();
+      openCase({
+        caseId: completed.caseId,
+        ringId: null,
+        runId: completed.runId,
+        snapshotId: completed.snapshotId,
+      });
+    },
+    [clearPoll, openCase, qc],
+  );
+
+  const startStatusPolling = useCallback(
+    (initial: ActiveLiveRun) => {
+      clearPoll();
+      let attempts = 0;
+
+      const poll = async () => {
+        if (!mountedRef.current || activeRunIdRef.current !== initial.runId) return;
+        attempts++;
+        try {
+          const st = await getRunStatus(initial.runId);
+          if (!mountedRef.current || activeRunIdRef.current !== initial.runId) return;
+          const next: ActiveLiveRun = {
+            runId: st.run_id,
+            snapshotId: st.snapshot_id,
+            caseId: st.case_id ?? initial.caseId,
+            status: st.status,
+            lastEvent: null,
+            error: null,
+          };
+          setActiveRun((prev) =>
+            prev && prev.runId === initial.runId
+              ? { ...next, lastEvent: prev.lastEvent }
+              : next,
+          );
+          if (st.status === "completed") {
+            handleRunCompletion(next);
+            return;
+          }
+          if (st.status === "failed") {
+            clearPoll();
+            activeRunIdRef.current = null;
+            setActiveRun((prev) =>
+              prev && prev.runId === initial.runId
+                ? { ...prev, status: "failed", error: "Live run failed" }
+                : prev,
+            );
+            return;
+          }
+        } catch (err) {
+          if (!mountedRef.current || activeRunIdRef.current !== initial.runId) return;
+          clearPoll();
+          activeRunIdRef.current = null;
+          setActiveRun((prev) =>
+            prev && prev.runId === initial.runId
+              ? { ...prev, status: "failed", error: err instanceof Error ? err.message : "Failed to poll run status" }
+              : prev,
+          );
+          return;
+        }
+        if (attempts >= MAX_POLL_ATTEMPTS) {
+          clearPoll();
+          activeRunIdRef.current = null;
+          setActiveRun((prev) =>
+            prev && prev.runId === initial.runId
+              ? { ...prev, status: "failed", error: "Live run status polling timed out" }
+              : prev,
+          );
+          return;
+        }
+        pollTimerRef.current = setTimeout(() => void poll(), POLL_INTERVAL_MS);
+      };
+
+      pollTimerRef.current = setTimeout(() => void poll(), POLL_INTERVAL_MS);
+    },
+    [clearPoll, handleRunCompletion],
+  );
+
+  const handleRunLiveDemo = useCallback(async () => {
+    if (!live) {
+      play();
+      return;
+    }
+    if (isRunInFlight) return;
+    setSubmitting(true);
+    setActiveRun(null);
+    try {
+      const created = await createRun({
+        dataset_id: "sim-live-demo",
+        currency: "USD",
+        idempotency_key: makeIdempotencyKey(),
+      });
+      if (!mountedRef.current) return;
+      const run: ActiveLiveRun = {
+        runId: created.run_id,
+        snapshotId: created.snapshot_id,
+        caseId: created.case_id,
+        status: created.status,
+        lastEvent: null,
+        error: null,
+      };
+      activeRunIdRef.current = created.run_id;
+      setActiveRun(run);
+      play();
+      if (created.status === "completed") {
+        handleRunCompletion(run);
+      } else if (created.status !== "failed") {
+        startStatusPolling(run);
+      }
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setActiveRun({
+        runId: "",
+        snapshotId: "",
+        caseId: "",
+        status: "failed",
+        lastEvent: null,
+        error: err instanceof Error ? err.message : "Failed to start live run",
+      });
+    } finally {
+      if (mountedRef.current) setSubmitting(false);
+    }
+  }, [handleRunCompletion, isRunInFlight, live, play, startStatusPolling]);
   // One driver per (data, status, generation, speed). Restarting resumes from the
   // current as-of cursor, and cleanup guarantees a single render loop.
   const endAt = sorted.at(-1)?.as_of;
@@ -52,7 +224,12 @@ export function PlaybackBar() {
       onReplaced: reload,
       onReconnected: reload,
       // Cases, rings or results changed on the server: reload, at most once a second.
-      onEvent: () => {
+      onEvent: (eventType, runId) => {
+        if (activeRunIdRef.current && runId === activeRunIdRef.current) {
+          setActiveRun((prev) =>
+            prev && prev.runId === runId ? { ...prev, lastEvent: eventType } : prev,
+          );
+        }
         refresh ??= setTimeout(() => {
           refresh = null;
           void qc.invalidateQueries();
@@ -83,12 +260,26 @@ export function PlaybackBar() {
       {showsPause(status) ? (
         <Button size="icon" variant="outline" aria-label="Pause" onClick={pause}><Pause /></Button>
       ) : (
-        <Button size="sm" variant="outline" className="font-semibold tracking-wide uppercase" onClick={play} disabled={status === "ended"}>Run live demo</Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="font-semibold tracking-wide uppercase"
+          onClick={() => void handleRunLiveDemo()}
+          disabled={status === "ended" || (live && isRunInFlight)}
+        >
+          {live && isRunInFlight ? "Running..." : "Run live demo"}
+        </Button>
       )}
-      <Button size="icon" variant="ghost" aria-label="Reset replay" onClick={() => { reset(); setSnapshot(null); }}><RotateCcw /></Button>
+      <Button size="icon" variant="ghost" aria-label="Reset replay" onClick={() => { clearPoll(); activeRunIdRef.current = null; setActiveRun(null); reset(); setSnapshot(null); }}><RotateCcw /></Button>
 
       {live ? (
-        <span className="text-fg-muted">Speed and seek: Unavailable in live mode (no seek route yet, H-018)</span>
+        <span className="text-fg-muted">
+          {activeRun
+            ? activeRun.error
+              ? `Live run error: ${activeRun.error}`
+              : `Live run ${activeRun.status}${activeRun.runId ? ` (${activeRun.runId})` : ""}${activeRun.lastEvent ? ` · ${activeRun.lastEvent}` : ""}`
+            : "Speed and seek: Unavailable in live mode (no seek route yet, H-018)"}
+        </span>
       ) : (
         <>
           <label className="flex items-center gap-1 text-fg-muted">
