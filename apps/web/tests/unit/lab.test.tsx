@@ -261,7 +261,7 @@ describe("withheld ground truth", () => {
 
   it("is never loaded by the detection views", async () => {
     const calls = spySource();
-    for (const path of ["/explorer", "/chronos", "/prism", "/aegis", "/spectra", "/afce", "/"]) {
+    for (const path of ["/explorer", "/chronos", "/prism", "/aegis", "/spectra", "/afce", "/command-center"]) {
       const router = createMemoryRouter(routes, { initialEntries: [`${path}?case_id=CASE-001`] });
       render(<Providers><RouterProvider router={router} /></Providers>);
       await waitFor(() => expect(useInvestigation.getState().caseId).toBe("CASE-001"));

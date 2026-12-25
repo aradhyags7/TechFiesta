@@ -1,11 +1,11 @@
-/** /welcome: the fixture reads, the layout rules and the scroll mapping behind the homepage. */
+/** The homepage (/): the fixture reads, the layout rules and the scroll mapping behind the homepage. */
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { riskScores, transactions } from "@/mocks/fixtures/syntheticDemo";
 import { accountById, accounts, observed, transfers, tracedOutsideRing } from "@/features/homepage/data";
 import { NOTES, PLAN, hillLevels } from "@/features/homepage/content";
 import { backgroundSite } from "@/features/homepage/scene/background";
-import { coreRiseAt, keyAt, nightAt, sceneProgress } from "@/features/homepage/scene/motion";
+import { blackFrame, coreRiseAt, ease, finite, frameDelta, keyAt, nightAt, sceneProgress } from "@/features/homepage/scene/motion";
 import { AccountCard } from "@/features/homepage/sections/AccountCard";
 
 describe("homepage data, read from the synthetic demo fixture", () => {
@@ -99,5 +99,40 @@ describe("account card", () => {
     render(<AccountCard id="B" onBack={() => {}} />);
     expect(screen.getByText("In candidate ring SYN-C1 (suspected), CASE-001")).toBeTruthy();
     expect(screen.getByText("0.91")).toBeTruthy();
+  });
+});
+
+describe("frame timing", () => {
+  it("never gives a negative or huge step, so the easing cannot turn NaN", () => {
+    expect(frameDelta(1000, 0)).toBe(16); // first frame
+    expect(frameDelta(1016, 1000)).toBe(16);
+    expect(frameDelta(90_000, 1000)).toBe(250); // a long pause
+    expect(frameDelta(5, 60_000)).toBe(16); // a clock that restarted
+    const ease = 1 - Math.exp(-frameDelta(5, 60_000) / 220);
+    expect(Number.isFinite(ease) && ease > 0 && ease < 1).toBe(true);
+    expect(keyAt(5).every(Number.isFinite)).toBe(true); // the "Break ground" camera
+  });
+
+  it("keeps every scene value finite whatever bad number reaches it", () => {
+    for (const bad of [Number.NaN, Infinity, -Infinity]) {
+      expect(finite(bad, 3)).toBe(3);
+      expect(keyAt(bad).every(Number.isFinite)).toBe(true);
+      expect(Number.isFinite(nightAt(bad))).toBe(true);
+      expect(Number.isFinite(coreRiseAt(bad))).toBe(true);
+      const e = ease(bad, 220);
+      expect(e >= 0 && e <= 1).toBe(true);
+    }
+    expect(finite(0.4, 3)).toBe(0.4);
+    expect(ease(-50, 220)).toBe(0); // never eases backwards
+    expect(ease(16, 220)).toBeCloseTo(1 - Math.exp(-16 / 220));
+    // A page whose chapters have no height yet: 0 / 0 must not reach the camera.
+    expect(sceneProgress({ scrollY: 900, vh: 800, chaptersTop: 900, chapterHeight: 0, endTop: 5000 })).toBe(1);
+  });
+
+  it("tells an empty black frame from the darkest real one", () => {
+    expect(blackFrame([0, 0, 0, 255, 1, 2, 0, 255, 0, 0, 0, 255])).toBe(true);
+    expect(blackFrame([0x1f, 0x24, 0x1f, 255, 0, 0, 0, 255, 0, 0, 0, 255])).toBe(false); // night sky in one corner
+    expect(blackFrame([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])).toBe(false); // transparent: the still image shows through
+    expect(blackFrame([])).toBe(false);
   });
 });

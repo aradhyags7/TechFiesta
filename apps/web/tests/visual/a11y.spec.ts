@@ -67,7 +67,7 @@ async function press(page: Page, target: Locator, key = "Enter") {
 }
 
 test("the skip link is the first stop and moves focus to the main view", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/command-center");
   await expect(page.getByText("Synthetic fixture")).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to main content" });
@@ -80,7 +80,7 @@ test("the skip link is the first stop and moves focus to the main view", async (
 
 test("the demo path works from the keyboard alone", async ({ page }) => {
   test.setTimeout(240_000);
-  await page.goto("/");
+  await page.goto("/command-center");
   await expect(page.getByText("Synthetic fixture")).toBeVisible({ timeout: 15_000 });
 
   // Lab: type the configuration, request it.
@@ -265,7 +265,7 @@ test.describe("with reduced motion", () => {
     const looping = () =>
       page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity).length);
 
-    await page.goto("/");
+    await page.goto("/command-center");
     await expect(page.getByText("Synthetic fixture")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("ring-3d").getByRole("button", { name: "Spin" })).toBeVisible(); // the 3D view does not spin
     await page.getByRole("button", { name: "2D", exact: true }).click(); // the particles are in the 2D view

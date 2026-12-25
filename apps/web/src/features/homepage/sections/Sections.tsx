@@ -18,7 +18,7 @@ export function Nav() {
         <button type="button" className="sh-m" onClick={() => scrollTo("sh-network")}>Network</button>
         <button type="button" className="sh-m" onClick={() => scrollTo("sh-method")}>Method</button>
         <button type="button" className="sh-m" onClick={() => scrollTo("sh-instruments")}>Instruments</button>
-        <Link to="/">Open workstation</Link>
+        <Link to="/command-center">Open workstation</Link>
       </nav>
     </header>
   );
@@ -35,7 +35,7 @@ export function Hero() {
       <div className="sh-cap">
         <p className="sh-tag-m">Synthetic demo data</p>
         <p>{COPY.lead}</p>
-        <Link className="sh-btn sh-go" to="/">Open the workstation</Link>
+        <Link className="sh-btn sh-go" to="/command-center">Open the workstation</Link>
       </div>
     </section>
   );
@@ -143,7 +143,7 @@ export const BreakGround = forwardRef<HTMLElement>(function BreakGround(_, ref) 
     <section id="sh-end" ref={ref} className="sh-end sh-pad" aria-labelledby="sh-end-title">
       <div>
         <h2 id="sh-end-title">{COPY.end}</h2>
-        <Link className="sh-btn sh-go" to="/">Open the workstation</Link>
+        <Link className="sh-btn sh-go" to="/command-center">Open the workstation</Link>
       </div>
       <footer className="sh-foot sh-pad">
         {COPY.footer.map((f) => <span key={f}>{f}</span>)}

@@ -28,6 +28,8 @@ beforeEach(() => {
         return snapshotsBody();
       }
       if (url.pathname === "/api/v1/rings/SYN-R1/roles") return B.json(B.page([B.roleRow("SYN-A1")]));
+      // Served, but with a row outside the v1 contract: Unavailable, and not from /snapshots.
+      if (url.pathname === "/api/v1/transactions") return B.json(B.page([{ schema_version: "1.0.0", transaction_id: "BAD" }]));
       return B.json(B.apiError("not_found", `Route '${url.pathname}' not found`), 404);
     }),
   );
@@ -45,7 +47,9 @@ describe("which Unavailable answers can be retried", () => {
     const src = createHttpSource();
     expect((await failure(src.listSnapshots()))?.retryable).toBe(true);
     expect((await failure(src.listAccountRoles("SYN-R1", "SYN-S1")))?.retryable).toBe(false);
-    expect((await failure(src.listTransactions({})))?.retryable).toBe(false);
+    const tx = await failure(src.listTransactions({}));
+    expect(tx).toBeInstanceOf(Unavailable);
+    expect(tx?.retryable).toBe(false);
     expect(notServed("X").retryable).toBe(false);
   });
 

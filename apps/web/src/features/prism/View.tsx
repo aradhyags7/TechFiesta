@@ -14,6 +14,7 @@ import type { CounterfactualRequest, CounterfactualResult } from "@/api/generate
 import { nextScenarioId, useCounterfactuals, useSubmitCounterfactual, type CounterfactualScenario } from "@/api/mutations";
 import { useAfceResult, useFlowAllocations } from "@/api/queries";
 import { EmptyState, ErrorState, LoadingState, Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
+import { NoRing } from "@/components/feedback/NoRing";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { currentBaseline, useCaseAtCursor } from "@/hooks/useCaseAtCursor";
@@ -47,7 +48,7 @@ export function PrismView() {
   const submit = useSubmitCounterfactual(caseId, () => currentBaseline(qc));
   const [asTable, setAsTable] = useState(false);
 
-  if (!caseId || !ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
+  if (!caseId || !ringId) return <NoRing caseId={caseId} />;
   if (query.isError) return <ErrorState what="transactions" onRetry={() => void query.refetch()} error={query.error} />;
   if (query.isLoading || isLoading) return <LoadingState />;
 

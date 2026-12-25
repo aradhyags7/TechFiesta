@@ -32,6 +32,34 @@ afterEach(() => {
   setSource(mockSource);
 });
 
+describe("the bare address", () => {
+  it("is the homepage, outside the workstation", async () => {
+    const { at } = open("/");
+    expect(await screen.findByRole("link", { name: "Open workstation" }, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Workstation views" })).toBeNull();
+    expect(at()).toBe("/");
+  });
+
+  it("is where the old /welcome address goes", async () => {
+    const { at } = open("/welcome");
+    await waitFor(() => expect(at()).toBe("/"));
+  });
+
+  it("sends a link from before the Command Center had its own path there, with its case", async () => {
+    const { at } = open("/?case_id=CASE-001");
+    await waitFor(() => expect(store().caseId).toBe("CASE-001"));
+    expect(at()).toBe("/command-center?case_id=CASE-001");
+  });
+
+  it("is not where the Command Center link or the g c shortcut go", async () => {
+    const { at } = open("/explorer");
+    expect((await screen.findByRole("link", { name: "Command Center" })).getAttribute("href")).toBe("/command-center");
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "c" });
+    await waitFor(() => expect(at()).toBe("/command-center"));
+  });
+});
+
 describe("case deep links", () => {
   it("restores the case, ring, snapshot and run from the URL", async () => {
     const { at } = open("/explorer?case_id=CASE-001");
@@ -105,7 +133,7 @@ describe("shortcuts in the shell", () => {
   const press = (key: string) => fireEvent.keyDown(document.body, { key });
 
   it("navigates, toggles the inspector and plays or pauses", async () => {
-    const { at } = open("/");
+    const { at } = open("/command-center");
     press("g");
     press("e");
     await waitFor(() => expect(at()).toBe("/explorer"));
@@ -118,7 +146,7 @@ describe("shortcuts in the shell", () => {
   });
 
   it("keeps a case that is still loading when the view changes", async () => {
-    const { at } = open("/?case_id=CASE-001");
+    const { at } = open("/command-center?case_id=CASE-001");
     press("g");
     press("e");
     await waitFor(() => expect(at()).toBe("/explorer?case_id=CASE-001"));
@@ -127,14 +155,14 @@ describe("shortcuts in the shell", () => {
   });
 
   it("does not restart a replay that has ended", () => {
-    open("/");
+    open("/command-center");
     act(() => usePlayback.getState().setStatus("ended"));
     press(" ");
     expect(usePlayback.getState().status).toBe("ended");
   });
 
   it("opens the help dialog, which then blocks the other shortcuts", async () => {
-    open("/");
+    open("/command-center");
     press("?");
     expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
     press("i");

@@ -1,5 +1,5 @@
 /**
- * /welcome: the STRATUM homepage, direction "Survey". Outside the workstation: it
+ * / (formerly /welcome): the STRATUM homepage, direction "Survey". Outside the workstation: it
  * reads the synthetic demo fixture through ./data and writes to no store. The text,
  * the account card and the still image work without WebGL; the 3D scene loads after
  * the first text is on screen.

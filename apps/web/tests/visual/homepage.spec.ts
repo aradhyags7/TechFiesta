@@ -1,4 +1,4 @@
-/** /welcome, the homepage: outside the workstation, offline, with a still-image fallback. */
+/** The homepage at "/" (formerly /welcome): outside the workstation, offline, with a still-image fallback. */
 import { expect, test, type Page } from "@playwright/test";
 
 const root = (page: Page) => page.locator(".stratum-home");
@@ -11,8 +11,8 @@ async function chapter(page: Page, n: number) {
   }, n);
 }
 
-test("/welcome renders the homepage outside the workstation", async ({ page }) => {
-  await page.goto("/welcome");
+test('"/" renders the homepage outside the workstation', async ({ page }) => {
+  await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("STRATUM");
   await expect(page.getByText("Read the ground", { exact: true })).toBeVisible();
   await expect(page.getByText("Financial network investigation", { exact: true })).toBeVisible();
@@ -24,7 +24,7 @@ test("/welcome renders the homepage outside the workstation", async ({ page }) =
 });
 
 test("the menu shows its small STRATUM only after the hero has scrolled away, without moving", async ({ page }) => {
-  await page.goto("/welcome");
+  await page.goto("/");
   const name = page.locator(".sh-nav strong");
   const menu = page.getByRole("button", { name: "Network", exact: true });
   await expect(menu).toBeVisible();
@@ -40,17 +40,22 @@ test("the menu shows its small STRATUM only after the hero has scrolled away, wi
   await expect(name).toHaveCSS("opacity", "0", { timeout: 15_000 });
 });
 
-test('"/" still opens the Command Center, and Open workstation goes there', async ({ page }) => {
+test('"/" is the homepage, Open workstation goes to the Command Center, and old /welcome and "/?case_id=" links still work', async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Workstation views" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open workstation", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/:\d+\/$/);
   await page.goto("/welcome");
+  await expect(page).toHaveURL(/:\d+\/$/);
   await page.getByRole("link", { name: "Open workstation", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/command-center$/);
   await expect(page.getByRole("navigation", { name: "Workstation views" })).toBeVisible();
+  await page.goto("/?case_id=CASE-001");
+  await expect(page).toHaveURL(/\/command-center\?case_id=CASE-001$/);
+  await expect(page.getByText("case: CASE-001", { exact: true })).toBeVisible();
 });
 
 test("account buttons open the right card, and Escape returns", async ({ page }) => {
-  await page.goto("/welcome");
+  await page.goto("/");
   await chapter(page, 4);
   await page.getByRole("button", { name: "Account B", exact: true }).click();
   const card = page.getByRole("complementary", { name: "Account B" });
@@ -69,7 +74,7 @@ test("account buttons open the right card, and Escape returns", async ({ page })
 
 test("night falls between chapters 2 and 3 and lifts again, in both scroll directions", async ({ page }) => {
   test.setTimeout(120_000); // six light changes, each eased over frames, and headless WebGL draws about 1.5 frames a second
-  await page.goto("/welcome");
+  await page.goto("/");
   await expect(root(page)).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
   await chapter(page, 2);
   await expect(root(page)).not.toHaveClass(/dusk/, { timeout: 15_000 });
@@ -93,7 +98,7 @@ test("without WebGL the still image, the text and the account card all work", as
       return type.startsWith("webgl") ? null : (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
     } as typeof original;
   });
-  await page.goto("/welcome");
+  await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator(".sh-stage canvas")).toHaveCount(0);
   await expect(root(page)).toHaveAttribute("data-scene", "still");
@@ -107,7 +112,7 @@ test("without WebGL the still image, the text and the account card all work", as
 
 test("with reduced motion the camera does not sway", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/welcome");
+  await page.goto("/");
   await expect(root(page)).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
   const stage = page.locator(".sh-stage");
   const frames = Number(await stage.getAttribute("data-frames"));
@@ -126,7 +131,7 @@ test("works offline: no request leaves this server", async ({ page, baseURL }) =
     const u = new URL(r.url());
     if (u.protocol.startsWith("http") && u.host !== host) others.push(r.url());
   });
-  await page.goto("/welcome");
+  await page.goto("/");
   await expect(root(page)).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(500);
@@ -137,7 +142,7 @@ test("works offline: no request leaves this server", async ({ page, baseURL }) =
 for (const [w, h] of [[390, 844], [768, 1024], [1440, 900], [1920, 1080]] as const) {
   test(`no sideways scroll at ${w}x${h}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
-    await page.goto("/welcome");
+    await page.goto("/");
     for (const y of [0, 0.3, 0.6, 1]) {
       await page.evaluate((f) => window.scrollTo(0, document.documentElement.scrollHeight * f), y);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

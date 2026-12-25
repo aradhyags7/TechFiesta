@@ -15,7 +15,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: "Operate",
     items: [
-      { path: "/", label: "Command Center", icon: LayoutDashboard, priority: "P0", milestone: "M2" },
+      { path: "/command-center", label: "Command Center", icon: LayoutDashboard, priority: "P0", milestone: "M2" },
       { path: "/live", label: "Live Intelligence", icon: Activity, priority: "P0", milestone: "M2" },
       { path: "/lab", label: "Stratum Lab", icon: FlaskConical, priority: "P0", milestone: "M6" },
     ],

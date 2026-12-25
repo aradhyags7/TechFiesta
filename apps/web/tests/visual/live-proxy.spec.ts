@@ -14,7 +14,7 @@ test("live API endpoints and UI work through Vite /api proxy", async ({ page }) 
   });
 
   // Load the app in real Chromium
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/command-center", { waitUntil: "domcontentloaded" });
 
   // 1. Cases list & detail via Vite /api proxy
   const casesRes = await page.request.get("/api/v1/cases");

@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { fixtureSource, getSource, setSource } from "./client";
 import { createHttpSource } from "./httpSource";
+import { resolveCaseContext } from "./queries/caseContext";
 import type { SourceMode } from "./source";
 import { useInvestigation } from "@/stores/investigation";
 import { usePlayback } from "@/stores/playback";
@@ -28,5 +29,17 @@ export function switchSource(mode: SourceMode, qc: QueryClient): void {
   setSource(mode === "live" ? createHttpSource() : fixtureSource);
   if (mode === "live" && urlCaseId) {
     useInvestigation.getState().openCase({ caseId: urlCaseId, ringId: null, openInspector: false });
+    // The case stays in the URL at once; its ring, snapshot and run follow from the live
+    // records. Without this the case was open with no ring, and the ring views said
+    // "No case open". A case the API does not have, or cannot give, stays as it is: the
+    // views say why.
+    void resolveCaseContext(qc, urlCaseId).then(
+      (ctx) => {
+        if (ctx && getSource().mode === "live" && useInvestigation.getState().caseId === urlCaseId) {
+          useInvestigation.getState().openCase({ ...ctx, openInspector: false });
+        }
+      },
+      () => undefined,
+    );
   }
 }

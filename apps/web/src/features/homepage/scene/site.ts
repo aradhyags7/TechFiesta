@@ -214,9 +214,11 @@ export function buildSite(renderer: THREE.WebGLRenderer) {
   let active: string | null | undefined;
   /** Fades other communities toward stone and marks the active account's arcs. */
   const emphasise = (focus: string, act: string | null, ease: number) => {
+    const t = Number.isFinite(ease) ? clamp(ease) : 1;
     mats.forEach((m) => {
       const w = m.com && focus && m.com !== focus ? 0.86 : 0;
-      m.n = lerp(m.n, w, ease);
+      // A material that ever went non-finite would stay black for good: snap it back.
+      m.n = Number.isFinite(m.n) ? lerp(m.n, w, t) : w;
       m.q.color.lerpColors(m.c, ghost, m.n);
     });
     if (act !== active) {

@@ -15,6 +15,7 @@ import { transactionsQuery, useCandidateRings, useEmergence, useSnapshots, useTi
 import { newestRun, useCaseContext } from "@/api/queries/caseContext";
 import { ReplayControls } from "@/components/controls/ReplayControls";
 import { EmptyState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
+import { NoRing } from "@/components/feedback/NoRing";
 import { Legend } from "@/components/panels/Legend";
 import { TransactionTable } from "@/components/tables/TransactionTable";
 import { Button } from "@/components/ui/button";
@@ -77,7 +78,7 @@ export function ChronosView() {
     [snapshotTransfers.data, shownTransfers],
   );
 
-  if (!caseId || !ringId) return <EmptyState title="No case open" hint="Open a case from the Command Center or Investigations." />;
+  if (!caseId || !ringId) return <NoRing caseId={caseId} />;
 
   const seekById = (id: string) => {
     const s = snapshots.find((x) => x.snapshot_id === id);

@@ -31,7 +31,7 @@ const key2d = (page: Page) => page.getByTestId("cluster-key").locator("li[data-r
 
 /** The Command Center opens in 3D. */
 async function openCommandCenter(page: Page) {
-  await page.goto("/");
+  await page.goto("/command-center");
   await expect(panel(page)).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
 }
 
@@ -226,7 +226,7 @@ test("if the 3D canvas cannot start, the 2D view comes back with a notice", asyn
     } as typeof original;
   });
   // 3D is the default, so the page itself starts in the fallback.
-  await page.goto("/");
+  await page.goto("/command-center");
   await expect(page.getByText("3D could not start here, so the 2D view is shown.")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "2D", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("cosmos-overview")).toBeVisible();

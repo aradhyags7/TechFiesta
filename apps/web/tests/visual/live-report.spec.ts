@@ -32,7 +32,7 @@ test("live case report loads from API, renders summary/evidence, and handles 404
   expect(missingRes.status()).toBe(404);
 
   // 2. Load the app and switch to Live API mode.
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/command-center", { waitUntil: "domcontentloaded" });
   await page.locator("label").filter({ hasText: "Live API" }).click();
   await expect(page.getByRole("radio", { name: "Live API" })).toBeChecked();
   await expect(page.getByText("Synthetic fixture")).toHaveCount(0);

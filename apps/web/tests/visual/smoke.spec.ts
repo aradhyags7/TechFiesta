@@ -79,7 +79,7 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
       });
 
       // 0. Fixture mode is the default.
-      await page.goto("/");
+      await page.goto("/command-center");
       await expect(page.getByText("Synthetic fixture")).toBeVisible({ timeout: 15_000 });
       await expect(page.getByRole("radio", { name: "Fixture" })).toBeChecked();
 
