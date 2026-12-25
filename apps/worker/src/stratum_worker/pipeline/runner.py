@@ -248,6 +248,29 @@ class PipelineInvestigationRunner(InvestigationRunner):
             snapshot_id=snapshot.snapshot_id, case_id=case_id,
         )
 
+        intelligence_snapshot = snapshot
+        if (
+            isinstance(afce_snapshot.payload, dict)
+            and "config" in afce_snapshot.payload
+            and not (isinstance(snapshot.payload, dict) and "candidate_ring" in snapshot.payload)
+        ):
+            from stratum_worker.pipeline.intelligence_adapter import build_spectra_payload
+
+            spectra_payload = build_spectra_payload(
+                snapshot=afce_snapshot,
+                afce_request=afce_request,
+                afce_config=afce_snapshot.payload["config"],
+                afce_output=afce_output,
+            )
+            intelligence_snapshot = LoadedSnapshot(
+                dataset_id=snapshot.dataset_id,
+                dataset_version=snapshot.dataset_version,
+                snapshot_id=snapshot.snapshot_id,
+                as_of=snapshot.as_of,
+                currency=snapshot.currency,
+                payload=spectra_payload,
+            )
+
         self._emit_stage(
             "intelligence", "started",
             run_id=run_id, dataset_id=snapshot.dataset_id,
@@ -255,7 +278,7 @@ class PipelineInvestigationRunner(InvestigationRunner):
         )
         try:
             intelligence_output = self._intelligence_adapter.process(
-                afce_output, snapshot=snapshot
+                afce_output, snapshot=intelligence_snapshot
             )
         except (IntelligenceUnavailableError, IntelligenceProcessingError) as exc:
             self._emit_stage(
