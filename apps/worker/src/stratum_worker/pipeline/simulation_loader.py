@@ -126,6 +126,8 @@ class SimulationDatasetLoader(DatasetLoader):
         )
         account_graph = build_account_graph(tx_snapshot, features)
 
+        from stratum_worker.pipeline.afce_input import load_daily_window_policy
+
         return LoadedSnapshot(
             dataset_id=dataset_id,
             dataset_version=dataset_version,
@@ -136,5 +138,6 @@ class SimulationDatasetLoader(DatasetLoader):
                 "batch": batch,
                 "manifest": manifest,
                 "account_graph": account_graph,
+                "config": dict(load_daily_window_policy()),
             },
         )
