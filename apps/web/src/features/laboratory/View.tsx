@@ -1,7 +1,8 @@
 /**
  * M6 · Stratum Lab. A simulation configuration checked against
- * simulation/configuration, what became of the request, replay controls for
- * the dataset its result names, and an evaluation mode.
+ * simulation/configuration, what became of the request, an AFCE job on the live
+ * API (AfceJob.tsx), replay controls for the dataset the simulation result
+ * names, and an evaluation mode.
  *
  * Fixture mode starts no job: the configuration is looked up among synthetic
  * ones, and the lifecycle says so. Ground truth is withheld until detection
@@ -26,6 +27,7 @@ import { cn } from "@/utils/cn";
 import { detectionOutput, type DetectionCapture } from "@/utils/detectionCapture";
 import { checkSimulationForm, type SimulationForm, type SimulationFormErrors } from "@/utils/simulationConfig";
 import { formatUtc } from "@/utils/time";
+import { AfceJobPanel } from "./AfceJob";
 
 export const FIXTURE_DEMO = "Fixture demo: no backend job was started";
 export const REVEAL = "Reveal ground truth (evaluation mode)";
@@ -100,6 +102,7 @@ export function LaboratoryView() {
         >
           <Lifecycle sent={sent} status={simulate.status} result={result} />
         </Panel>
+        <AfceJobPanel />
       </div>
 
       <div className="flex min-h-0 flex-col gap-3">

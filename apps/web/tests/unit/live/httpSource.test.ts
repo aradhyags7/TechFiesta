@@ -109,6 +109,73 @@ describe("live source on the backend's real shapes", () => {
     expect(await src.listNetworkLinks()).toEqual([{ schema_version: "1.0.0", source_ring_id: "SYN-R1", target_ring_id: "SYN-R2", kind: "shared_identifier", evidence_ids: ["SYN-E1"] }]);
   });
 
+  it("checks operations as supplied, dropping extra fields, and names a malformed one", async () => {
+    routes["/api/v1/operations"] = () => B.json(B.page([B.operationRow("SYN-OP1")]));
+    expect(await src.listOperations()).toEqual([
+      { schema_version: "1.0.0", operation_id: "SYN-OP1", dataset_id: "SYN-D1", snapshot_id: "SYN-S1", run_id: "SYN-RUN1", ring_ids: ["SYN-R1", "SYN-R2"], evidence_ids: ["SYN-E1"] },
+    ]);
+    routes["/api/v1/operations"] = () => B.json(B.page([]));
+    expect(await src.listOperations()).toEqual([]);
+    routes["/api/v1/operations"] = () => B.json(B.page([{ ...B.operationRow("SYN-OP2"), ring_ids: ["SYN-R1", "SYN-R1"], evidence_ids: undefined }]));
+    expect(await reason(src.listOperations())).toBe("the response missing evidence_ids; invalid ring_ids (outside the v1 contract, H-018)");
+  });
+
+  it("posts an AFCE job as given and returns the status the API answers", async () => {
+    routes["/api/v1/analysis/afce"] = () => B.json(B.afceJobQueued("LAB-1"), 202);
+    const req = { schema_version: "1.0.0" as const, run_id: "LAB-1", snapshot_id: "SYN-S1", ring_id: "SYN-R1", seed_transaction_ids: ["SYN-T1"], max_states: 10, dataset_id: "SYN-D1" };
+    expect(await src.submitAfceJob(req)).toEqual({ schema_version: "1.0.0", run_id: "LAB-1", status: "queued" });
+    expect(calls[0]!.init!.method).toBe("POST");
+    expect(JSON.parse(calls[0]!.init!.body as string)).toEqual(req);
+  });
+
+  it("passes a refused AFCE job on with the API's code and message", async () => {
+    routes["/api/v1/analysis/afce"] = () =>
+      B.json({ ...B.apiError("invalid_request", "'max_states' must be an integer >= 1"), request_id: "req-1" }, 400);
+    const e = (await src
+      .submitAfceJob({ schema_version: "1.0.0", run_id: "LAB-2", snapshot_id: "S", ring_id: "R", seed_transaction_ids: ["T"], max_states: 1 })
+      .catch((x: unknown) => x)) as ApiProblem;
+    expect(e).toBeInstanceOf(ApiProblem);
+    expect(e.message).toBe("HTTP 400 · invalid_request · 'max_states' must be an integer >= 1");
+  });
+
+  it("reads an AFCE job's status as the API gives it: queued, failed with its error, completed, no such run", async () => {
+    routes["/api/v1/analysis/afce/LAB-Q"] = () => B.json(B.afceJobStatus("LAB-Q", "queued"), 202);
+    routes["/api/v1/analysis/afce/LAB-F"] = () => B.json(B.afceJobStatus("LAB-F", "failed", "runner failed: no runner"));
+    routes["/api/v1/analysis/afce/LAB-C"] = () => B.json(B.afceJobStatus("LAB-C", "completed"));
+    routes["/api/v1/analysis/afce/SYN-RUN1"] = () => B.json(B.afceWrapper("SYN-RUN1"));
+    expect(await src.getAfceJob("LAB-Q")).toEqual({ schema_version: "1.0.0", run_id: "LAB-Q", status: "queued" });
+    expect(await src.getAfceJob("LAB-F")).toEqual({
+      schema_version: "1.0.0",
+      run_id: "LAB-F",
+      status: "failed",
+      error: { schema_version: "1.0.0", code: "analysis_failed", message: "runner failed: no runner", request_id: "req-000000000002" },
+    });
+    expect(await src.getAfceJob("LAB-C")).toMatchObject({ status: "completed" });
+    // A stored result answers instead of a status: the run completed.
+    expect(await src.getAfceJob("SYN-RUN1")).toEqual({ schema_version: "1.0.0", run_id: "SYN-RUN1", status: "completed" });
+    expect(await src.getAfceJob("LAB-NONE")).toBeUndefined();
+  });
+
+  it("names a job status outside what the API documents, filling nothing in", async () => {
+    routes["/api/v1/analysis/afce/LAB-X"] = () => B.json({ schema_version: "1.0.0", run_id: "LAB-X", status: "paused" }, 202);
+    routes["/api/v1/analysis/afce/LAB-E"] = () => B.json({ ...B.afceJobStatus("LAB-E", "failed"), error: { code: "analysis_failed" } });
+    expect(await reason(src.getAfceJob("LAB-X"))).toBe("the response invalid status (outside the v1 contract, H-018)");
+    expect(await reason(src.getAfceJob("LAB-E"))).toBe("the response missing schema_version, message, request_id (outside the v1 contract, H-018)");
+  });
+
+  it("says why a run that is not finished has no result, instead of calling it outside the contract", async () => {
+    routes["/api/v1/analysis/afce/LAB-R"] = () => B.json(B.afceJobStatus("LAB-R", "running"), 202);
+    routes["/api/v1/analysis/afce/LAB-F"] = () => B.json(B.afceJobStatus("LAB-F", "failed", "runner failed: no runner"));
+    routes["/api/v1/analysis/afce/LAB-C"] = () => B.json(B.afceJobStatus("LAB-C", "completed"));
+    for (const p of [src.getAfceResult("LAB-R"), src.getSearchMetrics("LAB-R"), src.listBystanderAssessments("LAB-R")]) {
+      expect(await reason(p)).toBe("the run is running, so it has no result yet");
+    }
+    expect(await reason(src.getAfceResult("LAB-F"))).toBe("the run failed: runner failed: no runner");
+    expect(await reason(src.getAfceResult("LAB-C"))).toBe("the API reports the run completed but serves no result for it");
+    const e = await src.getAfceResult("LAB-R").catch((x: unknown) => x);
+    expect((e as Unavailable).retryable).toBe(true);
+  });
+
   it("does not pick one of several timelines", async () => {
     routes["/api/v1/rings/SYN-R1/timeline"] = () => B.json(B.page([B.timelineRow("SYN-S1"), B.timelineRow("SYN-S2", "SYN-RUN2")]));
     expect(await reason(src.getTimeline("SYN-R1"))).toMatch(/returned 2 timelines/);

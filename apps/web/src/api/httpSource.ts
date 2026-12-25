@@ -11,7 +11,8 @@
  */
 import type { DataSource } from "./source";
 import type { Case, Snapshot } from "./generated/contracts";
-import { checkAs, type SpecTypes } from "./liveChecks";
+import type { BackendAfceJobStatus } from "./backendContracts";
+import { check, checkAs, type SpecTypes } from "./liveChecks";
 import { ApiProblem, isUnavailable, notServed, outsideContract, pageItems, requestJson, Unavailable } from "./http";
 
 const enc = encodeURIComponent;
@@ -69,6 +70,9 @@ interface AfceWrapper {
   result?: Record<string, unknown> | null;
   metrics?: unknown;
   bystander_assessments?: unknown;
+  /** Only in a job-status reply. */
+  status?: unknown;
+  error?: unknown;
 }
 
 async function afceWrapper(runId: string): Promise<AfceWrapper | null> {
@@ -76,6 +80,32 @@ async function afceWrapper(runId: string): Promise<AfceWrapper | null> {
   if (raw === null) return null;
   if (typeof raw !== "object" || Array.isArray(raw)) throw new Unavailable(`AFCE run ${runId}`, "the response was not an object");
   return raw as AfceWrapper;
+}
+
+/**
+ * A run with no stored result answers with its job status instead (main's API,
+ * dcdbe73): queued, running, failed, or completed with nothing stored.
+ */
+const isStatusReply = (w: AfceWrapper) => "status" in w && !("result" in w);
+
+/** Checks a job-status reply; its error, when sent, must be a whole common/error. */
+function afceJob(what: string, raw: unknown): BackendAfceJobStatus {
+  const job = checkOne("afceJob", what, raw);
+  return job.error === undefined ? job : { ...job, error: checkOne("apiError", `${what}, its error`, job.error) };
+}
+
+/**
+ * The run's answer when it has a result. A run that is not finished has none:
+ * the reason is its status as the API gives it, never "outside the contract".
+ */
+async function finishedRun(runId: string): Promise<AfceWrapper | null> {
+  const w = await afceWrapper(runId);
+  if (!w || !isStatusReply(w)) return w;
+  const what = `AFCE run ${runId}`;
+  const job = afceJob(what, w);
+  if (job.status === "failed") throw new Unavailable(what, `the run failed${job.error ? `: ${job.error.message}` : ", and the API sent no error"}`);
+  if (job.status === "completed") throw new Unavailable(what, "the API reports the run completed but serves no result for it");
+  throw new Unavailable(what, `the run is ${job.status}, so it has no result yet`, { retryable: true });
 }
 
 const RUN_STATUSES = new Set(["queued", "running", "completed", "failed"]);
@@ -384,7 +414,7 @@ export function createHttpSource(): DataSource {
     // The route wraps the result; its top level carries schema_version, run_id
     // and snapshot_id, and `result` the rest. Only fields the response has are used.
     async getAfceResult(runId) {
-      const w = await afceWrapper(runId);
+      const w = await finishedRun(runId);
       if (!w) return undefined;
       return checkOne("afceResult", `AFCE run ${runId}`, { ...(w.result ?? {}), schema_version: w.schema_version, run_id: w.run_id, snapshot_id: w.snapshot_id });
     },
@@ -392,7 +422,7 @@ export function createHttpSource(): DataSource {
     listFlowAllocations: () => Promise.reject(notServed("Flow allocations")),
 
     async getSearchMetrics(runId) {
-      const w = await afceWrapper(runId);
+      const w = await finishedRun(runId);
       if (!w || w.metrics === null || w.metrics === undefined) return undefined;
       return checkOne("searchMetrics", `Search metrics for ${runId}`, w.metrics);
     },
@@ -404,7 +434,7 @@ export function createHttpSource(): DataSource {
     },
 
     async listBystanderAssessments(runId) {
-      const w = await afceWrapper(runId);
+      const w = await finishedRun(runId);
       if (!w) return [];
       if (!Array.isArray(w.bystander_assessments)) {
         throw outsideContract(`Bystanders for ${runId}`, { missing: w.bystander_assessments === undefined ? ["bystander_assessments"] : [], invalid: w.bystander_assessments === undefined ? [] : ["bystander_assessments"] });
@@ -429,6 +459,11 @@ export function createHttpSource(): DataSource {
       return checkAll("networkLink", "Network links", await list("Network links", "/network-links"));
     },
 
+    // GET /operations answers one page (next_cursor null) on main.
+    async listOperations() {
+      return checkAll("operation", "Operations", await list("Operations", "/operations"));
+    },
+
     async getReport(caseId) {
       let raw: unknown;
       try {
@@ -446,6 +481,21 @@ export function createHttpSource(): DataSource {
     async submitFeedback(feedback) {
       const raw = await requestJson(`/cases/${enc(feedback.case_id)}/feedback`, { method: "POST", body: { decision: feedback.decision } });
       return checkOne("auditEvent", "Audit event", raw);
+    },
+
+    // POST /analysis/afce: 202 with the status. 400, 401 and 409 reach the caller as ApiProblem.
+    async submitAfceJob(req) {
+      return afceJob(`AFCE job ${req.run_id}`, await requestJson("/analysis/afce", { method: "POST", body: req }));
+    },
+
+    async getAfceJob(runId) {
+      const w = await afceWrapper(runId);
+      if (!w) return undefined;
+      if (isStatusReply(w)) return afceJob(`AFCE job ${runId}`, w);
+      // A stored result: the run completed.
+      const c = check<{ run_id: string }>({ required: { schema_version: "version", run_id: "id", result: "object" } }, w);
+      if (!c.ok) throw outsideContract(`AFCE job ${runId}`, c);
+      return { schema_version: "1.0.0", run_id: c.value.run_id, status: "completed" };
     },
 
     submitSimulation: () => Promise.reject(notServed("Simulations")),
