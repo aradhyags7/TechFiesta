@@ -46,7 +46,8 @@ export interface DataSource {
 
   getScenario(): Promise<Scenario | undefined>;
   listSnapshots(): Promise<Snapshot[]>;
-  listTransactions(params: { asOf?: string }): Promise<Transaction[]>;
+  listTransactions(params: { asOf?: string; cursor?: string }): Promise<Transaction[]>;
+  getNextTransactionsCursor?(): string | null;
   listCases(): Promise<Case[]>;
   getCase(caseId: string): Promise<Case | undefined>;
   listCandidateRings(snapshotId?: string): Promise<CandidateRing[]>;

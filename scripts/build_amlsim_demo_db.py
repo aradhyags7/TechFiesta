@@ -73,6 +73,7 @@ def materialize_live_case_records(
     risk_scores: list[dict[str, Any]],
     model_version: str,
     candidate: dict[str, Any] | None = None,
+    extra_candidates: list[dict[str, Any]] | None = None,
     status: str = "open",
 ) -> dict[str, Any]:
     """Insert minimal live-UI records derived strictly from real pipeline outputs.
@@ -80,17 +81,23 @@ def materialize_live_case_records(
     Preserves zero-evidence outcomes honestly: an empty ``evidence_ids`` list is
     stored as ``[]`` and never replaced with synthetic placeholders.
     """
+    all_candidates: list[dict[str, Any]] = []
+    seen_ring_ids: set[str] = set()
+    for cand in [candidate, *(extra_candidates or [])]:
+        if cand is not None and cand.get("ring_id") and cand["ring_id"] not in seen_ring_ids:
+            seen_ring_ids.add(cand["ring_id"])
+            all_candidates.append(cand)
     unique_rings = list(dict.fromkeys(r for r in ring_ids if r))
     unique_evidence = list(dict.fromkeys(e for e in evidence_ids if e))
 
     with conn:
-        if candidate is not None:
+        for cand in all_candidates:
             conn.execute(
-                """INSERT INTO candidate_rings
+                """INSERT OR IGNORE INTO candidate_rings
                    (dataset_id, snapshot_id, run_id, currency, ring_id, account_ids_json, score)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (dataset_id, snapshot_id, run_id, currency, candidate["ring_id"],
-                 json.dumps(candidate["account_ids"]), candidate["score"]),
+                (dataset_id, snapshot_id, run_id, currency, cand["ring_id"],
+                 json.dumps(cand["account_ids"]), cand["score"]),
             )
         conn.execute(
             """
@@ -445,6 +452,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
     from stratum_worker.pipeline.adapters import SubprocessAFCEAdapter
     from stratum_worker.pipeline.afce_input import prepare_afce_envelope_payload
     from stratum_worker.pipeline.amlsim_loader import AMLSimDatasetLoader
+    from stratum_worker.pipeline.errors import AFCEExecutionError
     from stratum_worker.pipeline.intelligence_adapter import (
         StratumIntelligenceAdapter,
         build_spectra_payload,
@@ -503,20 +511,15 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
         selection = replace(ml_output, candidates=(replace(candidate, hints=hints),))
 
     candidate_pairs = candidates_to_afce_inputs(
-        ml_output,
+        selection,
         run_id=run_id,
         observed_at=snapshot.as_of,
         max_candidates=getattr(args, "max_candidates", 10),
     )
-    override: dict[str, Any] = {}
-    if args.afce_config:
-        loaded_override = json.loads(pathlib.Path(args.afce_config).read_text(encoding="utf-8"))
-        if not isinstance(loaded_override, dict):
-            raise ValueError("--afce-config must contain a JSON object.")
-        override = loaded_override
 
     afce_adapter = SubprocessAFCEAdapter(cli_path=cli_binary)
     afce_outputs: list[Any] = []
+    skipped_path_limit: list[str] = []
     primary_request: dict[str, Any] | None = None
     primary_config: dict[str, Any] | None = None
     primary_snapshot: Any = None
@@ -535,11 +538,23 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             currency=snapshot.currency,
             payload=envelope,
         )
-        afce_outputs.append(afce_adapter.run(afce_request, snapshot=afce_snapshot))
+        try:
+            out = afce_adapter.run(afce_request, snapshot=afce_snapshot)
+        except AFCEExecutionError as exc:
+            if "path_limit" in str(exc):
+                skipped_path_limit.append(afce_request["ring_id"])
+                continue
+            raise
+        afce_outputs.append(out)
         if primary_request is None:
             primary_request = afce_request
             primary_config = merged_config
             primary_snapshot = afce_snapshot
+
+    if not afce_outputs:
+        raise AFCEExecutionError(
+            f"All {len(candidate_pairs)} candidate(s) exceeded AFCE path_limit: {skipped_path_limit}"
+        )
 
     afce_output = aggregate_afce_outputs(afce_outputs)
 
@@ -576,12 +591,17 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             intelligence_output=intelligence_output,
         )
 
-        candidate = afce_config["candidate"]
-        ring_ids = [afce_request["ring_id"]]
+        candidate = primary_config["candidate"]
+        ring_ids = [primary_request["ring_id"]]
         evidence_ids = list(afce_output.result.get("evidence_ids", []))
         risk_scores = list(getattr(ml_output, "risk_scores", None) or [])
         model_version = str(getattr(ml_output, "model_version", None) or checkpoint.stem)
 
+        extra_candidates = (
+            [cfg["candidate"] for _, cfg in candidate_pairs if cfg.get("candidate")]
+            if getattr(args, "persist_all_candidates", False)
+            else None
+        )
         summary = materialize_live_case_records(
             conn,
             dataset_id=snapshot.dataset_id,
@@ -592,6 +612,7 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             case_id=args.case_id or f"CASE-{args.snapshot_id}",
             ring_ids=ring_ids,
             candidate=candidate,
+            extra_candidates=extra_candidates,
             evidence_ids=evidence_ids,
             risk_scores=risk_scores,
             model_version=model_version,
@@ -602,6 +623,9 @@ def build_demo_db(args: argparse.Namespace) -> dict[str, Any]:
             dataset_id=snapshot.dataset_id,
             batch_size=5000,
         )
+        summary["candidates_attempted"] = len(candidate_pairs)
+        summary["candidates_succeeded"] = len(afce_outputs)
+        summary["candidates_skipped_path_limit"] = skipped_path_limit
         summary["database_path"] = str(output_path)
         summary["run_status"] = "completed"
         summary["unavailable_outputs"] = [
@@ -631,6 +655,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--afce-config", default=None)
     parser.add_argument("--seed-transaction-id", help="Investigate a visible receipt into a Leiden candidate")
     parser.add_argument("--max-candidates", type=int, default=10)
+    parser.add_argument("--persist-all-candidates", action="store_true")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 

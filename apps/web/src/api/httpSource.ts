@@ -95,9 +95,12 @@ export function createHttpSource(): DataSource {
   };
   const rows = () => fromSnapshots(snapshotRows);
 
+  let lastTxCursor: string | null = null;
+
   return {
     mode: "live",
     label: "Live API (dev proxy)",
+    getNextTransactionsCursor: () => lastTxCursor,
 
     refresh() {
       snapshots = null;
@@ -117,8 +120,91 @@ export function createHttpSource(): DataSource {
       if (!datasetId) throw new Unavailable("Transactions", "no dataset_id available from /snapshots");
       const query: Record<string, string | undefined> = { dataset_id: datasetId, limit: "100" };
       if (snapshotId) query.snapshot_id = snapshotId;
+      if (_params.cursor) query.cursor = _params.cursor;
       const p = pageItems("Transactions", await requestJson("/transactions", { query }));
-      return checkAll("transaction", "Transactions", p.items);
+      lastTxCursor = p.next ?? null;
+      const baseItems = checkAll("transaction", "Transactions", p.items);
+      if (!snapshotId) return baseItems;
+
+      // Also fetch bounded transfers for candidate ring accounts so Network Explorer,
+      // Chronos, and Investigations can render ring edges and resolve evidence transfers.
+      try {
+        const ringItems = pageItems(
+          "Candidate rings",
+          await requestJson("/rings", { query: { snapshot_id: snapshotId, dataset_id: datasetId } }),
+        ).items;
+        const ringAccounts = [
+          ...new Set(
+            ringItems.flatMap((r) =>
+              r && typeof r === "object" && Array.isArray((r as { account_ids?: unknown }).account_ids)
+                ? ((r as { account_ids: unknown[] }).account_ids.filter((a): a is string => typeof a === "string"))
+                : [],
+            ),
+          ),
+        ].slice(0, 10);
+        if (ringAccounts.length === 0) return baseItems;
+
+        const extraPages = await Promise.all(
+          ringAccounts.map((accountId) =>
+            requestJson("/transactions", {
+              query: { dataset_id: datasetId, snapshot_id: snapshotId, account_id: accountId, limit: "50" },
+            })
+              .then((res) => checkAll("transaction", "Transactions", pageItems("Transactions", res).items))
+              .catch(() => []),
+          ),
+        );
+        const byId = new Map(baseItems.map((tx) => [tx.transaction_id, tx]));
+        for (const list of extraPages) {
+          for (const tx of list) byId.set(tx.transaction_id, tx);
+        }
+
+        // Also resolve all evidence-referenced transaction IDs for open cases.
+        try {
+          const caseItems = pageItems("Cases", await requestJson("/cases")).items;
+          const evIds = [
+            ...new Set(
+              caseItems.flatMap((c) =>
+                c && typeof c === "object" && Array.isArray((c as { evidence_ids?: unknown }).evidence_ids)
+                  ? ((c as { evidence_ids: unknown[] }).evidence_ids.filter((e): e is string => typeof e === "string"))
+                  : [],
+              ),
+            ),
+          ];
+          if (evIds.length > 0) {
+            const evItems = pageItems(
+              "Evidence",
+              await requestJson("/evidence", { query: { ids: evIds.join(",") } }),
+            ).items;
+            const txIds = [
+              ...new Set(
+                evItems.flatMap((e) =>
+                  e && typeof e === "object" && Array.isArray((e as { transaction_ids?: unknown }).transaction_ids)
+                    ? ((e as { transaction_ids: unknown[] }).transaction_ids.filter(
+                        (t): t is string => typeof t === "string" && !byId.has(t),
+                      ))
+                    : [],
+                ),
+              ),
+            ].slice(0, 200);
+            if (txIds.length > 0) {
+              const evTxPage = pageItems(
+                "Transactions",
+                await requestJson("/transactions", {
+                  query: { dataset_id: datasetId, snapshot_id: snapshotId, ids: txIds.join(",") },
+                }),
+              );
+              for (const tx of checkAll("transaction", "Transactions", evTxPage.items)) {
+                byId.set(tx.transaction_id, tx);
+              }
+            }
+          }
+        } catch {
+          // Non-fatal: keep base + ring-account transactions.
+        }
+        return [...byId.values()];
+      } catch {
+        return baseItems;
+      }
     },
 
     async listCases(): Promise<Case[]> {

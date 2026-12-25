@@ -442,6 +442,7 @@ class ReadQueryRepository:
         dataset_id: str,
         snapshot_id: str | None = None,
         account_id: str | None = None,
+        transaction_ids: list[str] | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
         cursor: str | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]:
@@ -477,6 +478,47 @@ class ReadQueryRepository:
 
         if account_id is not None:
             account_id = account_id.strip() or None
+
+        clean_ids: list[str] = []
+        if transaction_ids:
+            seen_ids: set[str] = set()
+            for raw_id in transaction_ids:
+                tid = raw_id.strip()
+                if tid and tid not in seen_ids:
+                    seen_ids.add(tid)
+                    clean_ids.append(tid)
+                    if len(clean_ids) >= 200:
+                        break
+        if clean_ids:
+            placeholders = ",".join("?" for _ in clean_ids)
+            where_parts = ["dataset_id = ?", f"transaction_id IN ({placeholders})"]
+            id_params: list[Any] = [dataset_id, *clean_ids]
+            if cutoff is not None:
+                where_parts.append("timestamp <= ?")
+                id_params.append(cutoff)
+            sql = (
+                "SELECT dataset_id, transaction_id, source_account_id, destination_account_id, "
+                "amount_minor, currency, timestamp, channel, schema_version "
+                "FROM transactions "
+                f"WHERE {' AND '.join(where_parts)} "
+                "ORDER BY timestamp DESC, transaction_id DESC"
+            )
+            rows = self._conn.execute(sql, tuple(id_params)).fetchall()
+            items = [
+                {
+                    "dataset_id": r["dataset_id"],
+                    "transaction_id": r["transaction_id"],
+                    "source_account_id": r["source_account_id"],
+                    "destination_account_id": r["destination_account_id"],
+                    "amount_minor": int(r["amount_minor"]),
+                    "currency": r["currency"],
+                    "timestamp": r["timestamp"],
+                    "channel": r["channel"],
+                    "schema_version": r["schema_version"],
+                }
+                for r in rows
+            ]
+            return items, None
 
         filter_payload = json.dumps(
             [dataset_id, snapshot_id, account_id], separators=(",", ":")
