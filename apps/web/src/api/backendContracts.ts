@@ -11,7 +11,7 @@
  * src/api/generated/contracts.ts mirrors the schemas on this branch and stays
  * unchanged. When these schemas reach main, move them there and delete this file.
  */
-import type { Case, EventSubject } from "./generated/contracts";
+import type { AfceRequest, ApiError, Case, EventSubject } from "./generated/contracts";
 
 export const BACKEND_CONTRACTS_COMMIT = "f315b10";
 
@@ -37,6 +37,34 @@ export interface BackendCase extends Case {
 /** investigation/feedback.decision (answers H-005). */
 export const FEEDBACK_DECISIONS = ["approve", "clear"] as const;
 export type FeedbackDecision = (typeof FEEDBACK_DECISIONS)[number];
+
+/**
+ * AFCE jobs, as main's API (dcdbe73) answers them, not in contracts/ yet
+ * (apps/api/src/stratum_api/routes/v1/afce_api.py; answers H-009):
+ * POST /analysis/afce answers 202 with `queued` (or the run's current status
+ * when the same request is sent again), and GET /analysis/afce/{run_id} answers
+ * 202 `queued` | `running` or 200 `completed` | `failed`, a failed run with a
+ * common/error. A run with a stored result answers with the result instead.
+ */
+export const AFCE_JOB_STATUSES = ["queued", "running", "completed", "failed"] as const;
+export type AfceJobStatusValue = (typeof AFCE_JOB_STATUSES)[number];
+
+export interface BackendAfceJobStatus {
+  schema_version: "1.0.0";
+  run_id: string;
+  status: AfceJobStatusValue;
+  /** Sent with `failed`. */
+  error?: ApiError;
+}
+
+/**
+ * engine/afce-request plus `dataset_id`. The schema does not allow it, but
+ * POST /analysis/afce accepts it, and the worker refuses a run whose dataset
+ * does not match its snapshot (apps/worker/.../pipeline/runner.py). H-019.
+ */
+export interface BackendAfceRequest extends AfceRequest {
+  dataset_id?: string;
+}
 
 /** common/paginated-response. */
 export interface PaginatedResponse<T> {

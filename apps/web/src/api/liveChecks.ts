@@ -5,14 +5,17 @@
  * ever filled in.
  */
 import { ACCOUNT_ROLES } from "./generated/contracts";
+import { AFCE_JOB_STATUSES } from "./backendContracts";
 import type {
   AccountRole,
   AfceResult,
+  ApiError,
   AuditEvent,
   BystanderAssessment,
   CandidateRing,
   Evidence,
   NetworkLink,
+  Operation,
   Report,
   RiskScore,
   SearchMetrics,
@@ -20,7 +23,7 @@ import type {
   Timeline,
   Transaction,
 } from "./generated/contracts";
-import type { BackendCase, BackendEventEnvelope } from "./backendContracts";
+import type { BackendAfceJobStatus, BackendCase, BackendEventEnvelope } from "./backendContracts";
 
 type Kind =
   | "version"
@@ -120,6 +123,13 @@ export const specs = {
   evidence: { required: { ...V, evidence_id: "id", run_id: "id", transaction_ids: "ids", observed_at: "utc" } } satisfies Spec,
   networkLink: { required: { ...V, source_ring_id: "id", target_ring_id: "id", kind: ["observed_transfer", "shared_identifier", "similarity"], evidence_ids: "ids" } } satisfies Spec,
   timeline: { required: { ...V, ring_id: "id", snapshot_ids: "ids" } } satisfies Spec,
+  operation: {
+    required: { ...V, operation_id: "id", ring_ids: "ids", evidence_ids: "ids" },
+    optional: { dataset_id: "id", snapshot_id: "id", run_id: "id" },
+  } satisfies Spec,
+  /** The AFCE job status main's API answers (backendContracts.ts). `error` is checked as apiError. */
+  afceJob: { required: { ...V, run_id: "id", status: AFCE_JOB_STATUSES }, optional: { error: "object" } } satisfies Spec,
+  apiError: { required: { ...V, code: "id", message: "id", request_id: "id" } } satisfies Spec,
   transaction: {
     required: { ...V, transaction_id: "id", source_account_id: "id", destination_account_id: "id", amount_minor: "minor", currency: "currency", timestamp: "utc", dataset_id: "id" },
     optional: { channel: "id" },
@@ -153,6 +163,9 @@ export interface SpecTypes {
   evidence: Evidence;
   networkLink: NetworkLink;
   timeline: Timeline;
+  operation: Operation;
+  afceJob: BackendAfceJobStatus;
+  apiError: ApiError;
   transaction: Transaction;
   auditEvent: AuditEvent;
   report: Report;

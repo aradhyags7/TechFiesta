@@ -98,6 +98,27 @@ export const useEmergence = (ringId: string | null) =>
   useQuery({ queryKey: qk.emergence(ringId ?? ""), queryFn: async () => (await src().getEmergence(ringId!)) ?? null, enabled: !!ringId });
 export const useFingerprints = () => useQuery({ queryKey: qk.fingerprints(), queryFn: () => src().listFingerprints() });
 export const useNetworkLinks = () => useQuery({ queryKey: qk.networkLinks(), queryFn: () => src().listNetworkLinks() });
+export const useOperations = () => useQuery({ queryKey: qk.operations(), queryFn: () => src().listOperations() });
+
+/** How often the Lab asks for an AFCE job's status while it is queued or running. */
+export const AFCE_JOB_POLL_MS = 2_000;
+/**
+ * An AFCE job's status, asked again every AFCE_JOB_POLL_MS while the API says
+ * queued or running, and never after completed, failed, no such run (null) or an
+ * error. Each answer is shown as the API gave it.
+ */
+export const useAfceJob = (runId: string | null) =>
+  useQuery({
+    queryKey: qk.afceJob(runId ?? ""),
+    queryFn: async () => (await src().getAfceJob(runId!)) ?? null,
+    enabled: !!runId,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: (q) => {
+      const status = q.state.status === "success" ? q.state.data?.status : undefined;
+      return status === "queued" || status === "running" ? AFCE_JOB_POLL_MS : false;
+    },
+  });
 /** A case with no report is cached as null. The payload is checked by utils/report.ts before use. */
 export const useReport = (caseId: string | null) =>
   useQuery({ queryKey: qk.report(caseId ?? ""), queryFn: async () => (await src().getReport(caseId!)) ?? null, enabled: !!caseId });

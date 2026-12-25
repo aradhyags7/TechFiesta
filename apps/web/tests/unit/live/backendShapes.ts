@@ -100,6 +100,31 @@ export const linkRow = (link_id: string) => ({
   evidence_ids: ["SYN-E1"],
 });
 
+/** list_operations() on main (dcdbe73): read_queries.py. */
+export const operationRow = (operation_id: string, ring_ids = ["SYN-R1", "SYN-R2"]) => ({
+  schema_version: "1.0.0",
+  operation_id,
+  dataset_id: "SYN-D1",
+  snapshot_id: "SYN-S1",
+  run_id: "SYN-RUN1",
+  ring_ids,
+  evidence_ids: ["SYN-E1"],
+});
+
+/**
+ * AFCE job replies on main (dcdbe73), routes/v1/afce_api.py: submit() adds a
+ * request_id; get_status() sends a whole common/error with "failed".
+ */
+export const afceJobQueued = (run_id: string) => ({ schema_version: "1.0.0", run_id, status: "queued", request_id: "req-000000000001" });
+export const afceJobStatus = (run_id: string, status: "queued" | "running" | "completed" | "failed", message?: string) => ({
+  schema_version: "1.0.0",
+  run_id,
+  status,
+  ...(status === "failed" && {
+    error: { schema_version: "1.0.0", code: "analysis_failed", message: message ?? "The analysis run failed.", request_id: "req-000000000002" },
+  }),
+});
+
 export const auditEvent = (case_id: string) => ({
   schema_version: "1.0.0",
   event_id: "aud-0001",

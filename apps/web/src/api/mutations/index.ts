@@ -2,6 +2,7 @@ import { useMutation, useMutationState, useQueryClient, type QueryClient } from 
 import { getSource } from "../client";
 import { qk } from "../queryKeys";
 import type { CounterfactualRequest, CounterfactualResult, Feedback, SimulationConfiguration } from "../generated/contracts";
+import type { BackendAfceRequest } from "../backendContracts";
 
 /** What became of a submitted scenario. The UI never works out a result of its own. */
 export type CounterfactualOutcome =
@@ -80,6 +81,15 @@ export const nextScenarioId = (qc: QueryClient) =>
   `SYN-CF-${qc.getMutationCache().findAll({ mutationKey: ["counterfactual"] }).length + 1}`;
 
 /** Lab. Null: the source has no result for this configuration. No job is started in fixture mode. */
+/** Lab: starts an AFCE job. The API's answer seeds the job's status query, which then asks again on its own. */
+export const useSubmitAfceJob = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: BackendAfceRequest) => getSource().submitAfceJob(req),
+    onSuccess: (job) => qc.setQueryData(qk.afceJob(job.run_id), job),
+  });
+};
+
 export const useSubmitSimulation = () =>
   useMutation({ mutationFn: async (c: SimulationConfiguration) => (await getSource().submitSimulation(c)) ?? null });
 

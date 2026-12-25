@@ -2,6 +2,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "@/api/generated/contracts";
+import { transactionsQuery } from "@/api/queries";
 import { loadSnapshot, selectionAfterSeek, seekToSnapshot, stepTarget, type LoadedSnapshot } from "@/hooks/useSeek";
 import { snapshots, transactions } from "@/mocks/fixtures/syntheticDemo";
 import { useInvestigation } from "@/stores/investigation";
@@ -144,7 +145,8 @@ describe("loadSnapshot", () => {
     const { transactions: loaded } = await loadSnapshot(qc, snap("S1"), "SYN-C1");
     expect(loaded.length).toBeGreaterThan(0);
     expect(loaded.every((t) => t.timestamp <= snap("S1").as_of)).toBe(true);
-    expect(qc.getQueryData(["transactions", { asOf: snap("S1").as_of }])).toEqual(loaded);
+    // The key comes from the query the seek fills; since main's e67dd3b it ends with the page cursor (null: the first page).
+    expect(qc.getQueryData(transactionsQuery(snap("S1").as_of).queryKey)).toEqual(loaded);
     expect(qc.getQueryData(["roles", "SYN-C1", "S1"])).toEqual([]);
   });
 });
