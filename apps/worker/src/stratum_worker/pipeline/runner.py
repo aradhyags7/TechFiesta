@@ -163,6 +163,7 @@ class PipelineInvestigationRunner(InvestigationRunner):
             snapshot_id=snapshot.snapshot_id, case_id=case_id,
         )
 
+        afce_snapshot = snapshot
         if "afce_config" in request.configuration:
             job_cfg = dict(request.configuration)
             if policy is not None and isinstance(job_cfg.get("afce_config"), dict):
@@ -171,7 +172,7 @@ class PipelineInvestigationRunner(InvestigationRunner):
                 snapshot=snapshot,
                 job_configuration=job_cfg,
             )
-            snapshot = LoadedSnapshot(
+            afce_snapshot = LoadedSnapshot(
                 dataset_id=snapshot.dataset_id,
                 dataset_version=snapshot.dataset_version,
                 snapshot_id=snapshot.snapshot_id,
@@ -179,15 +180,46 @@ class PipelineInvestigationRunner(InvestigationRunner):
                 currency=snapshot.currency,
                 payload=prepared,
             )
+            afce_request = request.configuration.get("afce_request") or {
+                "schema_version": "1.0.0",
+                "run_id": run_id,
+                "snapshot_id": snapshot.snapshot_id,
+                "ring_id": str(request.configuration.get("ring_id", "pending-seed")),
+                "seed_transaction_ids": list(request.configuration.get("seed_transaction_ids", [])),
+                "max_states": int(request.configuration.get("max_states", 1000)),
+            }
+        else:
+            from stratum_worker.pipeline.ml_adapter import candidates_to_afce_inputs
 
-        afce_request = request.configuration.get("afce_request") or {
-            "schema_version": "1.0.0",
-            "run_id": run_id,
-            "snapshot_id": snapshot.snapshot_id,
-            "ring_id": str(request.configuration.get("ring_id", "pending-seed")),
-            "seed_transaction_ids": list(request.configuration.get("seed_transaction_ids", [])),
-            "max_states": int(request.configuration.get("max_states", 1000)),
-        }
+            policy_dict = policy or {}
+            candidate_pairs = candidates_to_afce_inputs(
+                ml_output,
+                run_id=run_id,
+                observed_at=snapshot.as_of,
+                max_candidates=1,
+                depth=int(policy_dict.get("depth", 3)),
+                gap_seconds=int(policy_dict.get("gap_seconds", 600)),
+                horizon_seconds=int(policy_dict.get("horizon_seconds", 1200)),
+            )
+            if candidate_pairs:
+                afce_request, candidate_cfg = candidate_pairs[0]
+                afce_snapshot = LoadedSnapshot(
+                    dataset_id=snapshot.dataset_id,
+                    dataset_version=snapshot.dataset_version,
+                    snapshot_id=snapshot.snapshot_id,
+                    as_of=snapshot.as_of,
+                    currency=snapshot.currency,
+                    payload={**snapshot.payload, "config": candidate_cfg},
+                )
+            else:
+                afce_request = request.configuration.get("afce_request") or {
+                    "schema_version": "1.0.0",
+                    "run_id": run_id,
+                    "snapshot_id": snapshot.snapshot_id,
+                    "ring_id": str(request.configuration.get("ring_id", "pending-seed")),
+                    "seed_transaction_ids": list(request.configuration.get("seed_transaction_ids", [])),
+                    "max_states": int(request.configuration.get("max_states", 1000)),
+                }
 
         self._emit_stage(
             "afce", "started",
@@ -195,7 +227,7 @@ class PipelineInvestigationRunner(InvestigationRunner):
             snapshot_id=snapshot.snapshot_id, case_id=case_id,
         )
         try:
-            afce_output = self._afce_adapter.run(afce_request, snapshot=snapshot)
+            afce_output = self._afce_adapter.run(afce_request, snapshot=afce_snapshot)
         except (AFCEEngineUnavailableError, AFCEExecutionError) as exc:
             self._emit_stage(
                 "afce", "failed",
