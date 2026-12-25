@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+import math
 
 from stratum_ml.baselines.lightgbm import LightGBMConfig, score_lightgbm, train_lightgbm
 from stratum_ml.evaluation.preflight import SplitCoverage, summarize_split_coverage
@@ -128,3 +129,53 @@ def run_graph_benchmark(
         ),
         graphsage_training_loss=graphsage.training_loss,
     )
+
+
+def build_h016_benchmark_record(
+    *,
+    benchmark_id: str,
+    dataset_id: str,
+    split: str,
+    model: str,
+    model_version: str,
+    metric: str,
+    value: float,
+    runs: int = 1,
+    baseline: str | None = None,
+    synthetic: bool = True,
+    schema_version: str = "1.0.0",
+) -> dict[str, str | float | int | bool]:
+    """Serialize one aggregate ML benchmark metric matching the H-016 handoff shape."""
+    for field_name, field_value in (
+        ("schema_version", schema_version),
+        ("benchmark_id", benchmark_id),
+        ("dataset_id", dataset_id),
+        ("split", split),
+        ("model", model),
+        ("model_version", model_version),
+        ("metric", metric),
+    ):
+        if not isinstance(field_value, str) or not field_value.strip():
+            raise ValueError(f"{field_name} must be a non-empty string")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        raise ValueError("value must be a finite number")
+    if type(runs) is not int or runs < 1:
+        raise ValueError("runs must be a positive integer")
+    if baseline is not None and (not isinstance(baseline, str) or not baseline.strip()):
+        raise ValueError("baseline must be a non-empty string when provided")
+
+    record: dict[str, str | float | int | bool] = {
+        "schema_version": schema_version.strip(),
+        "benchmark_id": benchmark_id.strip(),
+        "dataset_id": dataset_id.strip(),
+        "split": split.strip(),
+        "model": model.strip(),
+        "model_version": model_version.strip(),
+        "metric": metric.strip(),
+        "value": float(value),
+        "runs": runs,
+        "synthetic": bool(synthetic),
+    }
+    if baseline is not None:
+        record["baseline"] = baseline.strip()
+    return record

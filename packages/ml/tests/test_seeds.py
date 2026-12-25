@@ -66,3 +66,28 @@ class SeedHintsTest(unittest.TestCase):
         hints, = suggest_seed_transactions(self.graph, self.batch)
         with self.assertRaisesRegex(ValueError, "positive integer"):
             hints.as_afce_request(run_id="fixture-run", max_states=0)
+
+    def test_amlsim_daily_window_172800_boundaries(self):
+        """Matches crates/daily-window.json (gap_seconds=172800): next-day supported, tied/exact-2d/3d unsupported."""
+        batch = replace(self.batch, rings=(replace(self.ring, account_ids=("A", "B")),))
+        first, second, third = self.graph.transfers
+        base_ts = "2017-02-07T00:00:00Z"
+        for label, next_ts, expected_supported in (
+            ("same-day tie", "2017-02-07T00:00:00Z", False),
+            ("next-day (+1d)", "2017-02-08T00:00:00Z", True),
+            ("exact two-day (+2d)", "2017-02-09T00:00:00Z", False),
+            ("three-day (+3d)", "2017-02-10T00:00:00Z", False),
+        ):
+            with self.subTest(case=label):
+                graph = replace(
+                    self.graph,
+                    as_of="2017-02-11T00:00:00Z",
+                    transfers=(
+                        replace(first, timestamp=base_ts),
+                        replace(second, timestamp=next_ts),
+                        replace(third, timestamp=base_ts),
+                    ),
+                )
+                dated_batch = replace(batch, as_of="2017-02-11T00:00:00Z")
+                hints, = suggest_seed_transactions(graph, dated_batch, max_forward_gap_seconds=172800)
+                self.assertEqual(hints.has_supported_seed, expected_supported)
