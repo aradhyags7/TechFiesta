@@ -617,3 +617,107 @@ class ReadQueryRepository:
             ).encode("utf-8")
             next_cursor = base64.urlsafe_b64encode(token).decode("ascii").rstrip("=")
         return items, next_cursor
+
+    def list_allocations(
+        self,
+        *,
+        run_id: str,
+        dataset_id: str | None = None,
+        snapshot_id: str | None = None,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Return persisted AFCE allocation rows from ``afce_allocations``."""
+        import base64
+        import hashlib
+
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValueError("Missing required query parameter 'run_id'")
+        run_id = run_id.strip()
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 200:
+            raise ValueError("Query parameter 'limit' must be an integer between 1 and 200")
+
+        run_row = self._conn.execute(
+            "SELECT dataset_id, snapshot_id FROM investigation_runs WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()
+        if run_row is None:
+            raise LookupError(f"Investigation run '{run_id}' not found")
+
+        if dataset_id is not None:
+            dataset_id = dataset_id.strip() or None
+        if snapshot_id is not None:
+            snapshot_id = snapshot_id.strip() or None
+
+        filter_payload = json.dumps(
+            [run_id, dataset_id, snapshot_id], separators=(",", ":")
+        ).encode("utf-8")
+        filter_digest = hashlib.sha256(filter_payload).hexdigest()[:16]
+
+        after_alloc_id: str | None = None
+        if cursor is not None and cursor != "":
+            try:
+                padded = cursor + "=" * (-len(cursor) % 4)
+                decoded = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+            except Exception as exc:
+                raise InvalidCursorError("Malformed allocation pagination cursor") from exc
+            if (
+                not isinstance(decoded, dict)
+                or set(decoded.keys()) != {"k", "f"}
+                or decoded["f"] != filter_digest
+                or not isinstance(decoded["k"], str)
+                or not decoded["k"]
+            ):
+                raise InvalidCursorError("Invalid or mismatched allocation pagination cursor")
+            after_alloc_id = decoded["k"]
+
+        clauses = ["run_id = ?"]
+        params: list[Any] = [run_id]
+        if dataset_id is not None:
+            clauses.append("dataset_id = ?")
+            params.append(dataset_id)
+        if snapshot_id is not None:
+            clauses.append("snapshot_id = ?")
+            params.append(snapshot_id)
+        if after_alloc_id is not None:
+            clauses.append("allocation_id > ?")
+            params.append(after_alloc_id)
+        params.append(limit + 1)
+
+        rows = self._conn.execute(
+            "SELECT dataset_id, snapshot_id, run_id, currency, allocation_id, "
+            "transaction_id, observed_minor, attributed_minor, allocation_json "
+            "FROM afce_allocations WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY allocation_id ASC LIMIT ?",
+            params,
+        ).fetchall()
+
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        items: list[dict[str, Any]] = []
+        for row in page_rows:
+            extra = json.loads(row[8]) if row[8] else {}
+            item: dict[str, Any] = dict(extra) if isinstance(extra, dict) else {}
+            item.update(
+                {
+                    "schema_version": item.get("schema_version", "1.0.0"),
+                    "dataset_id": row[0],
+                    "snapshot_id": row[1],
+                    "run_id": row[2],
+                    "currency": row[3],
+                    "allocation_id": row[4],
+                    "transaction_id": row[5],
+                    "observed_minor": row[6],
+                    "attributed_minor": row[7],
+                }
+            )
+            items.append(item)
+
+        next_cursor: str | None = None
+        if has_more and page_rows:
+            token = json.dumps(
+                {"k": page_rows[-1][4], "f": filter_digest}, separators=(",", ":")
+            ).encode("utf-8")
+            next_cursor = base64.urlsafe_b64encode(token).decode("ascii").rstrip("=")
+        return items, next_cursor

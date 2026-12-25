@@ -177,6 +177,27 @@ class ReadAPIRouter:
                     self._repo.list_operations(dataset_id=params.get("dataset_id")), None
                 )
 
+            if parts == ["allocations"]:
+                run_id = params.get("run_id", "").strip()
+                if not run_id:
+                    return _error(400, "invalid_request", "Missing required query parameter 'run_id'")
+                raw_limit = params.get("limit")
+                if raw_limit is None or raw_limit == "":
+                    limit = 50
+                else:
+                    try:
+                        limit = int(raw_limit)
+                    except ValueError:
+                        return _error(400, "invalid_request", "Query parameter 'limit' must be an integer")
+                items, next_cursor = self._repo.list_allocations(
+                    run_id=run_id,
+                    dataset_id=params.get("dataset_id"),
+                    snapshot_id=params.get("snapshot_id"),
+                    limit=limit,
+                    cursor=params.get("cursor"),
+                )
+                return _paginated(items, next_cursor)
+
             if parts == ["transactions"]:
                 dataset_id = params.get("dataset_id", "").strip()
                 if not dataset_id:
