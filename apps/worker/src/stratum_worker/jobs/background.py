@@ -68,12 +68,21 @@ class BackgroundJobWorker:
     def _run_loop(self) -> None:
         conn = _open_worker_connection(self._db_path)
         try:
+            if self._stop_event.is_set():
+                return
+
             job_store = SQLiteJobStore(conn)
             result_store = SQLiteResultStore(conn)
-            runner = self._runner_factory(conn)
-            executor = JobExecutionService(job_store, result_store, runner)
-
             self.recovered_job_ids = job_store.recover_interrupted_jobs()
+
+            if self._stop_event.is_set():
+                return
+
+            runner = self._runner_factory(conn)
+            if self._stop_event.is_set():
+                return
+
+            executor = JobExecutionService(job_store, result_store, runner)
 
             while not self._stop_event.is_set():
                 rows = conn.execute(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pathlib
 import sqlite3
+import threading
 import time
 
 from stratum_worker.jobs.background import BackgroundJobWorker
@@ -96,4 +97,104 @@ def test_background_worker_executes_recovers_and_stops(tmp_path: pathlib.Path) -
         worker.stop()
         check.close()
 
+    assert not worker.is_running
+
+
+def test_background_worker_stop_before_initialization(tmp_path: pathlib.Path) -> None:
+    db = tmp_path / "bg_stop_before_init.db"
+    _open(db).close()
+
+    called = threading.Event()
+
+    def _factory(_conn: sqlite3.Connection) -> InvestigationRunner:
+        called.set()
+        return _StubRunner()
+
+    worker = BackgroundJobWorker(db_path=db, runner_factory=_factory)
+    worker._stop_event.set()
+    worker._run_loop()
+
+    assert not called.is_set()
+    assert not worker.is_running
+
+
+def test_background_worker_stop_during_initialization_skips_execution(tmp_path: pathlib.Path) -> None:
+    db = tmp_path / "bg_stop_during_init.db"
+    conn = _open(db)
+    jobs = SQLiteJobStore(conn)
+    jobs.accept_or_get(
+        WorkerJobRequest(
+            schema_version="1.0.0",
+            job_id="job-skip",
+            dataset_id="ds-1",
+            dataset_version="v1",
+            snapshot_id="snap-1",
+        )
+    )
+    conn.close()
+
+    entered_factory = threading.Event()
+    release_factory = threading.Event()
+    runner = _StubRunner()
+
+    def _factory(_conn: sqlite3.Connection) -> InvestigationRunner:
+        entered_factory.set()
+        release_factory.wait(timeout=5.0)
+        return runner
+
+    worker = BackgroundJobWorker(db_path=db, runner_factory=_factory, poll_interval_seconds=0.05)
+    worker.start()
+    assert entered_factory.wait(timeout=5.0)
+
+    stopper = threading.Thread(target=worker.stop, kwargs={"timeout": 5.0})
+    stopper.start()
+    time.sleep(0.05)
+    release_factory.set()
+    stopper.join(timeout=5.0)
+
+    assert not worker.is_running
+    assert runner.executed == []
+
+
+def test_background_worker_restart_executes_jobs(tmp_path: pathlib.Path) -> None:
+    db = tmp_path / "bg_restart.db"
+    conn = _open(db)
+    jobs = SQLiteJobStore(conn)
+    jobs.accept_or_get(
+        WorkerJobRequest(
+            schema_version="1.0.0",
+            job_id="job-restart",
+            dataset_id="ds-1",
+            dataset_version="v1",
+            snapshot_id="snap-1",
+        )
+    )
+    conn.close()
+
+    runner = _StubRunner()
+    worker = BackgroundJobWorker(
+        db_path=db,
+        runner_factory=lambda _c: runner,
+        poll_interval_seconds=0.05,
+    )
+    worker.start()
+    worker.stop()
+    assert not worker.is_running
+
+    worker.start()
+    deadline = time.monotonic() + 5.0
+    check = _open(db)
+    try:
+        while time.monotonic() < deadline:
+            row = check.execute(
+                "SELECT state FROM worker_jobs WHERE job_id = 'job-restart'"
+            ).fetchone()
+            if row and row["state"] == JobState.SUCCEEDED.value:
+                break
+            time.sleep(0.05)
+        assert row is not None and row["state"] == JobState.SUCCEEDED.value
+        assert runner.executed == ["job-restart"]
+    finally:
+        worker.stop()
+        check.close()
     assert not worker.is_running
