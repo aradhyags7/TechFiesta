@@ -16,6 +16,12 @@ STRUCTURAL_ROLES = {"collector", "consolidator", "distributor", "coordinator"}
 
 
 @dataclass(frozen=True)
+class AssessmentIndicator:
+    code: str
+    text: str
+
+
+@dataclass(frozen=True)
 class Assessment:
     behavior: Behavior
     role_evidence: RoleEvidence
@@ -23,6 +29,8 @@ class Assessment:
     outlook: Outlook
     reasons: tuple[str, ...]
     uncertainties: tuple[str, ...]
+    coded_reasons: tuple[AssessmentIndicator, ...] = ()
+    coded_uncertainties: tuple[AssessmentIndicator, ...] = ()
     review_required: Literal[True] = field(default=True, init=False)
 
     @property
@@ -32,14 +40,16 @@ class Assessment:
 
 def _outlook(
     behavior: Behavior, role: RoleEvidence, established: bool
-) -> tuple[Outlook, str]:
+) -> tuple[Outlook, AssessmentIndicator]:
     participation = behavior.participation
     exposure = participation.exposure
     if exposure.budget_exhausted:
-        return "uncertain", "Reconstruction stopped early. Attribution may be incomplete."
+        return "uncertain", AssessmentIndicator(
+            "incomplete_reconstruction", "Reconstruction stopped early. Attribution may be incomplete."
+        )
     incoming = exposure.observed_incoming_minor
     if not incoming:
-        return "uncertain", "No observed inflow to measure exposure."
+        return "uncertain", AssessmentIndicator("no_observed_inflow", "No observed inflow to measure exposure.")
 
     # Compare integer amounts to avoid rounding near the fixture thresholds.
     attributed = exposure.exposure_minor
@@ -49,12 +59,19 @@ def _outlook(
         role.role == "pass_through" and rapid is not None and rapid * 2 >= attributed
     ) or (role.role in STRUCTURAL_ROLES and repeated > 0)
     if supported and established:
-        return "uncertain", "Participation indicators overlap established receipt patterns."
+        return "uncertain", AssessmentIndicator(
+            "conflicting_participation_and_receipts", "Participation indicators overlap established receipt patterns."
+        )
     if supported and attributed * 100 >= incoming * HIGH_EXPOSURE_PERCENT:
         return "possible_participant", (
-            "High exposure coincides with verified rapid forwarding."
+            AssessmentIndicator(
+                "high_exposure_rapid_forwarding", "High exposure coincides with verified rapid forwarding."
+            )
             if role.role == "pass_through"
-            else "High exposure coincides with repeated attribution and a structural role."
+            else AssessmentIndicator(
+                "high_exposure_repeated_attribution",
+                "High exposure coincides with repeated attribution and a structural role.",
+            )
         )
 
     incoming_ids = set(exposure.incoming_transaction_ids)
@@ -74,10 +91,12 @@ def _outlook(
         and not attributed_outflow
         and not participation.subsequent_payment_ids
     ):
-        return "possible_bystander", (
-            "Low exposure with established receipts and one flow-linked payer."
+        return "possible_bystander", AssessmentIndicator(
+            "low_exposure_established_receipts", "Low exposure with established receipts and one flow-linked payer."
         )
-    return "uncertain", "The evidence does not support either preliminary assessment."
+    return "uncertain", AssessmentIndicator(
+        "insufficient_evidence", "The evidence does not support either preliminary assessment."
+    )
 
 
 def _assess(
@@ -93,41 +112,61 @@ def _assess(
     established = behavior.merchant_like_history is True or continuing
     outlook, explanation = _outlook(behavior, role, established)
     reasons = [
-        f"{len(participation.interactions)} distinct counterparties, "
-        f"{participation.repeated_attributed_counterparty_count} with repeated attribution.",
-        f"{len(behavior.payers_outside_flow)} of {len(behavior.current_payers)} "
-        "current payers outside this flow.",
-        f"{len(behavior.historical_payers)} historical payers across "
-        f"{behavior.historical_receipt_days} receipt dates.",
+        AssessmentIndicator(
+            "counterparty_attribution", f"{len(participation.interactions)} distinct counterparties, "
+            f"{participation.repeated_attributed_counterparty_count} with repeated attribution.",
+        ),
+        AssessmentIndicator(
+            "payers_outside_flow", f"{len(behavior.payers_outside_flow)} of {len(behavior.current_payers)} "
+            "current payers outside this flow.",
+        ),
+        AssessmentIndicator(
+            "historical_receipts", f"{len(behavior.historical_payers)} historical payers across "
+            f"{behavior.historical_receipt_days} receipt dates.",
+        ),
     ]
     uncertainties = []
     if exposure.observed_incoming_minor:
-        reasons.append(
-            f"Attributed inflow was {exposure.exposure_minor} of "
-            f"{exposure.observed_incoming_minor} minor units."
-        )
+        reasons.append(AssessmentIndicator(
+            "attributed_inflow", f"Attributed inflow was {exposure.exposure_minor} of "
+            f"{exposure.observed_incoming_minor} minor units.",
+        ))
     if continuing:
-        reasons.append("An established recurring receipt continued during review.")
+        reasons.append(AssessmentIndicator(
+            "recurring_receipts", "An established recurring receipt continued during review."
+        ))
     if behavior.merchant_like_history is None:
-        uncertainties.append("Too few receipt dates to assess merchant-like history.")
+        uncertainties.append(AssessmentIndicator(
+            "sparse_receipt_history", "Too few receipt dates to assess merchant-like history."
+        ))
     if rapid is None:
-        uncertainties.append("No verified forwarding links. Forwarding is unknown.")
+        uncertainties.append(AssessmentIndicator(
+            "forwarding_unknown", "No verified forwarding links. Forwarding is unknown."
+        ))
     else:
-        reasons.append(f"Verified rapid forwarding covered {rapid} minor units.")
+        reasons.append(AssessmentIndicator(
+            "verified_rapid_forwarding", f"Verified rapid forwarding covered {rapid} minor units."
+        ))
     if participation.subsequent_payment_ids:
-        reasons.append(f"{len(participation.subsequent_payment_ids)} later payments observed.")
+        reasons.append(AssessmentIndicator(
+            "later_payments", f"{len(participation.subsequent_payment_ids)} later payments observed."
+        ))
     if conflicting_roles:
-        uncertainties.append("Spectra roles differ across runs or currencies.")
+        uncertainties.append(AssessmentIndicator("conflicting_roles", "Spectra roles differ across runs or currencies."))
     if role.role == "unknown":
-        uncertainties.append(f"Spectra role unknown. {role.reason}")
+        uncertainties.append(AssessmentIndicator("unknown_role", f"Spectra role unknown. {role.reason}"))
     else:
-        reasons.append(f"Spectra proposed {role.role}. {role.reason}")
+        reasons.append(AssessmentIndicator("spectra_role", f"Spectra proposed {role.role}. {role.reason}"))
     if outlook == "uncertain":
         uncertainties.append(explanation)
     else:
         reasons.append(explanation)
 
-    return Assessment(behavior, role, as_of, outlook, tuple(reasons), tuple(uncertainties))
+    return Assessment(
+        behavior, role, as_of, outlook,
+        tuple(item.text for item in reasons), tuple(item.text for item in uncertainties),
+        coded_reasons=tuple(reasons), coded_uncertainties=tuple(uncertainties),
+    )
 
 
 def assess_accounts(spectra: SpectraResult) -> tuple[Assessment, ...]:

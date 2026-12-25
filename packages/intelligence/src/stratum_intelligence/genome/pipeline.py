@@ -13,6 +13,7 @@ from ..spectra.inputs import Record
 from ..spectra.pipeline import SpectraResult, _validator, run_spectra
 from ..spectra.temporal import HoldingLink
 from .fingerprint import DESCRIPTOR_NAMES, DESCRIPTOR_VERSION, describe_fingerprint
+from .layout import DESCRIPTORS
 from .normalization import (
     FingerprintVector,
     GenomeNormalizer,
@@ -24,11 +25,7 @@ from .normalization import (
 from .similarity import CandidateKey, SimilarityMatch, rank_similar
 
 
-def load_fingerprint(
-    record: Record, *, profile: GenomeNormalizer, as_of: str, run_id: str | None = None
-) -> FingerprintVector:
-    """Decode a v1 fingerprint under its fitted profile and snapshot context."""
-    _validator("intelligence/fingerprint").validate(record)
+def _validate_profile(profile: GenomeNormalizer) -> None:
     if (
         profile.layout_version != DESCRIPTOR_VERSION
         or profile.descriptor_names != DESCRIPTOR_NAMES
@@ -36,6 +33,49 @@ def load_fingerprint(
         or any(scale is not None and (not isfinite(scale) or scale <= 0) for scale in profile.scales)
     ):
         raise ValueError("normalization profile does not match the Genome v1 layout")
+
+
+def _scaled_bound(bound: int | None, scale: float | None) -> float | None:
+    if bound is None or scale is None:
+        return None
+    value = bound / scale
+    return value if isfinite(value) else None
+
+
+def descriptor_metadata(profile: GenomeNormalizer) -> dict[str, object]:
+    """Describe every serialized vector position under a fitted version."""
+    _validate_profile(profile)
+    features = [
+        {
+            "name": descriptor.name,
+            "kind": "descriptor",
+            "unit": "normalized",
+            "raw_unit": descriptor.unit,
+            "scale": scale,
+            "min": _scaled_bound(descriptor.minimum, scale),
+            "max": _scaled_bound(descriptor.maximum, scale),
+        }
+        for descriptor, scale in zip(DESCRIPTORS, profile.scales, strict=True)
+    ]
+    features.extend(
+        {
+            "name": f"{descriptor.name}_available", "kind": "availability",
+            "unit": "flag", "min": 0, "max": 1,
+        }
+        for descriptor in DESCRIPTORS
+    )
+    return {
+        "schema_version": "1.0.0", "descriptor_version": profile.descriptor_version,
+        "currency": profile.currency, "features": features,
+    }
+
+
+def load_fingerprint(
+    record: Record, *, profile: GenomeNormalizer, as_of: str, run_id: str | None = None
+) -> FingerprintVector:
+    """Decode a v1 fingerprint under its fitted profile and snapshot context."""
+    _validator("intelligence/fingerprint").validate(record)
+    _validate_profile(profile)
     if record["descriptor_version"] != profile.descriptor_version:
         raise ValueError("fingerprint descriptor version does not match its normalization profile")
     if _utc_key(as_of) < _utc_key(profile.fit_cutoff):
@@ -191,6 +231,7 @@ def replay_fixture(payload: Record) -> GenomeHandoff:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", type=Path, help="path to a synthetic Genome fixture")
+    parser.add_argument("--include-metadata", action="store_true", help="include the ordered descriptor metadata")
     args = parser.parse_args()
     try:
         result = replay_fixture(json.loads(args.fixture.read_bytes()))
@@ -206,6 +247,8 @@ def main() -> None:
                 for match in result.matches
             ],
         }
+        if args.include_metadata:
+            output["descriptor_metadata"] = descriptor_metadata(result.profile)
         print(json.dumps(output, indent=2, allow_nan=False))
     except (ValueError, TypeError, OSError, ValidationError, OverflowError) as exc:
         parser.error(str(exc))
