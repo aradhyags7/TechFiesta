@@ -1108,6 +1108,39 @@ this fixture. Nexus uses exact search for live retrieval.
 
 ## Export Nexus v1 records and replay a snapshot
 
+The worker can call `run_nexus_handoff` with its frozen v1 snapshot and graph,
+candidate rings, and observed transactions. Include the matching AFCE requests
+and investigation evidence when available. Identifier associations and
+validated historical similarity leads are optional.
+
+```python
+from stratum_intelligence.nexus.pipeline import run_nexus_handoff
+
+handoff = run_nexus_handoff(
+    snapshot=snapshot,
+    graph=graph_record,
+    candidate_rings=candidate_rings,
+    transactions=transactions,
+    requests=afce_requests,
+    evidence=afce_evidence,
+)
+operations = handoff.operation_records()
+```
+
+Pass the complete set of candidate rings for that snapshot. Evidence must cite
+an AFCE run from the supplied requests and transactions from the selected graph.
+Shared evidence observed after the snapshot cutoff cannot support a group, even
+when `review_at` is later. A snapshot with only similarity leads returns an empty
+operation list. The synthetic replay below includes two operation candidates
+and demonstrates both support with existing evidence IDs and support from
+shared membership alone.
+
+The worker supplies the enclosing dataset, snapshot, run and currency context
+when persisting these records for `/operations`. The v1 records hold the
+operation ID, member ring IDs and existing evidence IDs. The handoff retains the
+underlying transfer IDs, directions and shared evidence with its run provenance
+for review. Worker persistence and API consumption use that handoff separately.
+
 Pass a built graph to `build_nexus_handoff` to obtain the validated network-link
 and candidate-operation records. The handoff also exposes the graph, candidate
 evidence, bridge rings, and common endpoints for review.

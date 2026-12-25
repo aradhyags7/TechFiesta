@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from itertools import chain
 from pathlib import Path
@@ -77,6 +77,35 @@ def build_nexus_handoff(graph: NexusGraph) -> NexusHandoff:
     return NexusHandoff(graph, find_candidate_operations(graph), analyze_nexus_connections(graph))
 
 
+def _assemble_snapshot_handoff(
+    observed: ObservedNetwork, *, requests: Iterable[Record], evidence: Iterable[Record],
+    identifier_associations: Iterable[IdentifierAssociation], similarity_leads: Iterable[SimilarityLead],
+    review_at: str | None,
+) -> NexusHandoff:
+    shared = build_shared_links(
+        observed, requests=requests, evidence=evidence, identifier_associations=identifier_associations,
+    )
+    return build_nexus_handoff(build_operation_graph(
+        observed, shared_links=shared, similarity_leads=similarity_leads, review_at=review_at,
+    ))
+
+
+def run_nexus_handoff(
+    *, snapshot: Record, graph: Record, candidate_rings: Iterable[Record], transactions: Iterable[Record],
+    requests: Iterable[Record] = (), evidence: Iterable[Record] = (),
+    identifier_associations: Iterable[IdentifierAssociation] = (), similarity_leads: Iterable[SimilarityLead] = (),
+    review_at: str | None = None,
+) -> NexusHandoff:
+    """Build the Nexus handoff from one frozen snapshot and its upstream records."""
+    observed = build_observed_links(
+        snapshot=snapshot, graph=graph, candidate_rings=candidate_rings, transactions=transactions,
+    )
+    return _assemble_snapshot_handoff(
+        observed, requests=requests, evidence=evidence, identifier_associations=identifier_associations,
+        similarity_leads=similarity_leads, review_at=review_at,
+    )
+
+
 def _fixture_leads(network: ObservedNetwork, rows: list[Record]) -> tuple[SimilarityLead, ...]:
     current_rings = {ring.ring_id for ring in network.rings}
     cutoff = _utc_key(network.as_of)
@@ -124,15 +153,12 @@ def replay_fixture(payload: Record) -> NexusHandoff:
             raise ValueError(f"Nexus fixture {key} must be an array")
 
     observed = build_observed_links(**{key: payload[key] for key in required})
-    shared = build_shared_links(
+    return _assemble_snapshot_handoff(
         observed, requests=payload.get("requests", ()), evidence=payload.get("evidence", ()),
         identifier_associations=(IdentifierAssociation(**row) for row in payload.get("identifier_associations", ())),
-    )
-    graph = build_operation_graph(
-        observed, shared_links=shared, similarity_leads=_fixture_leads(observed, payload.get("fingerprints", [])),
+        similarity_leads=_fixture_leads(observed, payload.get("fingerprints", [])),
         review_at=payload.get("review_at"),
     )
-    return build_nexus_handoff(graph)
 
 
 def _replay_output(handoff: NexusHandoff) -> dict[str, object]:
