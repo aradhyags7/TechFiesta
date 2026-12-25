@@ -60,3 +60,38 @@ def test_supported_candidate_precedes_higher_ranked_fallback() -> None:
     request, _ = candidate_to_afce_inputs(handoff, run_id="run", observed_at="2017-02-11T00:00:00Z")
     assert request["ring_id"] == "trace"
     assert request["seed_transaction_ids"] == ["trace-tx"]
+
+
+def test_candidates_to_afce_inputs_assigns_distinct_retry_stable_run_ids():
+    from types import SimpleNamespace
+    import pytest
+    from stratum_worker.pipeline.errors import MLInferenceError
+    from stratum_worker.pipeline.ml_adapter import (
+        candidates_to_afce_inputs,
+        derive_candidate_afce_run_id,
+    )
+
+    handoff = SimpleNamespace(
+        candidates=(
+            SimpleNamespace(
+                ring=SimpleNamespace(snapshot_id="s1", ring_id="ring-a", account_ids=("1", "2"), score=0.9),
+                hints=SimpleNamespace(seed_transaction_ids=("tx-1",), has_supported_seed=True),
+            ),
+            SimpleNamespace(
+                ring=SimpleNamespace(snapshot_id="s1", ring_id="ring-b", account_ids=("3", "4"), score=0.8),
+                hints=SimpleNamespace(seed_transaction_ids=("tx-2",), has_supported_seed=True),
+            ),
+        )
+    )
+    first = candidates_to_afce_inputs(handoff, run_id="run-parent", observed_at="2017-02-11T00:00:00Z", max_candidates=5)
+    retry = candidates_to_afce_inputs(handoff, run_id="run-parent", observed_at="2017-02-11T00:00:00Z", max_candidates=5)
+    assert len(first) == 2
+    assert first[0][0]["run_id"] != first[1][0]["run_id"]
+    assert first[0][0]["run_id"] == retry[0][0]["run_id"]
+    assert first[1][0]["run_id"] == retry[1][0]["run_id"]
+    assert first[0][0]["run_id"] == derive_candidate_afce_run_id("run-parent", "ring-a")
+
+    with pytest.raises(MLInferenceError):
+        derive_candidate_afce_run_id("", "ring-a")
+    with pytest.raises(MLInferenceError):
+        derive_candidate_afce_run_id("run-parent", "   ")

@@ -1,0 +1,213 @@
+"""Phase 4.2: Authenticated POST /api/v1/runs and GET /api/v1/runs/{run_id} APIs."""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import sqlite3
+from typing import Any, Mapping
+import uuid
+
+from stratum_api.middleware.auth import AuthenticationError, AuthProvider
+
+_STATE_MAP: dict[str, str] = {
+    "accepted": "queued",
+    "running": "running",
+    "succeeded": "completed",
+    "failed": "failed",
+}
+
+
+def _utc_now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _req_id() -> str:
+    return f"req-{uuid.uuid4().hex[:12]}"
+
+
+def _error(status: int, code: str, message: str) -> tuple[int, dict[str, Any]]:
+    return status, {
+        "schema_version": "1.0.0",
+        "code": code,
+        "message": message,
+        "request_id": _req_id(),
+    }
+
+
+def _header(headers: Mapping[str, str], name: str) -> str | None:
+    target = name.lower()
+    for k, v in headers.items():
+        if k.lower() == target and isinstance(v, str) and v.strip():
+            return v.strip()
+    return None
+
+
+class RunsAPIRouter:
+    """Handles ``POST /api/v1/runs`` and ``GET /api/v1/runs/{run_id}``."""
+
+    def __init__(self, conn: sqlite3.Connection, auth: AuthProvider) -> None:
+        self._conn = conn
+        self._auth = auth
+
+    def create_run(
+        self, *, body: Any, headers: Mapping[str, str]
+    ) -> tuple[int, dict[str, Any]]:
+        try:
+            self._auth.authenticate(headers)
+        except AuthenticationError as exc:
+            return _error(401, "unauthorized", str(exc))
+
+        if not isinstance(body, dict):
+            return _error(400, "invalid_request", "Request body must be a JSON object")
+
+        dataset_id = body.get("dataset_id")
+        if not isinstance(dataset_id, str) or not dataset_id.strip():
+            return _error(400, "invalid_request", "Field 'dataset_id' must be a non-empty string")
+        dataset_id = dataset_id.strip()
+
+        currency = body.get("currency", "USD")
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isupper():
+            return _error(400, "invalid_request", "Field 'currency' must be a 3-letter uppercase ISO-4217 code")
+
+        seed = body.get("seed")
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            return _error(400, "invalid_request", "Field 'seed' must be an integer when provided")
+
+        window = body.get("window")
+        if window is not None and not isinstance(window, dict):
+            return _error(400, "invalid_request", "Field 'window' must be a JSON object when provided")
+
+        idem_key = body.get("idempotency_key") or _header(headers, "Idempotency-Key")
+        if idem_key is not None and (not isinstance(idem_key, str) or not idem_key.strip()):
+            return _error(400, "invalid_request", "Field 'idempotency_key' must be a non-empty string")
+        idem_key = idem_key.strip() if isinstance(idem_key, str) else None
+
+        normalized = {
+            "dataset_id": dataset_id,
+            "currency": currency,
+            "seed": seed,
+            "window": window,
+        }
+        canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"))
+        payload_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest().upper()
+
+        if idem_key is not None:
+            job_id = "run-" + hashlib.sha256(f"idem:{idem_key}".encode("utf-8")).hexdigest()[:16]
+        else:
+            job_id = f"run-{uuid.uuid4().hex[:16]}"
+        snapshot_id = f"snap-{job_id[4:]}"
+        case_id = f"CASE-{job_id}"
+        now = _utc_now()
+
+        with self._conn:
+            existing = self._conn.execute(
+                "SELECT payload_sha256, state FROM worker_jobs WHERE job_id = ?",
+                (job_id,),
+            ).fetchone()
+            if existing is not None:
+                if existing[0] != payload_digest:
+                    return _error(
+                        409,
+                        "conflict",
+                        f"idempotency_key '{idem_key}' already used with a different payload",
+                    )
+                return 202, {
+                    "schema_version": "1.0.0",
+                    "run_id": job_id,
+                    "dataset_id": dataset_id,
+                    "snapshot_id": snapshot_id,
+                    "case_id": case_id,
+                    "currency": currency,
+                    "status": _STATE_MAP.get(existing[1], str(existing[1])),
+                    "request_id": _req_id(),
+                }
+
+            self._conn.execute(
+                "INSERT OR IGNORE INTO datasets (dataset_id, created_at) VALUES (?, ?)",
+                (dataset_id, now),
+            )
+            self._conn.execute(
+                "INSERT OR IGNORE INTO snapshots (dataset_id, snapshot_id, as_of, currency) VALUES (?, ?, ?, ?)",
+                (dataset_id, snapshot_id, now, currency),
+            )
+            self._conn.execute(
+                "INSERT OR IGNORE INTO investigation_runs "
+                "(run_id, dataset_id, snapshot_id, currency, status, created_at) "
+                "VALUES (?, ?, ?, ?, 'queued', ?)",
+                (job_id, dataset_id, snapshot_id, currency, now),
+            )
+            self._conn.execute(
+                "INSERT OR IGNORE INTO cases "
+                "(case_id, dataset_id, status, current_run_id, ring_ids_json, evidence_ids_json, created_at) "
+                "VALUES (?, ?, 'open', ?, '[]', '[]', ?)",
+                (case_id, dataset_id, job_id, now),
+            )
+            self._conn.execute(
+                "INSERT OR IGNORE INTO case_runs (case_id, run_id, is_current, linked_at) VALUES (?, ?, 1, ?)",
+                (case_id, job_id, now),
+            )
+            self._conn.execute(
+                "INSERT INTO worker_jobs "
+                "(job_id, request_json, payload_sha256, state, created_at, updated_at) "
+                "VALUES (?, ?, ?, 'accepted', ?, ?)",
+                (
+                    job_id,
+                    json.dumps(
+                        {
+                            "run_id": job_id,
+                            "dataset_id": dataset_id,
+                            "snapshot_id": snapshot_id,
+                            "case_id": case_id,
+                            "currency": currency,
+                            "seed": seed,
+                            "window": window,
+                        },
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ),
+                    payload_digest,
+                    now,
+                    now,
+                ),
+            )
+
+        return 202, {
+            "schema_version": "1.0.0",
+            "run_id": job_id,
+            "dataset_id": dataset_id,
+            "snapshot_id": snapshot_id,
+            "case_id": case_id,
+            "currency": currency,
+            "status": "queued",
+            "request_id": _req_id(),
+        }
+
+    def get_run(self, *, run_id: str) -> tuple[int, dict[str, Any]]:
+        run_row = self._conn.execute(
+            "SELECT run_id, dataset_id, snapshot_id, currency, status, created_at "
+            "FROM investigation_runs WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()
+        if run_row is None:
+            return _error(404, "not_found", f"Run '{run_id}' not found")
+
+        job_row = self._conn.execute(
+            "SELECT state FROM worker_jobs WHERE job_id = ?", (run_id,)
+        ).fetchone()
+        status = _STATE_MAP.get(job_row[0], str(run_row[4])) if job_row else str(run_row[4])
+
+        case_row = self._conn.execute(
+            "SELECT case_id FROM case_runs WHERE run_id = ? LIMIT 1", (run_id,)
+        ).fetchone()
+        return 200, {
+            "schema_version": "1.0.0",
+            "run_id": run_row[0],
+            "dataset_id": run_row[1],
+            "snapshot_id": run_row[2],
+            "case_id": case_row[0] if case_row else None,
+            "currency": run_row[3],
+            "status": status,
+            "created_at": run_row[5],
+        }

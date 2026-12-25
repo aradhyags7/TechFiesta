@@ -303,6 +303,23 @@ class BuildAmlsimDemoDbTests(unittest.TestCase):
         self.assertEqual(merged.afce_evidence, ())
         self.assertEqual(merged.lineage_ring_ids, {})
 
+    def test_load_daily_window_policy_and_validation(self) -> None:
+        from stratum_worker.pipeline.afce_input import load_daily_window_policy
+        from stratum_worker.pipeline.errors import InvalidJobConfigError
+
+        policy = load_daily_window_policy()
+        self.assertEqual(policy, {"gap_seconds": 172800, "horizon_seconds": 172800, "depth": 2})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = pathlib.Path(tmp) / "missing.json"
+            with self.assertRaises(InvalidJobConfigError):
+                load_daily_window_policy(missing)
+
+            bad = pathlib.Path(tmp) / "bad.json"
+            bad.write_text(json.dumps({"gap_seconds": 0, "horizon_seconds": 172800, "depth": 2}), encoding="utf-8")
+            with self.assertRaises(InvalidJobConfigError):
+                load_daily_window_policy(bad)
+
     def test_materialize_candidate_ring_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             conn = self._make_conn(pathlib.Path(tmp) / "rings.db")

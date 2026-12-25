@@ -16,6 +16,7 @@ has weak precision/recall on held-out AMLSim test data (PR-AUC 0.003175, ROC-AUC
 from __future__ import annotations
 
 from collections.abc import Mapping
+import hashlib
 import pathlib
 from typing import Any
 
@@ -109,6 +110,18 @@ class GraphSAGEMLAdapter(MLInferenceAdapter):
             ) from exc
 
 
+def derive_candidate_afce_run_id(parent_run_id: str, ring_id: str) -> str:
+    """Derive a deterministic, collision-resistant AFCE ``run_id`` per candidate."""
+    if not isinstance(parent_run_id, str) or not parent_run_id.strip():
+        raise MLInferenceError("parent run_id must be a non-empty string")
+    if not isinstance(ring_id, str) or not ring_id.strip():
+        raise MLInferenceError("candidate ring_id must be a non-empty string")
+    digest = hashlib.sha256(
+        f"{parent_run_id}\0{ring_id}".encode("utf-8")
+    ).hexdigest()[:12]
+    return f"{parent_run_id}-cand-{digest}"
+
+
 def candidates_to_afce_inputs(
     handoff: Any,
     *,
@@ -139,9 +152,14 @@ def candidates_to_afce_inputs(
         if not seeds:
             continue
         ring = cand.ring
+        candidate_run_id = (
+            derive_candidate_afce_run_id(run_id, ring.ring_id)
+            if max_candidates > 1
+            else run_id
+        )
         afce_request = {
             "schema_version": "1.0.0",
-            "run_id": run_id,
+            "run_id": candidate_run_id,
             "snapshot_id": ring.snapshot_id,
             "ring_id": ring.ring_id,
             "seed_transaction_ids": list(seeds),
