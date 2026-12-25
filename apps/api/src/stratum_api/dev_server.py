@@ -113,6 +113,45 @@ def make_thread_safe_wsgi_app(
     return app
 
 
+def build_default_runner_factory(
+    *,
+    checkpoint_path: str | pathlib.Path | None = None,
+    cli_path: str | pathlib.Path | None = None,
+) -> Callable[[sqlite3.Connection], Any]:
+    """Construct a real ``PipelineInvestigationRunner`` factory for ``--enable-worker``."""
+    import os
+    from stratum_worker.pipeline.adapters import SubprocessAFCEAdapter
+    from stratum_worker.pipeline.afce_input import default_daily_window_policy_path
+    from stratum_worker.pipeline.intelligence_adapter import StratumIntelligenceAdapter
+    from stratum_worker.pipeline.ml_adapter import GraphSAGEMLAdapter
+    from stratum_worker.pipeline.persistence_adapter import SQLiteLineagePersistenceAdapter
+    from stratum_worker.pipeline.runner import PipelineInvestigationRunner
+    from stratum_worker.pipeline.simulation_loader import SimulationDatasetLoader
+
+    local_base = pathlib.Path(os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home())) / "STRATUM"
+    ckpt = pathlib.Path(
+        checkpoint_path
+        or (local_base / "models" / "amlsim-24k-graphsage-std-v1.pt")
+    )
+    cli = pathlib.Path(
+        cli_path
+        or (pathlib.Path(__file__).resolve().parents[4] / "crates" / "target" / "release" / "stratum-cli.exe")
+    )
+    policy_path = default_daily_window_policy_path()
+
+    def _factory(conn: sqlite3.Connection) -> Any:
+        return PipelineInvestigationRunner(
+            dataset_loader=SimulationDatasetLoader(),
+            ml_adapter=GraphSAGEMLAdapter.from_checkpoint(ckpt),
+            afce_adapter=SubprocessAFCEAdapter(cli_path=cli),
+            intelligence_adapter=StratumIntelligenceAdapter(),
+            persistence_adapter=SQLiteLineagePersistenceAdapter(conn),
+            daily_window_policy_path=policy_path,
+        )
+
+    return _factory
+
+
 def start_optional_worker(
     *,
     db_path: str | pathlib.Path,
@@ -125,15 +164,7 @@ def start_optional_worker(
     from stratum_worker.jobs.background import BackgroundJobWorker
 
     if runner_factory is None:
-        from stratum_worker.jobs.runner import InvestigationRunner, RunnerExecutionError
-
-        class _UnconfiguredRunner(InvestigationRunner):
-            def run(self, request: Any) -> Any:
-                raise RunnerExecutionError(
-                    "No investigation runner is configured for dev_server --enable-worker."
-                )
-
-        runner_factory = lambda _conn: _UnconfiguredRunner()
+        runner_factory = build_default_runner_factory()
 
     worker = BackgroundJobWorker(db_path=db_path, runner_factory=runner_factory)
     worker.start()
