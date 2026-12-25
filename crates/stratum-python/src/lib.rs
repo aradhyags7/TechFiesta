@@ -145,6 +145,11 @@ impl Handle {
         }
         ring.account_ids.sort();
         if req.ring_id != ring.ring_id
+            || ring
+                .dataset_id
+                .as_ref()
+                .is_some_and(|id| id != self.ledger.dataset_id())
+            || ring.run_id.as_ref().is_some_and(|id| id != &req.run_id)
             || !(0.0..=1.0).contains(&ring.score)
             || ring.account_ids.windows(2).any(|w| w[0] == w[1])
             || ring
@@ -173,6 +178,11 @@ impl Handle {
             stratum_flow::Error::Limits => Failure::Config,
             _ => Failure::Search,
         })?;
+        if ring.currency.as_ref().is_some_and(|currency| {
+            run.models().len() != 1 || !run.models().contains_key(currency.as_str())
+        }) {
+            return Err(Failure::Ring);
+        }
         Ok((run, c))
     }
 
@@ -190,7 +200,7 @@ impl Handle {
             .map_err(|_| Failure::Config)?;
         let req = run.request();
         let mut context = json!({
-            "adapter_version": 2,
+            "adapter_version": 4,
             "eligibility": "seed-boundary-v1",
             "mode": "budgeted",
             "engine_version": env!("CARGO_PKG_VERSION"),
@@ -225,12 +235,22 @@ impl Handle {
             .partitions()
             .iter()
             .map(|(currency, p)| {
+                let model = &run.models()[*currency];
+                // Witness availability is independent of search completion.
+                let outcome = match p.hypotheses.first() {
+                    Some(a) if a.numerator() == 0 => "zero_reward_witness",
+                    Some(_) => "witness",
+                    None if model.seeds().is_empty() => "no_eligible_seeds",
+                    None if model.paths().is_empty() => "no_eligible_paths",
+                    None => "no_witness_found",
+                };
                 json!({
                     "currency": currency,
+                    "outcome": outcome,
                     "explored": p.metrics.popped,
                     "generated": p.metrics.generated,
                     "peak_frontier": p.metrics.peak_frontier,
-                    "eligible_paths": run.models()[*currency].paths().len(),
+                    "eligible_paths": model.paths().len(),
                     "safe_pruned": p.metrics.pruned,
                     "heuristic_dropped": p.metrics.heuristic_dropped,
                     "pending": p.pending,
@@ -259,6 +279,7 @@ impl Handle {
             .collect::<Vec<_>>();
         let stop = report.stop().code();
         let manifest = json!({
+            "lineage_ring_ids": { (req.snapshot_id.as_str()): req.ring_id.as_str() },
             "context": context,
             "context_sha256": digest(&context),
             "stop": stop,

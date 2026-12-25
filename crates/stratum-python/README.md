@@ -105,7 +105,11 @@ the shared schemas. No new API route or event is implied.
    can vary without changing the context. A new handle or CLI invocation
    has no prior bindings, so cross-process enforcement stays with the worker.
 
-### Internal adapter version 2
+### Internal adapter version 4
+
+The [live worker handoff](../live-afce.md) describes the candidate
+lineage, per-currency outcomes and daily policy. Version 4 incorporates
+the snapshot-to-ring map from the version 3 integration branch.
 
 The eligibility policy `seed-boundary-v1` permits termination at a second
 seed and forbids using it as an intermediate event. Rebuild the CLI and
