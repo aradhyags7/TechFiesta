@@ -53,6 +53,15 @@ export function CommandCenterView() {
     () => [...new Set((query.data ?? []).flatMap((t) => [t.source_account_id, t.destination_account_id]))],
     [query.data],
   );
+  const visibleAccountSet = useMemo(
+    () => new Set(visible.flatMap((t) => [t.source_account_id, t.destination_account_id])),
+    [visible],
+  );
+  const allRings = useCandidateRings().data ?? [];
+  const pageRings = useMemo(
+    () => allRings.filter((r) => r.account_ids.some((id) => visibleAccountSet.has(id))),
+    [allRings, visibleAccountSet],
+  );
   const scores = useRiskScores(accountIds).data;
   const risk = useMemo(() => scoresAsOf(scores, asOf), [scores, asOf]);
   const graph = useMemo(() => buildGraphVM({ transactions: visible, riskScores: risk }), [visible, risk]);
@@ -110,6 +119,13 @@ export function CommandCenterView() {
               {getSource().mode === "fixture" && <ProvenanceBadge kind="synthetic" />}
               {/* A count only of what loaded: never 0 for transactions that could not be had. */}
               {query.isSuccess && <ProvenanceBadge kind="observed">{`${graph.nodes.length} accounts · ${graph.edges.length} tx (loaded)`}</ProvenanceBadge>}
+              {query.isSuccess && allRings.length > 0 && (
+                <ProvenanceBadge kind="observed">
+                  {pageRings.length > 0
+                    ? `${pageRings.length} / ${allRings.length} rings in window`
+                    : "0 rings in window"}
+                </ProvenanceBadge>
+              )}
               <div className="flex" role="group" aria-label="Ring view">
                 <Button size="sm" variant={dim === "2d" ? "default" : "outline"} className="rounded-r-none" aria-pressed={dim === "2d"} title="2D view of the supplied candidate rings" onClick={() => showRings("2d")}>2D</Button>
                 <Button
@@ -163,7 +179,7 @@ export function CommandCenterView() {
           )}
         </Panel>
 
-        <CaseQueue />
+        <CaseQueue visibleAccountIds={visibleAccountSet} />
 
         <Panel title="Transaction stream" className="col-span-2">
           {state ?? <TransactionTable rows={rows} highlightIds={pulse} />}
@@ -173,7 +189,7 @@ export function CommandCenterView() {
   );
 }
 
-function CaseQueue() {
+function CaseQueue({ visibleAccountIds }: { visibleAccountIds: Set<string> }) {
   const cases = useCases();
   const rings = useCandidateRings().data ?? [];
   const snapshots = useSnapshots().data ?? [];
@@ -188,7 +204,9 @@ function CaseQueue() {
       {cases.data?.length === 0 && <EmptyState title="No cases in the queue" />}
       <ul className="divide-y divide-border">
         {(cases.data ?? []).map((c) => {
-          const score = ringAsOf(c.ring_ids, rings, snapshots, { status, asOf })?.score;
+          const activeRing = ringAsOf(c.ring_ids, rings, snapshots, { status, asOf });
+          const score = activeRing?.score;
+          const inWindow = activeRing ? activeRing.account_ids.some((id) => visibleAccountIds.has(id)) : false;
           return (
             <li key={c.case_id} className="space-y-1 p-3 text-sm">
               <div className="flex items-center justify-between">
@@ -199,6 +217,11 @@ function CaseQueue() {
                 <span>ring {c.ring_ids.join(", ")}</span>
                 <span>supplied score: {score?.toFixed(2) ?? <Missing />}</span>
               </div>
+              {activeRing && (
+                <div className="text-xs text-fg-muted">
+                  {inWindow ? "Ring present in current window" : "Ring not in current window"}
+                </div>
+              )}
               <Button
                 size="sm"
                 onClick={() => openCase(c.case_id, "/explorer")}
