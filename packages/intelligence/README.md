@@ -828,6 +828,28 @@ placeholders, then restores only the measured normalized coordinates.
 downstream comparison. Its v1 batch accepts one selected fingerprint per ring
 and snapshot because the record has no AFCE run field.
 
+### Export descriptor metadata for the Genome view (H-014)
+
+Call `descriptor_metadata(handoff.profile)` from
+`stratum_intelligence.genome.pipeline`, or add `--include-metadata` to the
+Genome fixture command. This adds a sibling `descriptor_metadata` object
+to the fixture response. The proposed handoff identifies the exact fitted
+`descriptor_version` and its currency. `features` contains 55 descriptor
+entries followed by their 55 availability flags in vector order.
+
+Each descriptor entry contains `name`, `kind`, `unit`, `raw_unit`, `scale`,
+`min` and `max`. For example, `density` with a fitted scale of `0.5` has raw
+unit `ratio`, normalized unit `normalized`, and bounds `0` and `2`. Bounds
+are in the encoded vector's units. A null bound means no bound is supplied,
+and a null scale means the fitted profile could not measure that descriptor.
+The matching `density_available` position has unit `flag` and range `0` to
+`1`. A zero flag marks a missing observation even when the value slot is zero.
+
+The API and workstation can join this metadata by exact descriptor version.
+For an unknown version or a feature count that differs from the vector length,
+the workstation should leave positions unlabelled. The fixture handoff is
+ready for consumer review before adding a shared transport schema.
+
 ## Map observed transfers between rings in Nexus
 
 ```python
