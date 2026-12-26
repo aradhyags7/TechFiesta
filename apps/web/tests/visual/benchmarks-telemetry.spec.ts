@@ -42,7 +42,7 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
       await expect(page.getByRole("img", { name: /^Used JS heap, measured\. Latest: \d+ MB/ })).toBeVisible();
       await expect(page.getByRole("img", { name: /^Long-task time per second, measured/ })).toBeVisible();
       await expect(page.getByText("Unavailable in this browser")).toHaveCount(0);
-      await expect(page.getByText("Engine stream latency and throughput: Unavailable (awaiting Shrikar, H-015).")).toBeVisible();
+      await expect(page.getByText("Engine telemetry: Unavailable: the synthetic fixture has no engine; switch to the live API.")).toBeVisible();
       await expect(page.getByText(/^Event stream: offline \(fixture\)/)).toBeVisible();
       expect(await fits(page)).toBe(true);
       expect(problems).toEqual([]);

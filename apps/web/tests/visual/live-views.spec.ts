@@ -72,3 +72,38 @@ test("the Lab's AFCE job panel lists the API's rings, and the job routes answer 
 
   expect(errors.filter((e) => e !== NOT_FOUND)).toEqual([]);
 });
+
+test("Telemetry shows what GET /telemetry supplied", async ({ page }) => {
+  const res = await page.request.get("/api/v1/telemetry");
+  expect(res.status()).toBe(200);
+  const t = (await res.json()) as { measured_by: string };
+  await live(page, "/telemetry");
+  const list = page.getByLabel("API telemetry");
+  await expect(list).toContainText(t.measured_by, { timeout: 15_000 });
+  await expect(list).toContainText(/\d+ ms/); // the requests above were measured
+});
+
+test("Accounts shows the API's list and one account's stored facts", async ({ page }) => {
+  const snaps = (await (await page.request.get("/api/v1/snapshots")).json()) as { items: { snapshot_id: string; dataset_id: string; as_of: string }[] };
+  const s = [...snaps.items].sort((a, b) => Date.parse(b.as_of) - Date.parse(a.as_of))[0]!;
+  const q = `dataset_id=${encodeURIComponent(s.dataset_id)}&snapshot_id=${encodeURIComponent(s.snapshot_id)}`;
+  const listed = (await (await page.request.get(`/api/v1/accounts?${q}&limit=50`)).json()) as { items: { account_id: string }[] };
+
+  await live(page, "/accounts");
+  if (listed.items.length === 0) await expect(page.getByText(`No accounts listed at ${s.snapshot_id}.`)).toBeVisible({ timeout: 15_000 });
+  else await expect(page.getByRole("list", { name: "Accounts at this snapshot" }).getByRole("listitem")).toHaveCount(listed.items.length, { timeout: 15_000 });
+
+  // The synthetic seed stores a score for this account, listed or not.
+  const id = "SYN-ACCT-1";
+  const res = await page.request.get(`/api/v1/accounts/${id}?${q}`);
+  expect(res.status()).toBe(200);
+  const account = (await res.json()) as { risk_score: { score: number; model_version: string } };
+  await page.getByLabel("Account ID").fill(id);
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByText(account.risk_score.model_version, { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(String(account.risk_score.score), { exact: true })).toBeVisible();
+
+  await page.getByLabel("Account ID").fill("NO-SUCH-ACCOUNT");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByText(`The API has no account NO-SUCH-ACCOUNT at ${s.snapshot_id}`)).toBeVisible({ timeout: 15_000 });
+});

@@ -1,20 +1,27 @@
 /**
  * M7 · Telemetry. Two kinds, never mixed: what this browser measured while the
  * view is open (frame rate, long tasks, JS heap, the replay display buffer), and
- * what the engine would supply (stream latency and throughput), which has no
- * contract yet and so is Unavailable. One measure per chart.
+ * what the API measured about itself (GET /telemetry, live only; no schema in
+ * contracts/ yet, H-015). One measure per chart.
  */
 import { useMemo } from "react";
-import { EmptyState, Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
+import { getSource } from "@/api/client";
+import { useEngineTelemetry } from "@/api/queries";
+import { isUnavailable } from "@/api/http";
+import { EmptyState, ErrorState, LoadingState, Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { Badge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/panel";
 import { useBrowserTelemetry, WINDOW_SAMPLES, type TelemetrySample } from "@/hooks/useBrowserTelemetry";
 import { streamLabel, useStreamState } from "@/hooks/useStreamState";
 import { usePlayback } from "@/stores/playback";
+import { formatUtc } from "@/utils/time";
 import type { Point } from "@/visualization/charts/series";
 import { TimeSeriesChart } from "@/visualization/charts/TimeSeriesChart";
 
-export const ENGINE_NOTE = "Engine stream latency and throughput: Unavailable (awaiting Shrikar, H-015).";
+/** The fixture has no engine to measure. */
+export const ENGINE_NOTE = "Engine telemetry: Unavailable: the synthetic fixture has no engine; switch to the live API.";
+export const ENGINE_SCOPE = "Measured by the API about itself. Request time covers its JSON answers, not the event stream. The count is its event log, not events delivered to this browser.";
+export const NO_LATENCY = "Unavailable: none measured yet";
 export const NOT_SUPPORTED = "Unavailable in this browser";
 
 const series = (samples: TelemetrySample[], pick: (s: TelemetrySample) => number | null): Point[] =>
@@ -64,10 +71,46 @@ export function TelemetryView() {
         <Panel title="Replay events applied" actions={<Measured />}>
           {chart(applied, "bar", "Replay events applied per second in this browser", "events per second")}
         </Panel>
-        <Panel title="Engine stream" actions={<ProvenanceBadge kind="unavailable" />}>
-          <p className="p-3 text-xs"><Missing what={ENGINE_NOTE} /></p>
-        </Panel>
+        <EnginePanel />
       </div>
     </div>
+  );
+}
+
+/** GET /telemetry as supplied. A latency the API did not send is Unavailable, never 0. */
+function EnginePanel() {
+  const q = useEngineTelemetry();
+  const t = q.data;
+  const ms = (v: number | undefined) => (v === undefined ? <Missing what={NO_LATENCY} /> : <span className="font-mono">{v.toLocaleString("en-IN")} ms</span>);
+  return (
+    <Panel title="Engine API" actions={t && !q.isError ? <ProvenanceBadge kind="observed">Measured by the API</ProvenanceBadge> : <ProvenanceBadge kind="unavailable" />}>
+      {getSource().mode === "fixture" && q.isError ? (
+        <p className="p-3 text-xs"><Missing what={ENGINE_NOTE} /></p>
+      ) : q.isError ? (
+        isUnavailable(q.error) && !q.error.retryable ? (
+          <p className="p-3 text-xs"><Missing what={`Engine telemetry: Unavailable: ${q.error.reason}.`} /></p>
+        ) : (
+          <ErrorState what="API telemetry" onRetry={() => void q.refetch()} error={q.error} />
+        )
+      ) : !t ? (
+        <LoadingState />
+      ) : (
+        <div className="space-y-2 overflow-auto p-3 text-xs">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1" aria-label="API telemetry">
+            <dt className="text-fg-muted">Request time, median</dt>
+            <dd>{ms(t.latency_ms_p50)}</dd>
+            <dt className="text-fg-muted">Request time, 95th percentile</dt>
+            <dd>{ms(t.latency_ms_p95)}</dd>
+            <dt className="text-fg-muted">Events logged</dt>
+            <dd className="font-mono">{t.events_sent.toLocaleString("en-IN")}</dd>
+            <dt className="text-fg-muted">First to last event</dt>
+            <dd>{formatUtc(t.window_start)} to {formatUtc(t.window_end)}</dd>
+            <dt className="text-fg-muted">Measured by</dt>
+            <dd className="font-mono">{t.measured_by}</dd>
+          </dl>
+          <p className="text-[11px] text-fg-muted">{ENGINE_SCOPE}</p>
+        </div>
+      )}
+    </Panel>
   );
 }

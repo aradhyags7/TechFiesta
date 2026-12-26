@@ -1,9 +1,10 @@
 /**
  * Aegis: one card per bystander assessment of the run, with exactly the
- * supplied fields (exposure, run, evidence, review_required). Exposure is not
- * involvement, and every card says so.
+ * supplied fields (exposure, run, evidence, review_required, and the coded
+ * reasons when the API has them). Exposure is not involvement, and every card
+ * says so.
  */
-import type { BystanderAssessment } from "@/api/generated/contracts";
+import type { AegisOutlook, BackendBystanderAssessment, BackendIndicator } from "@/api/backendContracts";
 import { Missing } from "@/components/feedback/Provenance";
 import { isSelected, useInvestigation } from "@/stores/investigation";
 import { cn } from "@/utils/cn";
@@ -12,7 +13,27 @@ import { EvidenceList } from "./EvidenceList";
 
 export const EXPOSURE_IS_NOT_INVOLVEMENT = "Exposure is not involvement. It does not show that this account took part.";
 
-export function ExposurePanel({ assessments }: { assessments: BystanderAssessment[] }) {
+export const NO_REASONS = "None supplied with this assessment";
+const OUTLOOK: Record<AegisOutlook, string> = {
+  possible_bystander: "Possible bystander",
+  possible_participant: "Possible participant",
+  uncertain: "Uncertain",
+};
+
+function Indicators({ items }: { items: BackendIndicator[] | undefined }) {
+  if (!items?.length) return <Missing what={NO_REASONS} />;
+  return (
+    <ul className="space-y-1">
+      {items.map((r, i) => (
+        <li key={`${r.code}/${i}`}>
+          {r.text} <span className="block font-mono text-[10px] text-fg-muted">{r.code}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ExposurePanel({ assessments }: { assessments: BackendBystanderAssessment[] }) {
   const selection = useInvestigation((s) => s.selection);
   const select = useInvestigation((s) => s.select);
   return (
@@ -38,7 +59,19 @@ export function ExposurePanel({ assessments }: { assessments: BystanderAssessmen
               <dt className="text-fg-muted">Run</dt>
               <dd className="font-mono">{b.run_id}</dd>
               <dt className="text-fg-muted">Reasons</dt>
-              <dd><Missing what="None supplied (awaiting Mayur, H-011)" /></dd>
+              <dd><Indicators items={b.reasons} /></dd>
+              {b.uncertainties && b.uncertainties.length > 0 && (
+                <>
+                  <dt className="text-fg-muted">Uncertain</dt>
+                  <dd><Indicators items={b.uncertainties} /></dd>
+                </>
+              )}
+              {b.outlook && (
+                <>
+                  <dt className="text-fg-muted">Outlook</dt>
+                  <dd>{OUTLOOK[b.outlook]}. Preliminary, for the reviewer to decide.</dd>
+                </>
+              )}
             </dl>
             <p className="mt-1.5 mb-1 text-fg-muted">Evidence</p>
             <EvidenceList ids={b.evidence_ids} />

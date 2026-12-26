@@ -2,6 +2,7 @@
  * Picks and lines up intelligence/fingerprint vectors for display. Nothing here
  * scores, ranks or compares rings: the vectors are shown as supplied.
  */
+import type { BackendDescriptor, BackendFingerprint } from "@/api/backendContracts";
 import type { Fingerprint, Snapshot } from "@/api/generated/contracts";
 import { isReplaying, type PlaybackState } from "@/stores/playback";
 import { SERIES_SLOTS } from "@/styles/tokens";
@@ -9,12 +10,43 @@ import { SERIES_SLOTS } from "@/styles/tokens";
 /** One colour slot per compared ring: the theme's series palette (useTokens().seriesPalette). Each goes with a direct label and the legend. */
 export const MAX_COMPARED = SERIES_SLOTS;
 
-/**
- * Labels for a vector's positions. No approved feature names exist in any
- * contract yet (awaiting Mayur, H-014), so every position is "unlabelled".
- */
+/** Labels for a vector sent without descriptors: every position is "unlabelled", never guessed. */
 export function featureLabels(length: number): string[] {
   return Array.from({ length }, (_, i) => `feature ${i + 1} (unlabelled)`);
+}
+
+/** Vector positions that share a unit, so they can share an axis. */
+export interface FeatureGroup {
+  /** null: no descriptors, so no unit is known. */
+  unit: string | null;
+  positions: number[];
+  labels: string[];
+}
+
+const sameNames = (a: BackendDescriptor[], b: BackendDescriptor[]) => a.length === b.length && a.every((d, i) => d.name === b[i]!.name && d.unit === b[i]!.unit);
+
+/**
+ * The supplied descriptors for the drawn fingerprints, or null when they cannot
+ * name every position: none sent, a count that differs from the vector, or
+ * fingerprints that disagree.
+ */
+export function suppliedDescriptors(drawn: BackendFingerprint[]): BackendDescriptor[] | null {
+  const first = drawn[0]?.descriptors;
+  if (!first || first.length !== drawn[0]!.vector.length) return null;
+  return drawn.every((f) => f.descriptors && sameNames(first, f.descriptors)) ? first : null;
+}
+
+/** One group per unit, in the order the units first appear; a single unlabelled group without descriptors. */
+export function featureGroups(length: number, descriptors: BackendDescriptor[] | null): FeatureGroup[] {
+  if (!descriptors) return [{ unit: null, positions: Array.from({ length }, (_, i) => i), labels: featureLabels(length) }];
+  const groups = new Map<string, FeatureGroup>();
+  descriptors.forEach((d, i) => {
+    const g = groups.get(d.unit) ?? { unit: d.unit, positions: [], labels: [] };
+    g.positions.push(i);
+    g.labels.push(d.name.replaceAll("_", " "));
+    groups.set(d.unit, g);
+  });
+  return [...groups.values()];
 }
 
 /**
@@ -22,19 +54,19 @@ export function featureLabels(length: number): string[] {
  * replaying, a snapshot with an unknown time is skipped rather than guessed, and
  * an unknown cursor reaches nothing.
  */
-export function fingerprintsAt(all: Fingerprint[], snapshots: Snapshot[], playback: Pick<PlaybackState, "status" | "asOf">): Fingerprint[] {
+export function fingerprintsAt<F extends Fingerprint>(all: F[], snapshots: Snapshot[], playback: Pick<PlaybackState, "status" | "asOf">): F[] {
   const replaying = isReplaying(playback);
   if (replaying && !playback.asOf) return [];
   const times = new Map(snapshots.map((s) => [s.snapshot_id, s.as_of]));
   const cutoff = replaying ? Date.parse(playback.asOf!) : Infinity;
-  const byRing = new Map<string, { fp: Fingerprint; at: number | null }[]>();
+  const byRing = new Map<string, { fp: F; at: number | null }[]>();
   for (const fp of all) {
     const iso = times.get(fp.snapshot_id);
     const at = iso ? Date.parse(iso) : null;
     if (replaying && (at === null || at > cutoff)) continue;
     byRing.set(fp.ring_id, [...(byRing.get(fp.ring_id) ?? []), { fp, at }]);
   }
-  const out: Fingerprint[] = [];
+  const out: F[] = [];
   for (const list of byRing.values()) {
     const known = list.filter((x) => x.at !== null).sort((a, b) => b.at! - a.at!);
     // Several records with no known time: which is newest is unknown, so none is picked.

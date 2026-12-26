@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { scaleUtc, utcFormat } from "d3";
 import { useTokens } from "@/stores/theme";
 import { formatUtc } from "@/utils/time";
+import { emergenceLabels, labelWidth } from "./emergenceLabels";
 import type { TimelineModel } from "./timelineModel";
 
 interface Props {
@@ -25,6 +26,8 @@ const HEIGHT = 150;
 const GUTTER = 96;
 const RIGHT = 28;
 const LANE = { snapshots: 40, ring: 82, transfers: 112, axis: 130 } as const;
+/** Label baselines above and below the ring lane. */
+const LABEL_Y = [LANE.ring - 12, LANE.ring + 21] as const;
 const tick = utcFormat("%H:%M");
 const diamond = (x: number, y: number, r = 7) => `M${x},${y - r}L${x + r},${y}L${x},${y + r}L${x - r},${y}Z`;
 const triangle = (x: number, y: number, r = 7) => `M${x},${y - r}L${x + r},${y + r * 0.8}L${x - r},${y + r * 0.8}Z`;
@@ -49,6 +52,11 @@ export function ChronosTimeline({ model, ringId, shownId, onSeek }: Props) {
   const ticks = x.ticks(Math.max(2, Math.floor((width - GUTTER) / 90)));
   const ring = model.snapshots.filter((s) => s.inRing);
   const e = model.emergence;
+  const text = e.state === "shown" ? { estimated: `Estimated ${tick(new Date(e.estimatedT))}`, detected: `Detected ${tick(new Date(e.detectedT))}` } : null;
+  const spots =
+    e.state === "shown" && text
+      ? emergenceLabels({ estimatedX: x(e.estimatedT), detectedX: x(e.detectedT), estimatedW: labelWidth(text.estimated), detectedW: labelWidth(text.detected), left: GUTTER, right: width - 4 })
+      : null;
   const reachedCount = model.snapshots.filter((s) => s.reached).length;
 
   return (
@@ -99,7 +107,7 @@ export function ChronosTimeline({ model, ringId, shownId, onSeek }: Props) {
         )}
 
         {/* emergence */}
-        {e.state === "shown" ? (
+        {e.state === "shown" && spots && text ? (
           <g data-testid="emergence-marks">
             <rect
               x={x(e.estimatedT)}
@@ -113,15 +121,15 @@ export function ChronosTimeline({ model, ringId, shownId, onSeek }: Props) {
             <g data-mark="estimated" role="img" aria-label={`Estimated emergence ${formatUtc(e.estimatedAt)} (inferred)`}>
               <line x1={x(e.estimatedT)} x2={x(e.estimatedT)} y1={LANE.ring - 18} y2={LANE.axis} stroke={color.inferred} strokeDasharray="4 3" />
               <path d={diamond(x(e.estimatedT), LANE.ring)} fill={color.surface} stroke={color.inferred} strokeWidth={2} />
-              <text x={x(e.estimatedT) - 10} y={LANE.ring - 12} textAnchor="end" fontSize={11} fill={color.inferred}>
-                Estimated {tick(new Date(e.estimatedT))}
+              <text x={spots.estimated.x} y={LABEL_Y[spots.estimated.row]} textAnchor={spots.estimated.anchor} fontSize={11} fill={color.inferred}>
+                {text.estimated}
               </text>
             </g>
             <g data-mark="detected" role="img" aria-label={`Detected ${formatUtc(e.detectedAt)}`}>
               <line x1={x(e.detectedT)} x2={x(e.detectedT)} y1={LANE.ring - 18} y2={LANE.axis} stroke={color.fg} />
               <path d={triangle(x(e.detectedT), LANE.ring)} fill={color.fg} />
-              <text x={x(e.detectedT) + 10} y={LANE.ring - 12} fontSize={11} fill={color.fg}>
-                Detected {tick(new Date(e.detectedT))}
+              <text x={spots.detected.x} y={LABEL_Y[spots.detected.row]} textAnchor={spots.detected.anchor} fontSize={11} fill={color.fg}>
+                {text.detected}
               </text>
             </g>
           </g>

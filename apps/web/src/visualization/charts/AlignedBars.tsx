@@ -27,8 +27,22 @@ interface Props {
 const BAR = 10;
 const GAP = 2;
 const ROW_PAD = 14;
-const M = { top: 22, right: 72, bottom: 6, left: 156 };
+const M = { top: 22, right: 72, bottom: 6 };
+const LEFT_MIN = 156;
+const CHAR = 6; // about one 11px character
 const fmt = (v: number) => String(v);
+/** Axis ticks only: 1200000 as 1.2M. Tooltips and the table keep the supplied value. */
+const tickFmt = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format;
+
+/** Room for the longest label, but never more than 45% of the chart. */
+export function labelGutter(labels: string[], width: number): number {
+  const longest = Math.max(0, ...labels.map((l) => l.length));
+  return Math.round(Math.min(Math.max(LEFT_MIN, longest * CHAR + 16), Math.max(LEFT_MIN, width * 0.45)));
+}
+const clip = (l: string, room: number) => {
+  const n = Math.floor((room - 16) / CHAR);
+  return l.length > n ? `${l.slice(0, Math.max(1, n - 1))}…` : l;
+};
 
 /** A bar from zero to x1 with a 4px rounded end away from zero. */
 function barPath(x0: number, x1: number, y: number, h: number) {
@@ -62,7 +76,8 @@ export function AlignedBars({ labels, series, label }: Props) {
 
   const rowH = series.length * (BAR + GAP) - GAP + ROW_PAD;
   const height = M.top + labels.length * rowH + M.bottom;
-  const x = scaleLinear().domain(zeroDomain(series.flatMap((s) => s.values))).nice().range([M.left, Math.max(M.left + 80, width - M.right)]);
+  const left = labelGutter(labels, width);
+  const x = scaleLinear().domain(zeroDomain(series.flatMap((s) => s.values))).nice().range([left, Math.max(left + 80, width - M.right)]);
   const x0 = x(0);
   const ticks = x.ticks(5);
   const barY = (f: number, s: number) => M.top + f * rowH + ROW_PAD / 2 + s * (BAR + GAP);
@@ -84,11 +99,11 @@ export function AlignedBars({ labels, series, label }: Props) {
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={x(t)} x2={x(t)} y1={M.top - 4} y2={height - M.bottom} stroke={color.border} strokeWidth={1} />
-                <text x={x(t)} y={M.top - 8} textAnchor="middle" fontSize={10} fill={color.fgMuted}>{fmt(t)}</text>
+                <text x={x(t)} y={M.top - 8} textAnchor="middle" fontSize={10} fill={color.fgMuted}>{tickFmt(t)}</text>
               </g>
             ))}
             {labels.map((l, f) => (
-              <text key={l} x={M.left - 8} y={M.top + f * rowH + rowH / 2} dy="0.32em" textAnchor="end" fontSize={11} fill={color.fgMuted}>{l}</text>
+              <text key={l} x={left - 8} y={M.top + f * rowH + rowH / 2} dy="0.32em" textAnchor="end" fontSize={11} fill={color.fgMuted}>{clip(l, left)}</text>
             ))}
             {series.map((s, si) =>
               s.values.map((v, f) => (
@@ -108,9 +123,9 @@ export function AlignedBars({ labels, series, label }: Props) {
               s.values.map((_, f) => (
                 <rect
                   key={`hit/${s.id}/${f}`}
-                  x={M.left}
+                  x={left}
                   y={barY(f, si) - GAP / 2}
-                  width={Math.max(0, width - M.left - M.right / 2)}
+                  width={Math.max(0, width - left - M.right / 2)}
                   height={BAR + GAP}
                   fill="transparent"
                   onMouseEnter={() => setHover({ s: si, f })}

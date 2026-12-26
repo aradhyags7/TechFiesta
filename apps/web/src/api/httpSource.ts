@@ -10,8 +10,8 @@
  * throw Unavailable. Nothing falls back to fixture data.
  */
 import type { DataSource } from "./source";
-import type { Case, CounterfactualResult, Emergence, Fingerprint, FlowAllocation, Snapshot } from "./generated/contracts";
-import type { BackendAfceJobStatus } from "./backendContracts";
+import type { Case, CounterfactualResult, Emergence, FlowAllocation, Snapshot } from "./generated/contracts";
+import type { BackendAccountDetail, BackendAfceJobStatus } from "./backendContracts";
 import { check, checkAs, type SpecTypes } from "./liveChecks";
 import { ApiProblem, isUnavailable, notServed, outsideContract, pageItems, requestJson, Unavailable } from "./http";
 
@@ -70,6 +70,8 @@ interface AfceWrapper {
   result?: Record<string, unknown> | null;
   metrics?: unknown;
   bystander_assessments?: unknown;
+  /** Built by the API when the run is read (backendContracts.ts). */
+  run_context?: unknown;
   /** Only in a job-status reply. */
   status?: unknown;
   error?: unknown;
@@ -106,6 +108,23 @@ async function finishedRun(runId: string): Promise<AfceWrapper | null> {
   if (job.status === "failed") throw new Unavailable(what, `the run failed${job.error ? `: ${job.error.message}` : ", and the API sent no error"}`);
   if (job.status === "completed") throw new Unavailable(what, "the API reports the run completed but serves no result for it");
   throw new Unavailable(what, `the run is ${job.status}, so it has no result yet`, { retryable: true });
+}
+
+/**
+ * GET /accounts/{id}. risk_score and account_role must be sent, as null when
+ * nothing is stored; activity_by_currency is checked row by row.
+ */
+function accountDetail(what: string, raw: unknown): BackendAccountDetail {
+  const top = checkOne("accountDetail", what, raw);
+  const r = raw as Record<string, unknown>;
+  const missing = ["risk_score", "account_role"].filter((k) => !(k in r));
+  if (missing.length) throw outsideContract(what, { missing, invalid: [] });
+  return {
+    ...top,
+    risk_score: r.risk_score === null ? null : checkOne("accountScore", `${what}, its risk_score`, r.risk_score),
+    account_role: r.account_role === null ? null : checkOne("accountRoleRef", `${what}, its account_role`, r.account_role),
+    activity_by_currency: checkAll("activity", `${what}, its activity_by_currency`, top.activity_by_currency),
+  };
 }
 
 const RUN_STATUSES = new Set(["queued", "running", "completed", "failed"]);
@@ -252,6 +271,12 @@ export function createHttpSource(): DataSource {
     }
   };
   const rows = () => fromSnapshots(snapshotRows);
+  /** The account routes need the snapshot's dataset, read from the kept /snapshots answer. */
+  const datasetFor = async (what: string, snapshotId: string) => {
+    const row = (await rows()).find((r) => r.snapshot_id === snapshotId);
+    if (!row) throw new Unavailable(what, `snapshot ${snapshotId} is not in the API's snapshot list`, { retryable: true });
+    return row.dataset_id;
+  };
 
   let lastTxCursor: string | null = null;
 
@@ -439,6 +464,12 @@ export function createHttpSource(): DataSource {
       return checkOne("searchMetrics", `Search metrics for ${runId}`, w.metrics);
     },
 
+    async getAfceRunContext(runId) {
+      const w = await finishedRun(runId);
+      if (!w || w.run_context === null || w.run_context === undefined) return undefined;
+      return checkOne("runContext", `Run context for ${runId}`, w.run_context);
+    },
+
     async listEvidence(evidenceIds) {
       if (evidenceIds.length === 0) return [];
       const pages = await Promise.all(chunks(evidenceIds, ID_CHUNK).map((ids) => list("Evidence", "/evidence", { ids: ids.join(",") })));
@@ -476,28 +507,10 @@ export function createHttpSource(): DataSource {
       return first;
     },
 
+    // Checked like every v1 record: a value that is not a finite number makes the
+    // answer Unavailable, never 0. `descriptors` is kept only when well formed.
     async listFingerprints() {
-      const items = await list("Fingerprints", "/fingerprints");
-      return items
-        .filter(
-          (f): f is Fingerprint =>
-            !!f &&
-            typeof f === "object" &&
-            typeof (f as Fingerprint).ring_id === "string" &&
-            typeof (f as Fingerprint).snapshot_id === "string" &&
-            typeof (f as Fingerprint).descriptor_version === "string" &&
-            Array.isArray((f as Fingerprint).vector),
-        )
-        .map((f) => ({
-          ...f,
-          vector: f.vector.map((entry: unknown) => {
-            if (typeof entry === "number") return Number.isFinite(entry) ? entry : 0;
-            if (Array.isArray(entry) && entry.length === 2 && typeof entry[1] === "number") {
-              return Number.isFinite(entry[1]) ? entry[1] : 0;
-            }
-            return 0;
-          }),
-        }));
+      return checkAll("fingerprint", "Fingerprints", await list("Fingerprints", "/fingerprints"));
     },
 
     async listNetworkLinks() {
@@ -507,6 +520,32 @@ export function createHttpSource(): DataSource {
     // GET /operations answers one page (next_cursor null) on main.
     async listOperations() {
       return checkAll("operation", "Operations", await list("Operations", "/operations"));
+    },
+
+    // GET /telemetry: what the API measured about itself (backendContracts.ts).
+    async getEngineTelemetry() {
+      return checkOne("telemetry", "API telemetry", await requestJson("/telemetry"));
+    },
+
+    // /accounts on main (48fddd0); no schema in contracts/ yet (H-020).
+    async listAccounts(snapshotId, cursor) {
+      const datasetId = await datasetFor("Accounts", snapshotId);
+      const p = pageItems("Accounts", await requestJson("/accounts", { query: { dataset_id: datasetId, snapshot_id: snapshotId, limit: "50", cursor } }));
+      return { items: checkAll("account", "Accounts", p.items), nextCursor: p.next };
+    },
+
+    async getAccount(accountId, snapshotId) {
+      const what = `Account ${accountId}`;
+      const datasetId = await datasetFor(what, snapshotId);
+      const raw = await requestJson(`/accounts/${enc(accountId)}`, { query: { dataset_id: datasetId, snapshot_id: snapshotId }, allow: [404] });
+      return raw === null ? undefined : accountDetail(what, raw);
+    },
+
+    async listCounterparties(accountId, snapshotId, cursor) {
+      const what = `Counterparties of ${accountId}`;
+      const datasetId = await datasetFor(what, snapshotId);
+      const p = pageItems(what, await requestJson(`/accounts/${enc(accountId)}/counterparties`, { query: { dataset_id: datasetId, snapshot_id: snapshotId, limit: "50", cursor } }));
+      return { items: checkAll("counterparty", what, p.items), nextCursor: p.next };
     },
 
     async getReport(caseId) {

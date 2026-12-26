@@ -471,6 +471,11 @@ Missing-data example (valid: an assessment with no reasons supplied, shown as "N
 - Aegis shows exposure as supplied, says that exposure is not involvement, and shows reasons as "None supplied (awaiting Mayur, H-011)".
 - Chronos shows the ring timeline as supplied, and says when a snapshot has no ring record.
 
+**Update (main at 48fddd0).**
+
+- Coded bystander reasons are served with each assessment (`outlook`, `reasons`, `uncertainties`, each reason a `code` and a `text`). Aegis shows them as supplied. Still needed: the three fields in `intelligence/bystander-assessment`, with the list of codes. `bystander_reasons` is read by account within a run, so if a run ever holds two currencies for one account, only one explanation is kept.
+- `GET /rings/{ring_id}/emergence` is served, but `estimated_at` and `detected_at` are both the snapshot's `as_of` (`read_queries.py`, `intelligence_adapter.py`). Chronos draws them as supplied, so every ring looks detected the moment it emerged. Please send a real estimate, or leave `estimated_at` out until there is one.
+
 ## H-012: a counterfactual route, scenario IDs, status, deltas and "no result"
 
 - **Owner:** Aradhya (Prism engine), with Shrikar (backend APIs)
@@ -594,6 +599,11 @@ Missing-data example (valid: a running job has no result yet, which the Lab show
 - Nothing says what a `shared_identifier` link's `evidence_ids` point to. The legend calls it "Shared identifier (verified)", from the design tokens, not from a contract.
 - `intelligence/operation` is served by `GET /operations` on main, which returns no records yet, and no fixture has one. Nexus lists operations only as supplied, once all their rings have a record at the replay time, and never groups rings itself.
 
+**Update (main at 48fddd0).** `GET /fingerprints` sends `descriptors` with each record: a `name`, `unit`, `min` and `max` per position. Genome shows those names when they cover the whole vector and every compared ring agrees, and draws one chart per unit. Two things are still open:
+
+- **A missing value is stored as 0.** `intelligence_adapter.py` writes `0.0` for a descriptor the Genome code could not measure (for example `mean_holding_seconds` with no holding links), so Genome cannot tell "not measured" from zero and says so. Please send `null`, or the availability flags `descriptor_metadata()` already has.
+- `descriptors` needs to be in `intelligence/fingerprint`, which sets `additionalProperties: false`.
+
 **What we need.**
 
 1. Approved feature metadata per `descriptor_version`: a name, a unit and the expected range for each position, in vector order. Genome will show these names only from this metadata.
@@ -647,8 +657,16 @@ Valid example (a link with the snapshot it was found in):
 ## H-015: engine stream telemetry
 
 - **Owner:** Shrikar (backend APIs, replay transport)
-- **Status:** open
-- **Contract:** none yet; `contracts/events/README.md` has no telemetry event
+- **Status:** partly answered. Main (48fddd0) serves `GET /telemetry` in the shape below, and Telemetry shows it.
+- **Contract:** none yet; the route has no schema in `contracts/`
+
+**Update (main at 48fddd0).** What the route measures is not the engine stream yet, and the panel says so:
+
+- `latency_ms_p50` and `latency_ms_p95` are the API's own request times. `GET /events`, the stream itself, is left out.
+- `events_sent` counts every row of `event_log`, not events sent to a client.
+- `window_start` and `window_end` are the first and last event times, while the latencies come from the last 500 requests, so the two do not cover the same period.
+
+Still needed: a schema, and stream latency and throughput over one window.
 
 **Problem.** The Telemetry view can measure this browser, but nothing reports the engine stream's latency or throughput, so that panel says "Unavailable (awaiting Shrikar, H-015)".
 
@@ -685,8 +703,10 @@ Missing-data example (valid: latency was not measured in this window, so the pan
 ## H-016: ML benchmark results and AFCE run context
 
 - **Owner:** Harsh (models), with Aradhya (AFCE engine)
-- **Status:** open
+- **Status:** open for ML results: no route and no table. Run context is partly answered.
 - **Contract:** `engine/search-metrics` (explored, pruned, elapsed_ms only); nothing for ML results
+
+**Update (main at 48fddd0).** An AFCE run now carries `run_context`, and Benchmarks shows it. The API builds it when the run is read, so `platform` and `python_version` describe the API's machine at that moment, and `engine` and `adapter_version` are constants in `read_queries.py`. Please store the context when the run executes, and add its budget and settings. The ML panel stays "Unavailable" until ML results have a route.
 
 **Problem.**
 
@@ -918,6 +938,8 @@ From reading the code (not seen at runtime): `GET /risk-scores` compares `as_of`
 - **Read from:** main at `dcdbe73`: `apps/api/src/stratum_api/app.py`, `routes/v1/read_api.py`, `routes/v1/afce_api.py`, `apps/api/migrations/`, and the worker. Checked on 2026-12-25 against `python -m stratum_api.dev_server --seed synthetic --enable-worker` through the dev proxy.
 - **Contract:** the v1 schemas named in the table, `contracts/api/README.md`, `contracts/events/README.md`
 
+**Update (main at 48fddd0).** Allocations, fingerprints, emergence, telemetry, accounts and a real worker runner have been added since, so the table below is a record of `dcdbe73`. What is still open is in H-011, H-014, H-015, H-016 and H-020.
+
 The workstation now reads everything on this list that main serves: operations in Nexus (H-014), and AFCE job submission and status in the Lab (H-009). Everything else stays "Unavailable" with its reason, and nothing is filled in.
 
 | View | Data | What main does today | Owner | What we need |
@@ -968,10 +990,32 @@ Missing-data example (valid for the schema: no `dataset_id`; the worker then can
 ## H-020: account and counterparty data for /accounts
 
 - **Owner:** Shrikar (backend APIs, data)
-- **Status:** waiting. Shrikar will publish the schema and examples on main first; the workstation does not build /accounts until then.
+- **Status:** built on the routes main serves (48fddd0). The schema and examples are still not in `contracts/`, so the fields may change; the page says so.
 - **Contract:** `domain/account` (`account_id`, `dataset_id`), `domain/counterparty` (`counterparty_id`, `dataset_id`, optional `account_id`), `domain/customer`. All set `additionalProperties: false`.
 
 **Today on main (dcdbe73).** `GET /accounts` and `GET /counterparties` answer 404, and no table holds accounts or counterparties beyond the IDs on `transactions`.
+
+**Update (main at 48fddd0).** `GET /accounts`, `GET /accounts/{account_id}` and `GET /accounts/{account_id}/counterparties` are served, all needing `dataset_id` and `snapshot_id`. That answers questions 1, 5, 6 and 8 below in code. Things to fix or confirm:
+
+- **Counterparty pages can skip rows.** The cursor is only the counterparty ID, but there is one row per counterparty and currency. When a page ends between two currencies of one counterparty, the next page starts after both.
+- `account_role` is one row (`LIMIT 1`, with no order), so an account in several rings shows only one of its roles.
+- `GET /accounts` lists only accounts with a transfer. An account with only a score or a role is missing from it, though its own page works. The synthetic seed has no transfers, so its list is empty.
+- `GET /counterparties` was not added. The workstation does not need it.
+
+Valid example (`GET /accounts/SYN-ACCT-1`, as the synthetic seed answers it; no role and no transfers stored):
+
+```json
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "SYN-DS-1",
+  "snapshot_id": "SYN-SNAP-1",
+  "as_of": "2026-01-14T23:59:59Z",
+  "account_id": "SYN-ACCT-1",
+  "risk_score": { "score_id": "SYN-SCORE-1", "model_version": "syn-v1", "score": 0.75, "as_of": "2026-01-14T23:59:59Z" },
+  "account_role": null,
+  "activity_by_currency": []
+}
+```
 
 **What the schema and examples should settle.**
 

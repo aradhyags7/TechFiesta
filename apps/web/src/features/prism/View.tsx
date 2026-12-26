@@ -31,7 +31,7 @@ import { withRun, type GraphVM } from "@/visualization/graph/viewModel";
 import type { Positions } from "@/visualization/layouts/useStableLayout";
 
 export const HYPOTHETICAL = "Hypothetical · simulated · synthetic";
-export const NO_DELTAS = "Deltas: not supplied. The counterfactual result carries run IDs and affected accounts only (awaiting Aradhya, H-012).";
+export const NO_DELTAS = "Differences between the runs are not supplied: a result names only the simulated run and the affected accounts (H-012).";
 
 export function PrismView() {
   const qc = useQueryClient();
@@ -468,11 +468,11 @@ function PrismKey({ asTable, onToggle }: { asTable: boolean; onToggle: () => voi
   return (
     <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-0.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[11px] text-fg-muted">
       <Button size="sm" variant="outline" onClick={onToggle}>{asTable ? "Show graphs" : "Show tables"}</Button>
-      <span className="flex items-center gap-1.5">{line(color.accent)}Attributed in the baseline run</span>
-      <span className="flex items-center gap-1.5">{line(color.simulated)}Attributed in the simulated run</span>
+      <span className="flex items-center gap-1.5">{line(color.accent)}Attributed, baseline</span>
+      <span className="flex items-center gap-1.5">{line(color.simulated)}Attributed, simulated</span>
       <span className="flex items-center gap-1.5">{line(color.unknown, 0.45)}Observed only</span>
-      <span>EXCL: excluded in the scenario. AFF: listed as affected by the result.</span>
-      <span>Account colour is the baseline's risk score. Hypothetical accounts have none: the result supplies no scores.</span>
+      <span>EXCL: excluded by you. AFF: affected, according to the result.</span>
+      <span>Baseline accounts are coloured by risk score. Hypothetical accounts have no score.</span>
       <span>{NO_DELTAS}</span>
     </div>
   );
