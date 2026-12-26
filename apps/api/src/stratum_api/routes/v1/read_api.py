@@ -133,7 +133,12 @@ class ReadAPIRouter:
                 )
 
             if len(parts) == 3 and parts[0] == "rings" and parts[2] == "emergence":
-                return _error(501, "not_implemented", "Emergence records are not served yet")
+                return _paginated(
+                    self._repo.list_ring_emergence(
+                        ring_id=parts[1], dataset_id=params.get("dataset_id")
+                    ),
+                    None,
+                )
 
             if parts == ["risk-scores"]:
                 account_ids = _csv_param(params, "account_ids")
@@ -175,6 +180,16 @@ class ReadAPIRouter:
             if parts == ["operations"]:
                 return _paginated(
                     self._repo.list_operations(dataset_id=params.get("dataset_id")), None
+                )
+
+            if parts == ["fingerprints"]:
+                return _paginated(
+                    self._repo.list_fingerprints(
+                        dataset_id=params.get("dataset_id"),
+                        snapshot_id=params.get("snapshot_id"),
+                        ring_id=params.get("ring_id"),
+                    ),
+                    None,
                 )
 
             if parts == ["allocations"]:

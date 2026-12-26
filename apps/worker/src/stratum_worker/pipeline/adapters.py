@@ -55,6 +55,9 @@ class IntelligenceOutput:
     network_links: tuple[dict[str, Any], ...] = ()
     timelines: tuple[dict[str, Any], ...] = ()
     bystander_assessments: tuple[dict[str, Any], ...] = ()
+    bystander_reasons: tuple[dict[str, Any], ...] = ()
+    fingerprints: tuple[dict[str, Any], ...] = ()
+    emergence_records: tuple[dict[str, Any], ...] = ()
 
 
 class DatasetLoader(ABC):

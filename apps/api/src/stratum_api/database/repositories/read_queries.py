@@ -253,12 +253,40 @@ class ReadQueryRepository:
             "SELECT * FROM bystander_assessments WHERE run_id = ? ORDER BY account_id ASC",
             (run_id,),
         ).fetchall()
+        reason_map: dict[str, dict[str, Any]] = {}
+        try:
+            reason_rows = self._conn.execute(
+                "SELECT account_id, outlook, reasons_json, uncertainties_json "
+                "FROM bystander_reasons WHERE run_id = ?",
+                (run_id,),
+            ).fetchall()
+            for rr in reason_rows:
+                entry: dict[str, Any] = {
+                    "reasons": json.loads(rr["reasons_json"]),
+                    "uncertainties": json.loads(rr["uncertainties_json"]),
+                }
+                if rr["outlook"] is not None:
+                    entry["outlook"] = rr["outlook"]
+                reason_map[str(rr["account_id"])] = entry
+        except sqlite3.OperationalError:
+            pass
+        import platform
+
         return {
             "schema_version": "1.0.0",
             "run_id": result_row["run_id"],
             "dataset_id": result_row["dataset_id"],
             "snapshot_id": result_row["snapshot_id"],
             "currency": result_row["currency"],
+            "run_context": {
+                "engine": "stratum-cli",
+                "adapter_version": 4,
+                "platform": platform.system(),
+                "python_version": platform.python_version(),
+                "dataset_id": result_row["dataset_id"],
+                "snapshot_id": result_row["snapshot_id"],
+                "currency": result_row["currency"],
+            },
             "result": {
                 "allocation_ids": json.loads(result_row["allocation_ids_json"]),
                 "evidence_ids": json.loads(result_row["evidence_ids_json"]),
@@ -285,6 +313,9 @@ class ReadQueryRepository:
                     "exposure_minor": b["exposure_minor"],
                     "currency": b["currency"],
                     "review_required": bool(b["review_required"]),
+                    **(
+                        reason_map.get(b["account_id"], {})
+                    ),
                 }
                 for b in bystanders
             ],
@@ -360,6 +391,75 @@ class ReadQueryRepository:
                 "run_id": r["run_id"],
                 "ring_ids": json.loads(r["ring_ids_json"]),
                 "evidence_ids": json.loads(r["evidence_ids_json"]),
+            }
+            for r in rows
+        ]
+
+    def list_fingerprints(
+        self,
+        *,
+        dataset_id: str | None = None,
+        snapshot_id: str | None = None,
+        ring_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if dataset_id is not None:
+            clauses.append("dataset_id = ?")
+            params.append(dataset_id)
+        if snapshot_id is not None:
+            clauses.append("snapshot_id = ?")
+            params.append(snapshot_id)
+        if ring_id is not None:
+            clauses.append("ring_id = ?")
+            params.append(ring_id)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"SELECT * FROM fingerprints{where} ORDER BY snapshot_id ASC, ring_id ASC",
+            params,
+        ).fetchall()
+        return [
+            {
+                "schema_version": "1.0.0",
+                "dataset_id": r["dataset_id"],
+                "snapshot_id": r["snapshot_id"],
+                "run_id": r["run_id"],
+                "currency": r["currency"],
+                "ring_id": r["ring_id"],
+                "descriptor_version": r["descriptor_version"],
+                "vector": json.loads(r["vector_json"]),
+                "descriptors": json.loads(r["descriptors_json"]),
+                "budget_exhausted": bool(r["budget_exhausted"]),
+                "as_of": r["as_of"],
+            }
+            for r in rows
+        ]
+
+    def list_ring_emergence(
+        self, *, ring_id: str, dataset_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        clauses = ["ring_id = ?"]
+        params: list[Any] = [ring_id]
+        if dataset_id is not None:
+            clauses.append("dataset_id = ?")
+            params.append(dataset_id)
+        rows = self._conn.execute(
+            f"SELECT * FROM emergence_records WHERE {' AND '.join(clauses)} ORDER BY first_seen_at ASC, snapshot_id ASC",
+            params,
+        ).fetchall()
+        return [
+            {
+                "schema_version": "1.0.0",
+                "dataset_id": r["dataset_id"],
+                "snapshot_id": r["snapshot_id"],
+                "run_id": r["run_id"],
+                "currency": r["currency"],
+                "ring_id": r["ring_id"],
+                "first_seen_at": r["first_seen_at"],
+                "estimated_at": r["first_seen_at"],
+                "detected_at": r["first_seen_at"],
+                "snapshot_ids": json.loads(r["snapshot_ids_json"]),
+                "details": json.loads(r["details_json"]),
             }
             for r in rows
         ]

@@ -222,6 +222,119 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                         ),
                     )
 
+                for reason_row in getattr(intelligence_output, "bystander_reasons", ()) or ():
+                    if not isinstance(reason_row, dict) or not reason_row.get("account_id"):
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO bystander_reasons
+                            (dataset_id, snapshot_id, run_id, currency, account_id,
+                             outlook, reasons_json, uncertainties_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ds,
+                            snap,
+                            run_id,
+                            str(reason_row.get("currency") or cur),
+                            str(reason_row["account_id"]),
+                            reason_row.get("outlook"),
+                            _dumps(reason_row.get("reasons", [])),
+                            _dumps(reason_row.get("uncertainties", [])),
+                        ),
+                    )
+
+                for op in getattr(intelligence_output, "operations", ()) or ():
+                    if not isinstance(op, dict) or not op.get("operation_id"):
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO operations
+                            (dataset_id, snapshot_id, run_id, currency,
+                             operation_id, ring_ids_json, evidence_ids_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ds,
+                            snap,
+                            run_id,
+                            cur,
+                            str(op["operation_id"]),
+                            _dumps(op.get("ring_ids", [])),
+                            _dumps(op.get("evidence_ids", [])),
+                        ),
+                    )
+
+                for link in getattr(intelligence_output, "network_links", ()) or ():
+                    if not isinstance(link, dict) or not link.get("link_id"):
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO network_links
+                            (link_id, dataset_id, snapshot_id, run_id, currency,
+                             source_ring_id, target_ring_id, kind, evidence_ids_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            str(link["link_id"]),
+                            ds,
+                            snap,
+                            run_id,
+                            cur,
+                            str(link["source_ring_id"]),
+                            str(link["target_ring_id"]),
+                            str(link["kind"]),
+                            _dumps(link.get("evidence_ids", [])),
+                        ),
+                    )
+
+                for fp in getattr(intelligence_output, "fingerprints", ()) or ():
+                    if not isinstance(fp, dict) or not fp.get("ring_id"):
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO fingerprints
+                            (dataset_id, snapshot_id, run_id, currency, ring_id,
+                             descriptor_version, vector_json, descriptors_json,
+                             budget_exhausted, as_of)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ds,
+                            snap,
+                            run_id,
+                            str(fp.get("currency") or cur),
+                            str(fp["ring_id"]),
+                            str(fp["descriptor_version"]),
+                            _dumps(fp.get("vector", [])),
+                            _dumps(fp.get("descriptors", [])),
+                            1 if fp.get("budget_exhausted", False) else 0,
+                            str(fp.get("as_of") or as_of),
+                        ),
+                    )
+
+                for em in getattr(intelligence_output, "emergence_records", ()) or ():
+                    if not isinstance(em, dict) or not em.get("ring_id"):
+                        continue
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO emergence_records
+                            (dataset_id, snapshot_id, run_id, currency, ring_id,
+                             first_seen_at, snapshot_ids_json, details_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ds,
+                            snap,
+                            run_id,
+                            cur,
+                            str(em["ring_id"]),
+                            str(em.get("first_seen_at") or as_of),
+                            _dumps(em.get("snapshot_ids", [])),
+                            _dumps(em.get("details", {})),
+                        ),
+                    )
+
                 inserted_txs: list[dict[str, Any]] = []
                 for tx in batch:
                     if not isinstance(tx, dict) or not tx.get("transaction_id"):
