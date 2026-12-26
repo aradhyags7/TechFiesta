@@ -192,12 +192,15 @@ class PipelineInvestigationRunner(InvestigationRunner):
             from stratum_worker.pipeline.ml_adapter import candidates_to_afce_inputs
 
             policy_dict = policy or {}
+            trace_depth = 3 if snapshot.dataset_id == "sim-live-demo" else int(policy_dict.get("depth", 3))
+            trace_max_states = 50000 if snapshot.dataset_id == "sim-live-demo" else 1000
             candidate_pairs = candidates_to_afce_inputs(
                 ml_output,
                 run_id=run_id,
                 observed_at=snapshot.as_of,
                 max_candidates=1,
-                depth=int(policy_dict.get("depth", 3)),
+                max_states=trace_max_states,
+                depth=trace_depth,
                 gap_seconds=int(policy_dict.get("gap_seconds", 600)),
                 horizon_seconds=int(policy_dict.get("horizon_seconds", 1200)),
             )

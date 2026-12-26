@@ -105,6 +105,7 @@ class StratumIntelligenceAdapter(IntelligenceAdapter):
     ) -> IntelligenceOutput:
         try:
             from stratum_intelligence.aegis.pipeline import run_aegis
+            from stratum_intelligence.spectra.native_paths import NativeManifest
             from stratum_intelligence.spectra.pipeline import run_spectra
         except ImportError as exc:
             raise IntelligenceUnavailableError(
@@ -113,9 +114,18 @@ class StratumIntelligenceAdapter(IntelligenceAdapter):
 
         spectra_payload = _build_spectra_payload(snapshot)
         evidence = _normalize_aegis_evidence(afce_output)
+        if (afce_output.native_manifest is None) != (afce_output.manifest_sha256 is None):
+            raise IntelligenceProcessingError(
+                "Incomplete native AFCE manifest handoff: native_manifest and manifest_sha256 must both be present or absent"
+            )
+        native_manifests = ()
+        if afce_output.native_manifest is not None and afce_output.manifest_sha256 is not None:
+            native_manifests = (
+                NativeManifest(afce_output.native_manifest, afce_output.manifest_sha256),
+            )
 
         try:
-            spectra_result = run_spectra(spectra_payload)
+            spectra_result = run_spectra(spectra_payload, native_manifests=native_manifests)
             roles = tuple(spectra_result.account_roles())
             aegis_result = run_aegis(spectra_result)
             assessments = tuple(aegis_result.bystander_assessments(evidence=evidence))

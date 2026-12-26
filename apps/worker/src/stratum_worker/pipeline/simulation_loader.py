@@ -44,7 +44,7 @@ class SimulationDatasetLoader(DatasetLoader):
     def __init__(
         self,
         *,
-        scenario_id: str = "fan-in",
+        scenario_id: str = "multi-layer-chain",
         seed: int = 42,
         account_count: int = 12,
         event_count: int = 20,
