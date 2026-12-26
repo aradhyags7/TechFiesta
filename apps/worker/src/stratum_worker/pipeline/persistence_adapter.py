@@ -19,6 +19,42 @@ def _dumps(value: Any) -> str:
     return json.dumps(value, separators=(",", ":"), sort_keys=True)
 
 
+def _allocation_capacities(
+    snapshot: LoadedSnapshot, run_id: str, allocations: tuple[dict[str, Any], ...]
+) -> dict[str, int]:
+    """Resolve observed amounts from this batch and check total attributed flow."""
+    if not allocations:
+        return {}
+
+    attributed: dict[str, int] = {}
+    for alloc in allocations:
+        if alloc["run_id"] != run_id or alloc["currency"] != snapshot.currency:
+            raise ValueError("Allocation run or currency mismatch")
+        amount = alloc["amount_minor"]
+        if type(amount) is not int or amount < 0:
+            raise ValueError("Invalid allocation amount")
+        tx_id = alloc["transaction_id"]
+        attributed[tx_id] = attributed.get(tx_id, 0) + amount
+
+    observed: dict[str, int] = {}
+    for tx in snapshot.payload.get("batch", ()):
+        if not isinstance(tx, dict) or tx.get("transaction_id") not in attributed:
+            continue
+        tx_id = tx["transaction_id"]
+        if (tx.get("dataset_id", snapshot.dataset_id) != snapshot.dataset_id
+                or tx.get("currency", snapshot.currency) != snapshot.currency):
+            raise ValueError("Allocation transaction outside snapshot dataset or currency")
+        if tx_id in observed:
+            raise ValueError("Ambiguous allocation transaction in snapshot")
+        capacity = tx["amount_minor"]
+        if type(capacity) is not int or attributed[tx_id] > capacity:
+            raise ValueError("Invalid or exceeded allocation capacity")
+        observed[tx_id] = capacity
+    if len(observed) != len(attributed):
+        raise ValueError("Allocation transaction missing from snapshot")
+    return observed
+
+
 class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
     """Durably writes pipeline outputs and lineage into the shared SQLite database."""
 
@@ -40,6 +76,8 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
         as_of = snapshot.as_of
 
         try:
+            batch = snapshot.payload.get("batch", ())
+            observed = _allocation_capacities(snapshot, run_id, afce_output.allocations)
             with self._conn:
                 self._conn.execute(
                     "INSERT OR IGNORE INTO datasets (dataset_id, created_at) VALUES (?, ?)",
@@ -97,9 +135,8 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                     ),
                 )
 
-                for alloc in getattr(afce_output, "allocations", ()):
-                    if not isinstance(alloc, dict) or not alloc.get("allocation_id"):
-                        continue
+                for alloc in afce_output.allocations:
+                    tx_id = alloc["transaction_id"]
                     self._conn.execute(
                         """
                         INSERT OR REPLACE INTO afce_allocations
@@ -111,11 +148,11 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                             ds,
                             snap,
                             run_id,
-                            str(alloc.get("currency") or cur),
-                            str(alloc["allocation_id"]),
-                            alloc.get("transaction_id"),
-                            alloc.get("observed_minor"),
-                            alloc.get("attributed_minor"),
+                            cur,
+                            alloc["allocation_id"],
+                            tx_id,
+                            observed[tx_id],
+                            alloc["amount_minor"],
                             _dumps(alloc),
                         ),
                     )
@@ -185,7 +222,6 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                         ),
                     )
 
-                batch = snapshot.payload.get("batch", ())
                 inserted_txs: list[dict[str, Any]] = []
                 for tx in batch:
                     if not isinstance(tx, dict) or not tx.get("transaction_id"):

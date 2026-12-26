@@ -13,35 +13,17 @@ from stratum_worker.pipeline import (
     AFCEEngineAdapter,
     AFCEEngineUnavailableError,
     AFCEOutput,
-    DatasetLoader,
     IntelligenceAdapter,
     IntelligenceOutput,
     IntelligenceUnavailableError,
     LineagePersistenceAdapter,
     LoadedSnapshot,
-    MLInferenceAdapter,
     PersistenceError,
     PipelineInvestigationRunner,
     SubprocessAFCEAdapter,
     UnavailableIntelligenceAdapter,
 )
 from stratum_worker.storage import InMemoryJobStore, InMemoryResultStore
-
-
-class _FakeDatasetLoader(DatasetLoader):
-    def load(self, *, dataset_id: str, dataset_version: str, snapshot_id: str) -> LoadedSnapshot:
-        return LoadedSnapshot(
-            dataset_id=dataset_id,
-            dataset_version=dataset_version,
-            snapshot_id=snapshot_id,
-            as_of="2026-01-14T23:59:59Z",
-            currency="USD",
-        )
-
-
-class _FakeMLAdapter(MLInferenceAdapter):
-    def infer(self, snapshot: LoadedSnapshot, *, run_id: str) -> dict[str, object]:
-        return {"run_id": run_id, "scores": []}
 
 
 class _FakeAFCEAdapter(AFCEEngineAdapter):
@@ -95,13 +77,13 @@ def _make_request(job_id: str = "job-1") -> WorkerJobRequest:
     )
 
 
-def test_pipeline_succeeds_with_persistence_before_success() -> None:
+def test_pipeline_succeeds_with_persistence_before_success(seeded_loader, seeded_ml) -> None:
     jobs = InMemoryJobStore()
     results = InMemoryResultStore()
     persistence = _FakePersistenceAdapter()
     runner = PipelineInvestigationRunner(
-        dataset_loader=_FakeDatasetLoader(),
-        ml_adapter=_FakeMLAdapter(),
+        dataset_loader=seeded_loader,
+        ml_adapter=seeded_ml,
         afce_adapter=_FakeAFCEAdapter(),
         intelligence_adapter=_FakeIntelligenceAdapter(),
         persistence_adapter=persistence,
@@ -132,13 +114,13 @@ def test_intelligence_unavailable_raises_honest_error() -> None:
         adapter.process(afce, snapshot=snap)
 
 
-def test_persistence_failure_marks_job_failed() -> None:
+def test_persistence_failure_marks_job_failed(seeded_loader, seeded_ml) -> None:
     jobs = InMemoryJobStore()
     results = InMemoryResultStore()
     persistence = _FakePersistenceAdapter(should_fail=True)
     runner = PipelineInvestigationRunner(
-        dataset_loader=_FakeDatasetLoader(),
-        ml_adapter=_FakeMLAdapter(),
+        dataset_loader=seeded_loader,
+        ml_adapter=seeded_ml,
         afce_adapter=_FakeAFCEAdapter(),
         intelligence_adapter=_FakeIntelligenceAdapter(),
         persistence_adapter=persistence,
@@ -148,4 +130,5 @@ def test_persistence_failure_marks_job_failed() -> None:
 
     with pytest.raises(JobExecutionError):
         executor.execute("job-1")
+    assert persistence.calls == 1
     assert jobs.get("job-1").state is JobState.FAILED
