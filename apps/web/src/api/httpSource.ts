@@ -10,7 +10,7 @@
  * throw Unavailable. Nothing falls back to fixture data.
  */
 import type { DataSource } from "./source";
-import type { Case, Snapshot } from "./generated/contracts";
+import type { Case, CounterfactualResult, Emergence, Fingerprint, FlowAllocation, Snapshot } from "./generated/contracts";
 import type { BackendAfceJobStatus } from "./backendContracts";
 import { check, checkAs, type SpecTypes } from "./liveChecks";
 import { ApiProblem, isUnavailable, notServed, outsideContract, pageItems, requestJson, Unavailable } from "./http";
@@ -419,7 +419,19 @@ export function createHttpSource(): DataSource {
       return checkOne("afceResult", `AFCE run ${runId}`, { ...(w.result ?? {}), schema_version: w.schema_version, run_id: w.run_id, snapshot_id: w.snapshot_id });
     },
 
-    listFlowAllocations: () => Promise.reject(notServed("Flow allocations")),
+    async listFlowAllocations(runId) {
+      const items = await list("Flow allocations", "/allocations", { run_id: runId });
+      return items.filter(
+        (a): a is FlowAllocation =>
+          !!a &&
+          typeof a === "object" &&
+          typeof (a as FlowAllocation).allocation_id === "string" &&
+          typeof (a as FlowAllocation).run_id === "string" &&
+          typeof (a as FlowAllocation).transaction_id === "string" &&
+          typeof (a as FlowAllocation).amount_minor === "number" &&
+          typeof (a as FlowAllocation).currency === "string",
+      );
+    },
 
     async getSearchMetrics(runId) {
       const w = await finishedRun(runId);
@@ -451,9 +463,42 @@ export function createHttpSource(): DataSource {
       return all[0];
     },
 
-    // GET /rings/{id}/emergence answers 404 for every ring.
-    getEmergence: () => Promise.reject(notServed("Emergence")),
-    listFingerprints: () => Promise.reject(notServed("Fingerprints")),
+    async getEmergence(ringId) {
+      const items = await list("Emergence", `/rings/${enc(ringId)}/emergence`);
+      const first = items.find(
+        (e): e is Emergence =>
+          !!e &&
+          typeof e === "object" &&
+          typeof (e as Emergence).ring_id === "string" &&
+          typeof (e as Emergence).estimated_at === "string" &&
+          typeof (e as Emergence).detected_at === "string",
+      );
+      return first;
+    },
+
+    async listFingerprints() {
+      const items = await list("Fingerprints", "/fingerprints");
+      return items
+        .filter(
+          (f): f is Fingerprint =>
+            !!f &&
+            typeof f === "object" &&
+            typeof (f as Fingerprint).ring_id === "string" &&
+            typeof (f as Fingerprint).snapshot_id === "string" &&
+            typeof (f as Fingerprint).descriptor_version === "string" &&
+            Array.isArray((f as Fingerprint).vector),
+        )
+        .map((f) => ({
+          ...f,
+          vector: f.vector.map((entry: unknown) => {
+            if (typeof entry === "number") return Number.isFinite(entry) ? entry : 0;
+            if (Array.isArray(entry) && entry.length === 2 && typeof entry[1] === "number") {
+              return Number.isFinite(entry[1]) ? entry[1] : 0;
+            }
+            return 0;
+          }),
+        }));
+    },
 
     async listNetworkLinks() {
       return checkAll("networkLink", "Network links", await list("Network links", "/network-links"));
@@ -474,7 +519,23 @@ export function createHttpSource(): DataSource {
       }
       return checkOne("report", `Report for ${caseId}`, raw);
     },
-    submitCounterfactual: () => Promise.reject(notServed("Counterfactuals")),
+    async submitCounterfactual(req) {
+      const raw = await requestJson("/counterfactuals", {
+        method: "POST",
+        body: req,
+      });
+      if (!raw || typeof raw !== "object") return undefined;
+      const r = raw as CounterfactualResult;
+      if (
+        typeof r.scenario_id !== "string" ||
+        typeof r.baseline_run_id !== "string" ||
+        typeof r.simulated_run_id !== "string" ||
+        !Array.isArray(r.affected_account_ids)
+      ) {
+        return undefined;
+      }
+      return r;
+    },
 
     // The backend takes only the decision; it derives the reviewer from auth and
     // sets the time itself, so the rest of the Feedback is not sent.

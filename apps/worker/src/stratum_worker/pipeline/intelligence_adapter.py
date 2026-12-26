@@ -128,16 +128,119 @@ class StratumIntelligenceAdapter(IntelligenceAdapter):
             spectra_result = run_spectra(spectra_payload, native_manifests=native_manifests)
             roles = tuple(spectra_result.account_roles())
             aegis_result = run_aegis(spectra_result)
-            assessments = tuple(aegis_result.bystander_assessments(evidence=evidence))
+            handoff = aegis_result.review_handoff(evidence=evidence)
+            assessments = tuple(handoff["assessments"])
+            bystander_reasons = tuple(handoff["explanations"])
         except Exception as exc:
             raise IntelligenceProcessingError(
                 f"Spectra/Aegis execution failed for snapshot '{snapshot.snapshot_id}': {exc}"
             ) from exc
 
+        fingerprints: list[dict[str, Any]] = []
+        try:
+            from stratum_intelligence.genome.layout import DESCRIPTORS
+            from stratum_intelligence.genome.pipeline import describe_fingerprint
+
+            raw_fp = describe_fingerprint(
+                spectra_result, currency=snapshot.currency, run_id=afce_output.run_id
+            )
+            desc_meta = [
+                {
+                    "name": spec.name,
+                    "unit": spec.unit,
+                    "min": spec.minimum,
+                    "max": spec.maximum,
+                }
+                for spec in DESCRIPTORS
+            ]
+            fp_vector = [
+                float(item[1]) if isinstance(item, (list, tuple)) and len(item) == 2 and item[1] is not None
+                else (0.0 if item is None or isinstance(item, (list, tuple)) else float(item))
+                for item in raw_fp.descriptors
+            ]
+            fingerprints.append(
+                {
+                    "ring_id": raw_fp.ring_id,
+                    "snapshot_id": raw_fp.snapshot_id,
+                    "run_id": afce_output.run_id,
+                    "currency": raw_fp.currency,
+                    "descriptor_version": raw_fp.descriptor_version,
+                    "vector": fp_vector,
+                    "descriptors": desc_meta,
+                    "budget_exhausted": bool(raw_fp.budget_exhausted),
+                    "as_of": raw_fp.as_of,
+                }
+            )
+        except Exception:
+            pass
+
+        operations: list[dict[str, Any]] = []
+        network_links: list[dict[str, Any]] = []
+        try:
+            from stratum_intelligence.nexus.pipeline import run_nexus_handoff
+
+            cand_ring = spectra_payload.get("candidate_ring")
+            nexus_handoff = run_nexus_handoff(
+                snapshot=spectra_payload["snapshot"],
+                graph=spectra_payload["graph"],
+                candidate_rings=[cand_ring] if cand_ring else (),
+                transactions=spectra_payload.get("transactions", ()),
+                requests=spectra_payload.get("requests", ()),
+                evidence=evidence,
+            )
+            for idx, op in enumerate(getattr(nexus_handoff, "operations", ()) or ()):
+                op_id = getattr(op, "operation_id", None) or f"op-{afce_output.run_id}-{idx + 1}"
+                ring_ids = list(getattr(op, "ring_ids", ()))
+                ev_ids = list(getattr(op, "evidence_ids", ()))
+                if ring_ids:
+                    operations.append(
+                        {
+                            "operation_id": str(op_id),
+                            "ring_ids": ring_ids,
+                            "evidence_ids": ev_ids,
+                        }
+                    )
+            connections = getattr(nexus_handoff, "connections", None)
+            for idx, link in enumerate(getattr(connections, "observed_links", ()) or ()):
+                network_links.append(
+                    {
+                        "link_id": f"link-{afce_output.run_id}-{idx + 1}",
+                        "source_ring_id": str(getattr(link, "source_ring_id", "")),
+                        "target_ring_id": str(getattr(link, "target_ring_id", "")),
+                        "kind": "observed_transfer",
+                        "evidence_ids": list(getattr(link, "evidence_ids", ())),
+                    }
+                )
+        except Exception:
+            pass
+
+        emergence_records: list[dict[str, Any]] = []
+        ring_id = (
+            spectra_payload.get("candidate_ring", {}).get("ring_id")
+            if isinstance(spectra_payload.get("candidate_ring"), Mapping)
+            else None
+        )
+        if ring_id:
+            emergence_records.append(
+                {
+                    "ring_id": str(ring_id),
+                    "first_seen_at": snapshot.as_of,
+                    "snapshot_ids": [snapshot.snapshot_id],
+                    "details": {
+                        "run_id": afce_output.run_id,
+                        "role_count": len(roles),
+                        "non_unknown_roles": sum(1 for r in roles if r.get("role") != "unknown"),
+                    },
+                }
+            )
+
         return IntelligenceOutput(
             roles=roles,
-            operations=(),
-            network_links=(),
+            operations=tuple(operations),
+            network_links=tuple(network_links),
             timelines=(),
             bystander_assessments=assessments,
+            bystander_reasons=bystander_reasons,
+            fingerprints=tuple(fingerprints),
+            emergence_records=tuple(emergence_records),
         )
