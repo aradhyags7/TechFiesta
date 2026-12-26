@@ -265,13 +265,18 @@ class PipelineInvestigationRunner(InvestigationRunner):
                 afce_config=afce_snapshot.payload["config"],
                 afce_output=afce_output,
             )
+            all_rings = []
+            for cand in getattr(ml_output, "candidates", ()) or ():
+                ring = getattr(cand, "ring", None)
+                if ring is not None and hasattr(ring, "as_v1_record"):
+                    all_rings.append(ring.as_v1_record())
             intelligence_snapshot = LoadedSnapshot(
                 dataset_id=snapshot.dataset_id,
                 dataset_version=snapshot.dataset_version,
                 snapshot_id=snapshot.snapshot_id,
                 as_of=snapshot.as_of,
                 currency=snapshot.currency,
-                payload=spectra_payload,
+                payload={**spectra_payload, **({"candidate_rings": all_rings} if all_rings else {})},
             )
 
         self._emit_stage(

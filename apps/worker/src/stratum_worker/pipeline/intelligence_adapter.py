@@ -179,38 +179,26 @@ class StratumIntelligenceAdapter(IntelligenceAdapter):
         try:
             from stratum_intelligence.nexus.pipeline import run_nexus_handoff
 
-            cand_ring = spectra_payload.get("candidate_ring")
+            extra_rings = snapshot.payload.get("candidate_rings")
+            if isinstance(extra_rings, (list, tuple)) and extra_rings:
+                nexus_rings = list(extra_rings)
+            else:
+                cand_ring = spectra_payload.get("candidate_ring")
+                nexus_rings = [cand_ring] if cand_ring else []
             nexus_handoff = run_nexus_handoff(
                 snapshot=spectra_payload["snapshot"],
                 graph=spectra_payload["graph"],
-                candidate_rings=[cand_ring] if cand_ring else (),
+                candidate_rings=nexus_rings,
                 transactions=spectra_payload.get("transactions", ()),
                 requests=spectra_payload.get("requests", ()),
                 evidence=evidence,
             )
-            for idx, op in enumerate(getattr(nexus_handoff, "operations", ()) or ()):
-                op_id = getattr(op, "operation_id", None) or f"op-{afce_output.run_id}-{idx + 1}"
-                ring_ids = list(getattr(op, "ring_ids", ()))
-                ev_ids = list(getattr(op, "evidence_ids", ()))
-                if ring_ids:
-                    operations.append(
-                        {
-                            "operation_id": str(op_id),
-                            "ring_ids": ring_ids,
-                            "evidence_ids": ev_ids,
-                        }
-                    )
-            connections = getattr(nexus_handoff, "connections", None)
-            for idx, link in enumerate(getattr(connections, "observed_links", ()) or ()):
-                network_links.append(
-                    {
-                        "link_id": f"link-{afce_output.run_id}-{idx + 1}",
-                        "source_ring_id": str(getattr(link, "source_ring_id", "")),
-                        "target_ring_id": str(getattr(link, "target_ring_id", "")),
-                        "kind": "observed_transfer",
-                        "evidence_ids": list(getattr(link, "evidence_ids", ())),
-                    }
-                )
+            for op in nexus_handoff.operation_records():
+                operations.append(dict(op))
+            for idx, link in enumerate(nexus_handoff.network_link_records()):
+                row = dict(link)
+                row.setdefault("link_id", f"link-{afce_output.run_id}-{idx + 1}")
+                network_links.append(row)
         except Exception:
             pass
 
