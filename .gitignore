@@ -30,3 +30,10 @@ mlruns/
 !/experiments/results/.gitkeep
 /benchmarks/results/*
 !/benchmarks/results/.gitkeep
+
+# Understand Anything local cache and scratch files
+.ua/cache/
+.ua/intermediate/
+.ua/.trash-*/
+.ua/tmp/
+.ua/diff-overlay.json
