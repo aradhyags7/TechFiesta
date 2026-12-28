@@ -158,6 +158,59 @@ class HandoffGapsAPITests(unittest.TestCase):
         self.assertIn("latency_ms_p50", b_tel)
         self.assertIn("latency_ms_p95", b_tel)
 
+    def test_genome_descriptor_availability_round_trip_and_legacy_preservation(self) -> None:
+        # A. 55-position Genome 1.1.0 record with null (unavailable), 0 (measured zero), and non-zero value
+        vector_110 = [0.0] * 55
+        vector_110[2] = 2.5
+        descriptors_110 = [
+            {"name": f"d{i}", "unit": "count", "min": 0, "max": None, "value": 0}
+            for i in range(55)
+        ]
+        descriptors_110[0]["value"] = None  # unavailable
+        descriptors_110[1]["value"] = 0     # measured zero
+        descriptors_110[2]["value"] = 2.5   # non-zero measurement
+        descriptors_110[2]["unit"] = "ratio"
+
+        # B. Legacy Genome 1.0.0 record with metadata-only descriptors (no 'value' key)
+        vector_100 = [0.0] * 55
+        descriptors_100 = [
+            {"name": f"d{i}", "unit": "count", "min": 0, "max": None}
+            for i in range(55)
+        ]
+
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO fingerprints (dataset_id, snapshot_id, run_id, currency, ring_id, "
+                "descriptor_version, vector_json, descriptors_json, budget_exhausted, as_of) "
+                "VALUES ('ds-1', 'snap-1', 'run-1', 'USD', 'ring-110', 'genome-1.1.0', ?, ?, 0, '2026-01-02T00:00:00Z')",
+                (json.dumps(vector_110), json.dumps(descriptors_110)),
+            )
+            self.conn.execute(
+                "INSERT INTO fingerprints (dataset_id, snapshot_id, run_id, currency, ring_id, "
+                "descriptor_version, vector_json, descriptors_json, budget_exhausted, as_of) "
+                "VALUES ('ds-1', 'snap-1', 'run-1', 'USD', 'ring-100', '1.0.0', ?, ?, 0, '2026-01-02T00:00:00Z')",
+                (json.dumps(vector_100), json.dumps(descriptors_100)),
+            )
+
+        status, body = _call_wsgi(self.app, "GET", "/api/v1/fingerprints", query="dataset_id=ds-1", headers=self.hdrs)
+        self.assertEqual(status, 200)
+        by_ring = {item["ring_id"]: item for item in body["items"]}
+
+        fp110 = by_ring["ring-110"]
+        self.assertEqual(len(fp110["vector"]), 55)
+        self.assertEqual(len(fp110["descriptors"]), 55)
+        self.assertIsNone(fp110["descriptors"][0]["value"])
+        self.assertEqual(fp110["descriptors"][1]["value"], 0)
+        self.assertIsNot(fp110["descriptors"][1]["value"], None)
+        self.assertEqual(fp110["descriptors"][2]["value"], 2.5)
+        self.assertEqual(fp110["descriptors"][2]["unit"], "ratio")
+        self.assertEqual(fp110["vector"][2], 2.5)
+
+        fp100 = by_ring["ring-100"]
+        self.assertEqual(fp100["descriptor_version"], "1.0.0")
+        self.assertEqual(fp100["vector"], vector_100)
+        self.assertTrue(all("value" not in d for d in fp100["descriptors"]))
+
 
 if __name__ == "__main__":
     unittest.main()
