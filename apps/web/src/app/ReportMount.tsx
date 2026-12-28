@@ -5,12 +5,12 @@
  * checked report to it. Until then it only says whether a valid report is ready;
  * it never renders the summary or evidence itself (that is her view's job).
  */
-import type { ComponentType } from "react";
 import { getSource } from "@/api/client";
 import type { Report } from "@/api/generated/contracts";
 import { useReport } from "@/api/queries";
 import { EmptyState, ErrorState, LoadingState, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { Panel } from "@/components/ui/panel";
+import { ReportView } from "@/features/reports/components/ReportView";
 import { useInvestigation } from "@/stores/investigation";
 import { checkReport } from "@/utils/report";
 import { formatUtc } from "@/utils/time";
@@ -20,12 +20,6 @@ export interface ReportViewProps {
   caseId: string;
   report: Report;
 }
-
-/**
- * Her component, once its path and export are confirmed (H-017), e.g.
- * lazy(() => import("@/features/reports/...")). Null until then: no guessing.
- */
-const ReportView = null as ComponentType<ReportViewProps> | null;
 
 export const AWAITING = "Report view not mounted (awaiting Samruddhi, H-017).";
 
