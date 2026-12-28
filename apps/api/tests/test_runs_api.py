@@ -123,6 +123,28 @@ class RunsAPITests(unittest.TestCase):
             self.assertTrue(st_missing.startswith("404"))
             self.assertEqual(body_missing["code"], "not_found")
 
+    def test_failed_run_exposes_structured_error_without_traceback(self) -> None:
+        _, created = self.router.create_run(
+            body={"dataset_id": "sim-live-demo", "seed": 11},
+            headers={"x-test-reviewer-id": "rev-1"},
+        )
+        run_id = created["run_id"]
+        self.assertNotIn("error", self.router.get_run(run_id=run_id)[1])
+
+        with self.conn:
+            self.conn.execute(
+                "UPDATE worker_jobs SET state = 'failed', error_message = ? WHERE job_id = ?",
+                ("Traceback (most recent call last):\n  File \"secret.py\", line 1", run_id),
+            )
+        status, failed = self.router.get_run(run_id=run_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(failed["status"], "failed")
+        self.assertEqual(failed["error"]["schema_version"], "1.0.0")
+        self.assertEqual(failed["error"]["code"], "run_failed")
+        self.assertEqual(failed["error"]["message"], "The investigation run failed.")
+        self.assertNotIn("secret.py", failed["error"]["message"])
+        self.assertTrue(failed["error"]["request_id"].startswith("req-"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -44,6 +44,16 @@ def _header(headers: Mapping[str, str], name: str) -> str | None:
     return None
 
 
+def _safe_error_message(raw: str | None) -> str:
+    """Return a single-line human-readable error message without tracebacks or paths."""
+    if not raw or not raw.strip():
+        return "The investigation run failed."
+    text = raw.strip().splitlines()[0].strip()
+    if not text or "Traceback" in text or "File \"" in text:
+        return "The investigation run failed."
+    return text[:300]
+
+
 class RunsAPIRouter:
     """Handles ``POST /api/v1/runs`` and ``GET /api/v1/runs/{run_id}``."""
 
@@ -213,14 +223,15 @@ class RunsAPIRouter:
             return _error(404, "not_found", f"Run '{run_id}' not found")
 
         job_row = self._conn.execute(
-            "SELECT state FROM worker_jobs WHERE job_id = ?", (run_id,)
+            "SELECT state, error_message FROM worker_jobs WHERE job_id = ?", (run_id,)
         ).fetchone()
         status = _STATE_MAP.get(job_row[0], str(run_row[4])) if job_row else str(run_row[4])
+        error_msg = job_row[1] if job_row and len(job_row) > 1 else None
 
         case_row = self._conn.execute(
             "SELECT case_id FROM case_runs WHERE run_id = ? LIMIT 1", (run_id,)
         ).fetchone()
-        return 200, {
+        payload: dict[str, Any] = {
             "schema_version": "1.0.0",
             "run_id": run_row[0],
             "dataset_id": run_row[1],
@@ -230,3 +241,11 @@ class RunsAPIRouter:
             "status": status,
             "created_at": run_row[5],
         }
+        if status == "failed":
+            payload["error"] = {
+                "schema_version": "1.0.0",
+                "code": "run_failed",
+                "message": _safe_error_message(error_msg),
+                "request_id": _req_id(),
+            }
+        return 200, payload
