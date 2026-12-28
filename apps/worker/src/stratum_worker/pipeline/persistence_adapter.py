@@ -316,12 +316,17 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                 for em in getattr(intelligence_output, "emergence_records", ()) or ():
                     if not isinstance(em, dict) or not em.get("ring_id"):
                         continue
+                    est_at = em.get("estimated_at")
+                    det_at = em.get("detected_at")
+                    if not isinstance(est_at, str) or not est_at or not isinstance(det_at, str) or not det_at:
+                        continue
                     self._conn.execute(
                         """
                         INSERT OR REPLACE INTO emergence_records
                             (dataset_id, snapshot_id, run_id, currency, ring_id,
-                             first_seen_at, snapshot_ids_json, details_json)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                             first_seen_at, estimated_at, detected_at,
+                             snapshot_ids_json, details_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             ds,
@@ -329,7 +334,9 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                             run_id,
                             cur,
                             str(em["ring_id"]),
-                            str(em.get("first_seen_at") or as_of),
+                            str(em.get("first_seen_at") or est_at),
+                            est_at,
+                            det_at,
                             _dumps(em.get("snapshot_ids", [])),
                             _dumps(em.get("details", {})),
                         ),

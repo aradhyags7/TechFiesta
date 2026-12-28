@@ -436,15 +436,26 @@ class ReadQueryRepository:
         ]
 
     def list_ring_emergence(
-        self, *, ring_id: str, dataset_id: str | None = None
+        self,
+        *,
+        ring_id: str,
+        dataset_id: str | None = None,
+        cutoff: str | None = None,
     ) -> list[dict[str, Any]]:
-        clauses = ["ring_id = ?"]
+        clauses = [
+            "ring_id = ?",
+            "estimated_at IS NOT NULL",
+            "detected_at IS NOT NULL",
+        ]
         params: list[Any] = [ring_id]
         if dataset_id is not None:
             clauses.append("dataset_id = ?")
             params.append(dataset_id)
+        if cutoff is not None:
+            clauses.append("detected_at <= ?")
+            params.append(cutoff)
         rows = self._conn.execute(
-            f"SELECT * FROM emergence_records WHERE {' AND '.join(clauses)} ORDER BY first_seen_at ASC, snapshot_id ASC",
+            f"SELECT * FROM emergence_records WHERE {' AND '.join(clauses)} ORDER BY detected_at ASC, snapshot_id ASC",
             params,
         ).fetchall()
         return [
@@ -456,8 +467,8 @@ class ReadQueryRepository:
                 "currency": r["currency"],
                 "ring_id": r["ring_id"],
                 "first_seen_at": r["first_seen_at"],
-                "estimated_at": r["first_seen_at"],
-                "detected_at": r["first_seen_at"],
+                "estimated_at": r["estimated_at"],
+                "detected_at": r["detected_at"],
                 "snapshot_ids": json.loads(r["snapshot_ids_json"]),
                 "details": json.loads(r["details_json"]),
             }

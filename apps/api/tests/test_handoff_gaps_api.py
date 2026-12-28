@@ -132,9 +132,15 @@ class HandoffGapsAPITests(unittest.TestCase):
             )
             self.conn.execute(
                 "INSERT INTO emergence_records (dataset_id, snapshot_id, run_id, currency, ring_id, "
-                "first_seen_at, snapshot_ids_json, details_json) "
+                "first_seen_at, estimated_at, detected_at, snapshot_ids_json, details_json) "
                 "VALUES ('ds-1', 'snap-1', 'run-1', 'USD', 'ring-1', '2026-01-02T00:00:00Z', "
-                "'[\"snap-1\"]', '{\"role_count\":2}')"
+                "'2026-01-01T12:00:00Z', '2026-01-02T00:00:00Z', '[\"snap-1\"]', '{\"role_count\":2}')"
+            )
+            self.conn.execute(
+                "INSERT INTO emergence_records (dataset_id, snapshot_id, run_id, currency, ring_id, "
+                "first_seen_at, snapshot_ids_json, details_json) "
+                "VALUES ('ds-1', 'snap-1', 'run-1', 'USD', 'ring-legacy', '2026-01-02T00:00:00Z', "
+                "'[\"snap-1\"]', '{\"role_count\":1}')"
             )
 
         s_fp, b_fp = _call_wsgi(self.app, "GET", "/api/v1/fingerprints", query="dataset_id=ds-1", headers=self.hdrs)
@@ -146,6 +152,12 @@ class HandoffGapsAPITests(unittest.TestCase):
         s_em, b_em = _call_wsgi(self.app, "GET", "/api/v1/rings/ring-1/emergence", query="dataset_id=ds-1", headers=self.hdrs)
         self.assertEqual(s_em, 200)
         self.assertEqual(b_em["items"][0]["first_seen_at"], "2026-01-02T00:00:00Z")
+        self.assertEqual(b_em["items"][0]["estimated_at"], "2026-01-01T12:00:00Z")
+        self.assertEqual(b_em["items"][0]["detected_at"], "2026-01-02T00:00:00Z")
+
+        s_leg, b_leg = _call_wsgi(self.app, "GET", "/api/v1/rings/ring-legacy/emergence", query="dataset_id=ds-1", headers=self.hdrs)
+        self.assertEqual(s_leg, 200)
+        self.assertEqual(b_leg["items"], [])
 
         s_an, b_an = _call_wsgi(self.app, "GET", "/api/v1/analysis/afce/run-1", headers=self.hdrs)
         self.assertEqual(s_an, 200)

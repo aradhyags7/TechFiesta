@@ -218,24 +218,9 @@ class StratumIntelligenceAdapter(IntelligenceAdapter):
             pass
 
         emergence_records: list[dict[str, Any]] = []
-        ring_id = (
-            spectra_payload.get("candidate_ring", {}).get("ring_id")
-            if isinstance(spectra_payload.get("candidate_ring"), Mapping)
-            else None
-        )
-        if ring_id:
-            emergence_records.append(
-                {
-                    "ring_id": str(ring_id),
-                    "first_seen_at": snapshot.as_of,
-                    "snapshot_ids": [snapshot.snapshot_id],
-                    "details": {
-                        "run_id": afce_output.run_id,
-                        "role_count": len(roles),
-                        "non_unknown_roles": sum(1 for r in roles if r.get("role") != "unknown"),
-                    },
-                }
-            )
+        # Chronos v1 emergence requires genuine multi-window ChangePoint observations
+        # yielding distinct estimated_at and detected_at timestamps. A single snapshot
+        # (merely having a ring_id) never produces a fabricated emergence record.
 
         return IntelligenceOutput(
             roles=roles,
