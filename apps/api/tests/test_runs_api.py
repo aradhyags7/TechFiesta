@@ -74,5 +74,55 @@ class RunsAPITests(unittest.TestCase):
         self.assertEqual(sn, 404)
 
 
+    def test_run_and_simulation_status_require_auth(self) -> None:
+        from io import BytesIO
+        import json
+        from stratum_api.app import create_wsgi_app
+
+        wsgi_app = create_wsgi_app(self.conn, self.auth)
+
+        def call(method: str, path: str, headers: dict[str, str] | None = None, body: bytes = b"") -> tuple[str, dict]:
+            env = {
+                "REQUEST_METHOD": method,
+                "PATH_INFO": path,
+                "QUERY_STRING": "",
+                "CONTENT_LENGTH": str(len(body)),
+                "wsgi.input": BytesIO(body),
+            }
+            for k, v in (headers or {}).items():
+                env["HTTP_" + k.upper().replace("-", "_")] = v
+            captured: list[str] = []
+            def start_response(status: str, _hdrs: list) -> None:
+                captured.append(status)
+            chunks = b"".join(wsgi_app(env, start_response))
+            return captured[0], json.loads(chunks.decode("utf-8"))
+
+        status, created = call(
+            "POST",
+            "/api/v1/runs",
+            headers={"x-test-reviewer-id": "rev-1"},
+            body=json.dumps({"dataset_id": "sim-live-demo", "seed": 7}).encode("utf-8"),
+        )
+        self.assertTrue(status.startswith("202"))
+        run_id = created["run_id"]
+
+        for prefix in ("runs", "simulations"):
+            st_unauth, body_unauth = call("GET", f"/api/v1/{prefix}/{run_id}")
+            self.assertTrue(st_unauth.startswith("401"))
+            self.assertEqual(body_unauth["code"], "unauthorized")
+
+            st_ok, body_ok = call(
+                "GET", f"/api/v1/{prefix}/{run_id}", headers={"x-test-reviewer-id": "rev-1"}
+            )
+            self.assertTrue(st_ok.startswith("200"))
+            self.assertEqual(body_ok["run_id"], run_id)
+
+            st_missing, body_missing = call(
+                "GET", f"/api/v1/{prefix}/run-does-not-exist", headers={"x-test-reviewer-id": "rev-1"}
+            )
+            self.assertTrue(st_missing.startswith("404"))
+            self.assertEqual(body_missing["code"], "not_found")
+
+
 if __name__ == "__main__":
     unittest.main()

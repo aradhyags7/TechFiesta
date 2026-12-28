@@ -106,10 +106,6 @@ def create_wsgi_app(
             status, payload = runs_router.create_run(body=body, headers=headers)
             return _finish(status, payload)
 
-        if method == "GET" and len(parts) == 4 and parts[:2] == ["api", "v1"] and parts[2] in ("runs", "simulations"):
-            status, payload = runs_router.get_run(run_id=parts[3])
-            return _finish(status, payload)
-
         if method == "POST" and path == "/api/v1/counterfactuals":
             length = int(environ.get("CONTENT_LENGTH") or 0)
             raw = environ["wsgi.input"].read(length) if length > 0 else b"{}"
@@ -166,6 +162,10 @@ def create_wsgi_app(
                 401,
                 {"schema_version": "1.0.0", "code": "unauthorized", "message": str(exc), "request_id": _req_id()},
             )
+
+        if method == "GET" and len(parts) == 4 and parts[:2] == ["api", "v1"] and parts[2] in ("runs", "simulations"):
+            status, payload = runs_router.get_run(run_id=parts[3])
+            return _finish(status, payload)
 
         if method == "GET" and path == "/api/v1/telemetry":
             return _finish(200, build_telemetry_payload(conn))
