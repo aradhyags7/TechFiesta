@@ -364,7 +364,7 @@ def execute_chronos_history(
                     "details": {
                         "anchor_snapshot_id": resolved.anchor_snapshot_id,
                         "observation_count": len(usable_seq),
-                        "metric": ch.evidence.metric,
+                        "metric": ch.metric,
                     },
                 }
             )
