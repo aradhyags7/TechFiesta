@@ -96,7 +96,7 @@ class PipelineInvestigationRunner(InvestigationRunner):
             }
             sim_overrides = {
                 key: request.configuration[key]
-                for key in ("scenario_id", "seed", "event_count")
+                for key in ("scenario_id", "seed", "account_count", "event_count", "start_time")
                 if request.configuration.get(key) is not None
             }
             if sim_overrides:

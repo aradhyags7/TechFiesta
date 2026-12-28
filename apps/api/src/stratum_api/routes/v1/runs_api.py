@@ -18,6 +18,12 @@ _STATE_MAP: dict[str, str] = {
     "failed": "failed",
 }
 
+_DEFAULT_SIM_SCENARIO = "multi-layer-chain"
+_DEFAULT_SIM_SEED = 42
+_DEFAULT_SIM_ACCOUNT_COUNT = 12
+_DEFAULT_SIM_EVENT_COUNT = 20
+_DEFAULT_SIM_START_TIME = "2026-01-21T00:00:00Z"
+
 # Confirmed H-013 minimum event counts per scenario.
 # 'normal' keeps the current safe >= 1 check pending confirmation of 0-event handling.
 _SCENARIO_MIN_EVENTS: dict[str, int] = {
@@ -125,6 +131,21 @@ class RunsAPIRouter:
                         f"Scenario '{scenario_id}' requires event_count >= {min_events}",
                     )
 
+        account_count = body.get("account_count")
+        if account_count is not None and (isinstance(account_count, bool) or not isinstance(account_count, int) or account_count < 1):
+            return _error(400, "invalid_request", "Field 'account_count' must be a positive integer when provided")
+
+        start_time = body.get("start_time")
+        if start_time is not None and (not isinstance(start_time, str) or not start_time.strip() or not start_time.strip().endswith("Z")):
+            return _error(400, "invalid_request", "Field 'start_time' must be an ISO-8601 UTC timestamp ending in 'Z'")
+        start_time = start_time.strip() if isinstance(start_time, str) else None
+
+        effective_scenario_id = scenario_id if scenario_id is not None else _DEFAULT_SIM_SCENARIO
+        effective_seed = seed if seed is not None else _DEFAULT_SIM_SEED
+        effective_event_count = event_count if event_count is not None else _DEFAULT_SIM_EVENT_COUNT
+        effective_account_count = account_count if account_count is not None else _DEFAULT_SIM_ACCOUNT_COUNT
+        effective_start_time = start_time if start_time is not None else _DEFAULT_SIM_START_TIME
+
         window = body.get("window")
         if window is not None and not isinstance(window, dict):
             return _error(400, "invalid_request", "Field 'window' must be a JSON object when provided")
@@ -137,9 +158,11 @@ class RunsAPIRouter:
         normalized = {
             "dataset_id": dataset_id,
             "currency": currency,
-            "scenario_id": scenario_id,
-            "seed": seed,
-            "event_count": event_count,
+            "scenario_id": effective_scenario_id,
+            "seed": effective_seed,
+            "event_count": effective_event_count,
+            "account_count": effective_account_count,
+            "start_time": effective_start_time,
             "window": window,
         }
         canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"))
@@ -217,9 +240,11 @@ class RunsAPIRouter:
                                 "run_id": job_id,
                                 "case_id": case_id,
                                 "currency": currency,
-                                "scenario_id": scenario_id,
-                                "seed": seed,
-                                "event_count": event_count,
+                                "scenario_id": effective_scenario_id,
+                                "seed": effective_seed,
+                                "event_count": effective_event_count,
+                                "account_count": effective_account_count,
+                                "start_time": effective_start_time,
                                 "window": window,
                             },
                         },

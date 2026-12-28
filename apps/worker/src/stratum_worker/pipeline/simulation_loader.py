@@ -66,22 +66,31 @@ class SimulationDatasetLoader(DatasetLoader):
         snapshot_id: str,
         scenario_id: str | None = None,
         seed: int | None = None,
+        account_count: int | None = None,
         event_count: int | None = None,
+        start_time: dt.datetime | str | None = None,
     ) -> LoadedSnapshot:
         from stratum_simulation.scenarios import generate_scenario
 
         effective_scenario = self._scenario_id if scenario_id is None else scenario_id
         effective_seed = self._seed if seed is None else seed
+        effective_account_count = self._account_count if account_count is None else account_count
         effective_event_count = self._event_count if event_count is None else event_count
+        if start_time is None:
+            effective_start_time = self._start_time
+        elif isinstance(start_time, str):
+            effective_start_time = dt.datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+        else:
+            effective_start_time = start_time
 
         # Intentionally discard GroundTruth (_truth) for strict truth-label isolation.
         txs, _truth = generate_scenario(
             effective_scenario,
             dataset_id=dataset_id,
             seed=effective_seed,
-            account_count=self._account_count,
+            account_count=effective_account_count,
             event_count=effective_event_count,
-            start_time=self._start_time,
+            start_time=effective_start_time,
             currency=self._currency,
         )
         batch = [_to_tx_dict(tx, dataset_id=dataset_id) for tx in txs]
