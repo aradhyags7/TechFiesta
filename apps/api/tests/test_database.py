@@ -24,6 +24,9 @@ def repo() -> LineageRepository:
         "003_event_log_and_generations",
         "004_transactions",
         "005_afce_allocations",
+        "006_intelligence_artifacts",
+        "007_emergence_timestamps",
+        "008_transaction_snapshot_id",
     ]
     # Idempotent re-run
     assert apply_migrations(conn) == []

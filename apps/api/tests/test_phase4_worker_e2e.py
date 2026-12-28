@@ -22,9 +22,30 @@ class _RecordingML:
         self.seen_batches: list[list[dict[str, object]]] = []
 
     def infer(self, snapshot, *, run_id: str, max_forward_gap_seconds: int = 600):
+        from types import SimpleNamespace
+
+        batch = list(snapshot.payload["batch"])
         self.seen_payload_keys.append(set(snapshot.payload.keys()))
-        self.seen_batches.append(list(snapshot.payload["batch"]))
-        return {"run_id": run_id, "risk_scores": []}
+        self.seen_batches.append(batch)
+        seed_tx_ids = [batch[0]["transaction_id"]] if batch else []
+        account_ids = (
+            sorted({batch[0]["source_account_id"], batch[0]["destination_account_id"]})
+            if batch
+            else []
+        )
+        candidate = SimpleNamespace(
+            ring=SimpleNamespace(
+                ring_id=f"ring-{snapshot.snapshot_id}",
+                snapshot_id=snapshot.snapshot_id,
+                account_ids=tuple(account_ids),
+                score=0.9,
+            ),
+            hints=SimpleNamespace(
+                has_supported_seed=bool(seed_tx_ids),
+                seed_transaction_ids=tuple(seed_tx_ids),
+            ),
+        )
+        return SimpleNamespace(run_id=run_id, risk_scores=(), candidates=(candidate,))
 
 
 class _StubAFCE:
