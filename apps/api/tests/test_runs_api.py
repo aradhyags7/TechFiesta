@@ -239,15 +239,68 @@ class RunsAPITests(unittest.TestCase):
 
         res1 = self.router.get_run(run_id=r1["run_id"])[1]
         self.assertEqual(res1["status"], "completed")
+        self.assertEqual(
+            set(res1["result"].keys()),
+            {"schema_version", "scenario_id", "dataset_id", "event_count", "synthetic"},
+        )
+        self.assertEqual(res1["result"]["schema_version"], "1.0.0")
         self.assertEqual(res1["result"]["scenario_id"], "fan-in")
-        self.assertEqual(res1["result"]["requested_event_count"], 5)
-        self.assertEqual(res1["result"]["persisted_transaction_count"], 5)
+        self.assertEqual(res1["result"]["dataset_id"], "sim-live-demo")
+        self.assertEqual(res1["result"]["event_count"], 5)
         self.assertTrue(res1["result"]["synthetic"])
+        self.assertEqual(res1["configuration"]["seed"], 1)
+        self.assertEqual(res1["configuration"]["requested_event_count"], 5)
+        self.assertEqual(res1["configuration"]["currency"], "USD")
         self.assertNotIn("error", res1)
 
         res2 = self.router.get_run(run_id=r2["run_id"])[1]
         self.assertEqual(res2["status"], "completed")
         self.assertNotIn("result", res2)
+        self.assertNotIn("configuration", res2)
+
+    def test_twelve_and_twenty_event_runs_share_dataset_without_collision(self) -> None:
+        from stratum_api.database.repositories.read_queries import ReadQueryRepository
+        from stratum_worker.pipeline.simulation_loader import SimulationDatasetLoader
+
+        loader = SimulationDatasetLoader(scenario_id="fan-in", seed=10, account_count=10, event_count=12)
+        s12 = loader.load(dataset_id="sim-live-demo", dataset_version="v1", snapshot_id="snap-12", event_count=12)
+        s20 = loader.load(dataset_id="sim-live-demo", dataset_version="v1", snapshot_id="snap-20", event_count=20)
+
+        with self.conn:
+            self.conn.execute("INSERT OR IGNORE INTO datasets (dataset_id, created_at) VALUES ('sim-live-demo', '2026-01-01T00:00:00Z')")
+            for snap in (s12, s20):
+                for tx in snap.payload["batch"]:
+                    self.conn.execute(
+                        "INSERT OR IGNORE INTO transactions "
+                        "(dataset_id, snapshot_id, transaction_id, source_account_id, destination_account_id, "
+                        "amount_minor, currency, timestamp, channel, schema_version) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1.0.0')",
+                        (
+                            tx["dataset_id"],
+                            snap.snapshot_id,
+                            tx["transaction_id"],
+                            tx["source_account_id"],
+                            tx["destination_account_id"],
+                            tx["amount_minor"],
+                            tx["currency"],
+                            tx["timestamp"],
+                            tx.get("channel") or "sim",
+                        ),
+                    )
+
+        total = self.conn.execute(
+            "SELECT COUNT(*) FROM transactions WHERE dataset_id = 'sim-live-demo'"
+        ).fetchone()[0]
+        self.assertEqual(total, 32)
+
+        repo = ReadQueryRepository(self.conn)
+        r12 = repo.list_snapshot_transactions(dataset_id="sim-live-demo", snapshot_id="snap-12", as_of="2099-01-01T00:00:00Z")
+        r20 = repo.list_snapshot_transactions(dataset_id="sim-live-demo", snapshot_id="snap-20", as_of="2099-01-01T00:00:00Z")
+        self.assertEqual(len(r12), 12)
+        self.assertEqual(len(r20), 20)
+        ids12 = {r["transaction_id"] for r in r12}
+        ids20 = {r["transaction_id"] for r in r20}
+        self.assertTrue(ids12.isdisjoint(ids20))
 
 
 if __name__ == "__main__":

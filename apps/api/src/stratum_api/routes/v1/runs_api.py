@@ -433,19 +433,23 @@ class RunsAPIRouter:
                     and isinstance(persisted_count, int)
                     and persisted_count >= 0
                 ):
-                    result_payload: dict[str, Any] = {
+                    payload["result"] = {
                         "schema_version": "1.0.0",
-                        "dataset_id": str(run_row[1]),
                         "scenario_id": cfg["scenario_id"],
-                        "currency": str(run_row[3]),
+                        "dataset_id": str(run_row[1]),
+                        "event_count": persisted_count,
                         "synthetic": True,
-                        "persisted_transaction_count": persisted_count,
                     }
+                    run_config: dict[str, Any] = {
+                        "currency": str(run_row[3]),
+                    }
+                    if not isinstance(cfg.get("seed"), bool) and isinstance(cfg.get("seed"), int):
+                        run_config["seed"] = cfg["seed"]
                     if not isinstance(cfg.get("event_count"), bool) and isinstance(cfg.get("event_count"), int):
-                        result_payload["requested_event_count"] = cfg["event_count"]
+                        run_config["requested_event_count"] = cfg["event_count"]
                     if not isinstance(cfg.get("account_count"), bool) and isinstance(cfg.get("account_count"), int):
-                        result_payload["account_count"] = cfg["account_count"]
+                        run_config["account_count"] = cfg["account_count"]
                     if isinstance(cfg.get("start_time"), str):
-                        result_payload["start_time"] = cfg["start_time"]
-                    payload["result"] = result_payload
+                        run_config["start_time"] = cfg["start_time"]
+                    payload["configuration"] = run_config
         return 200, payload
