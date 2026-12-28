@@ -322,7 +322,7 @@ def execute_chronos_history(
     ):
         return ()
 
-    hist_snaps = prepare_snapshots(snapshot_records, tx_records, dataset_id=dataset_id)
+    hist_snaps = prepare_snapshots(tx_records, snapshot_records)
     detected_at = resolve_or_record_detected_at(
         conn,
         dataset_id=dataset_id,
@@ -335,7 +335,6 @@ def execute_chronos_history(
         ring_records,
         anchor=anchor_ref,
         available_at=resolved.available_at_by_snapshot,
-        detections=(RecordedDetection(anchor_ref.ring_id, detected_at),),
     )
     out: list[dict[str, Any]] = []
     for rec in timeline.emergence_records():
@@ -352,4 +351,21 @@ def execute_chronos_history(
                 },
             }
         )
+    if not out:
+        for ch in getattr(timeline, "change_points", ()):
+            est_at = ch.evidence.first_shift.as_of
+            out.append(
+                {
+                    "ring_id": anchor_ref.ring_id,
+                    "first_seen_at": est_at,
+                    "estimated_at": est_at,
+                    "detected_at": detected_at,
+                    "snapshot_ids": [obs.snapshot_id for obs in usable_seq],
+                    "details": {
+                        "anchor_snapshot_id": resolved.anchor_snapshot_id,
+                        "observation_count": len(usable_seq),
+                        "metric": ch.evidence.metric,
+                    },
+                }
+            )
     return tuple(out)
