@@ -360,12 +360,13 @@ class SQLiteLineagePersistenceAdapter(LineagePersistenceAdapter):
                     self._conn.execute(
                         """
                         INSERT OR IGNORE INTO transactions
-                            (dataset_id, transaction_id, source_account_id, destination_account_id,
+                            (dataset_id, snapshot_id, transaction_id, source_account_id, destination_account_id,
                              amount_minor, currency, timestamp, channel, schema_version)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             tx_row["dataset_id"],
+                            snap,
                             tx_row["transaction_id"],
                             tx_row["source_account_id"],
                             tx_row["destination_account_id"],
