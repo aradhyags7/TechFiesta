@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "intelligence/bystander-assessment",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.1.0"
+    },
+    "account_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "exposure_minor": {
+      "description": "Sum of AFCE allocations attributed to incoming transfers to this account, excluding self-transfers, for the assessment's run and currency in minor units.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "review_required": {
+      "const": true
+    },
+    "outlook": {
+      "enum": [
+        "possible_bystander",
+        "possible_participant",
+        "uncertain"
+      ]
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "counterparty_attribution",
+              "payers_outside_flow",
+              "historical_receipts",
+              "attributed_inflow",
+              "recurring_receipts",
+              "verified_rapid_forwarding",
+              "later_payments",
+              "spectra_role",
+              "high_exposure_rapid_forwarding",
+              "high_exposure_repeated_attribution",
+              "low_exposure_established_receipts"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "uncertainties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "incomplete_reconstruction",
+              "no_observed_inflow",
+              "conflicting_participation_and_receipts",
+              "insufficient_evidence",
+              "sparse_receipt_history",
+              "forwarding_unknown",
+              "conflicting_roles",
+              "unknown_role"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "account_id",
+    "run_id",
+    "evidence_ids",
+    "exposure_minor",
+    "currency",
+    "review_required"
+  ],
+  "additionalProperties": false
+}

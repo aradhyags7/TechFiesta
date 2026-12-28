@@ -1,5 +1,11 @@
 # Contract history
 
+## 1.1.0 proposal for Genome and Aegis (H-011, H-014)
+
+- `intelligence/fingerprint` adds optional descriptor metadata with nullable raw measurements, plus optional `dataset_id`, `run_id`, `currency`, `budget_exhausted`, and `as_of`.
+- `intelligence/bystander-assessment` adds optional `outlook`, `reasons`, and `uncertainties`, enumerates the producer's indicator codes, and defines `exposure_minor`.
+- The `1.0.0` schemas stay available. Serving `1.1.0` requires coordination between the producer and consumers.
+
 ## 1.0.0 draft
 
 Initial proposed wire schemas and synthetic examples. No runtime compatibility claims.
