@@ -580,6 +580,39 @@ class ReadQueryRepository:
             "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
 
+    def list_snapshot_transactions(
+        self, *, dataset_id: str, snapshot_id: str, as_of: str
+    ) -> list[dict[str, Any]]:
+        """Return persisted synthetic transactions belonging strictly to one snapshot.
+
+        Legacy rows with ``snapshot_id IS NULL`` are intentionally excluded.
+        """
+        rows = self._conn.execute(
+            "SELECT dataset_id, snapshot_id, transaction_id, source_account_id, "
+            "destination_account_id, amount_minor, currency, timestamp, channel "
+            "FROM transactions "
+            "WHERE dataset_id = ? AND snapshot_id = ? AND timestamp <= ? "
+            "ORDER BY timestamp ASC, transaction_id ASC",
+            (dataset_id, snapshot_id, as_of),
+        ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            item: dict[str, Any] = {
+                "schema_version": "1.0.0",
+                "dataset_id": r["dataset_id"],
+                "snapshot_id": r["snapshot_id"],
+                "transaction_id": r["transaction_id"],
+                "source_account_id": r["source_account_id"],
+                "destination_account_id": r["destination_account_id"],
+                "amount_minor": int(r["amount_minor"]),
+                "currency": r["currency"],
+                "timestamp": r["timestamp"],
+            }
+            if r["channel"] is not None:
+                item["channel"] = r["channel"]
+            out.append(item)
+        return out
+
     def list_transactions(
         self,
         *,

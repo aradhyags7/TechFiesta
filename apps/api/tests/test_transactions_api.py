@@ -123,6 +123,40 @@ class TransactionsAPITests(unittest.TestCase):
         self.assertEqual(body["items"], [])
         self.assertIsNone(body["next_cursor"])
 
+    def test_list_snapshot_transactions_isolation_and_legacy_exclusion(self) -> None:
+        with self.conn:
+            self.conn.execute("INSERT OR IGNORE INTO datasets (dataset_id, created_at) VALUES ('sim-live-demo', '2026-01-01T00:00:00Z')")
+            # Snapshot A transactions (one after cutoff)
+            self.conn.execute(
+                "INSERT INTO transactions (dataset_id, snapshot_id, transaction_id, source_account_id, destination_account_id, amount_minor, currency, timestamp, channel, schema_version) "
+                "VALUES ('sim-live-demo', 'snap-a', 'snap-a-tx-1', 'A', 'B', 100, 'USD', '2026-01-21T00:01:00Z', 'sim', '1.0.0')"
+            )
+            self.conn.execute(
+                "INSERT INTO transactions (dataset_id, snapshot_id, transaction_id, source_account_id, destination_account_id, amount_minor, currency, timestamp, channel, schema_version) "
+                "VALUES ('sim-live-demo', 'snap-a', 'snap-a-tx-2', 'B', 'C', 200, 'USD', '2026-01-21T00:05:00Z', 'sim', '1.0.0')"
+            )
+            # Snapshot B transaction
+            self.conn.execute(
+                "INSERT INTO transactions (dataset_id, snapshot_id, transaction_id, source_account_id, destination_account_id, amount_minor, currency, timestamp, channel, schema_version) "
+                "VALUES ('sim-live-demo', 'snap-b', 'snap-b-tx-1', 'X', 'Y', 300, 'USD', '2026-01-21T00:01:00Z', 'sim', '1.0.0')"
+            )
+            # Legacy NULL snapshot_id transaction
+            self.conn.execute(
+                "INSERT INTO transactions (dataset_id, snapshot_id, transaction_id, source_account_id, destination_account_id, amount_minor, currency, timestamp, channel, schema_version) "
+                "VALUES ('sim-live-demo', NULL, 'legacy-tx-1', 'L1', 'L2', 400, 'USD', '2026-01-21T00:00:00Z', 'sim', '1.0.0')"
+            )
+
+        rows_a = self.router._repo.list_snapshot_transactions(
+            dataset_id="sim-live-demo", snapshot_id="snap-a", as_of="2026-01-21T00:03:00Z"
+        )
+        rows_b = self.router._repo.list_snapshot_transactions(
+            dataset_id="sim-live-demo", snapshot_id="snap-b", as_of="2026-01-21T00:03:00Z"
+        )
+        self.assertEqual([r["transaction_id"] for r in rows_a], ["snap-a-tx-1"])
+        self.assertEqual(rows_a[0]["snapshot_id"], "snap-a")
+        self.assertEqual([r["transaction_id"] for r in rows_b], ["snap-b-tx-1"])
+        self.assertEqual(rows_b[0]["snapshot_id"], "snap-b")
+
 
 if __name__ == "__main__":
     unittest.main()
