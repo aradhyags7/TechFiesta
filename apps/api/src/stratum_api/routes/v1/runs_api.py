@@ -278,10 +278,11 @@ class RunsAPIRouter:
             return _error(404, "not_found", f"Run '{run_id}' not found")
 
         job_row = self._conn.execute(
-            "SELECT state, error_message FROM worker_jobs WHERE job_id = ?", (run_id,)
+            "SELECT state, error_message, request_json FROM worker_jobs WHERE job_id = ?", (run_id,)
         ).fetchone()
         status = _STATE_MAP.get(job_row[0], str(run_row[4])) if job_row else str(run_row[4])
         error_msg = job_row[1] if job_row and len(job_row) > 1 else None
+        raw_req = job_row[2] if job_row and len(job_row) > 2 else None
 
         case_row = self._conn.execute(
             "SELECT case_id FROM case_runs WHERE run_id = ? LIMIT 1", (run_id,)
@@ -303,4 +304,40 @@ class RunsAPIRouter:
                 "message": _safe_error_message(error_msg),
                 "request_id": _req_id(),
             }
+        elif status == "completed" and raw_req:
+            result_row = self._conn.execute(
+                "SELECT result_json FROM worker_results WHERE job_id = ? LIMIT 1",
+                (run_id,),
+            ).fetchone()
+            if result_row and result_row[0]:
+                try:
+                    req_obj = json.loads(raw_req)
+                    res_obj = json.loads(result_row[0])
+                except (TypeError, json.JSONDecodeError):
+                    req_obj, res_obj = {}, {}
+                cfg = req_obj.get("configuration") if isinstance(req_obj, dict) else None
+                meta = res_obj.get("execution_metadata") if isinstance(res_obj, dict) else None
+                persisted_count = meta.get("persisted_transaction_count") if isinstance(meta, dict) else None
+                if (
+                    isinstance(cfg, dict)
+                    and isinstance(cfg.get("scenario_id"), str)
+                    and not isinstance(persisted_count, bool)
+                    and isinstance(persisted_count, int)
+                    and persisted_count >= 0
+                ):
+                    result_payload: dict[str, Any] = {
+                        "schema_version": "1.0.0",
+                        "dataset_id": str(run_row[1]),
+                        "scenario_id": cfg["scenario_id"],
+                        "currency": str(run_row[3]),
+                        "synthetic": True,
+                        "persisted_transaction_count": persisted_count,
+                    }
+                    if not isinstance(cfg.get("event_count"), bool) and isinstance(cfg.get("event_count"), int):
+                        result_payload["requested_event_count"] = cfg["event_count"]
+                    if not isinstance(cfg.get("account_count"), bool) and isinstance(cfg.get("account_count"), int):
+                        result_payload["account_count"] = cfg["account_count"]
+                    if isinstance(cfg.get("start_time"), str):
+                        result_payload["start_time"] = cfg["start_time"]
+                    payload["result"] = result_payload
         return 200, payload

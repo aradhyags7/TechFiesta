@@ -203,6 +203,52 @@ class RunsAPITests(unittest.TestCase):
         self.assertEqual(st_conflict, 409)
         self.assertEqual(body_conflict["code"], "conflict")
 
+    def test_completed_simulation_includes_exact_per_run_result(self) -> None:
+        import json
+
+        hdrs = {"x-test-reviewer-id": "rev-1"}
+        _, r1 = self.router.create_run(
+            body={"dataset_id": "sim-live-demo", "scenario_id": "fan-in", "event_count": 5, "seed": 1},
+            headers=hdrs,
+        )
+        _, r2 = self.router.create_run(
+            body={"dataset_id": "sim-live-demo", "scenario_id": "fan-out", "event_count": 7, "seed": 2},
+            headers=hdrs,
+        )
+        # Queued omits both result and error
+        q1 = self.router.get_run(run_id=r1["run_id"])[1]
+        self.assertNotIn("result", q1)
+        self.assertNotIn("error", q1)
+
+        with self.conn:
+            self.conn.execute("UPDATE worker_jobs SET state = 'succeeded' WHERE job_id = ?", (r1["run_id"],))
+            self.conn.execute(
+                "INSERT INTO worker_results (result_ref, job_id, run_id, dataset_id, dataset_version, snapshot_id, result_json, created_at) "
+                "VALUES (?, ?, ?, ?, 'v1', ?, ?, '2026-12-28T00:00:00Z')",
+                (
+                    f"sqlite://runs/{r1['run_id']}",
+                    r1["run_id"],
+                    r1["run_id"],
+                    r1["dataset_id"],
+                    r1["snapshot_id"],
+                    json.dumps({"execution_metadata": {"persisted_transaction_count": 5}}),
+                ),
+            )
+            # r2 succeeded WITHOUT count metadata -> must not fabricate result
+            self.conn.execute("UPDATE worker_jobs SET state = 'succeeded' WHERE job_id = ?", (r2["run_id"],))
+
+        res1 = self.router.get_run(run_id=r1["run_id"])[1]
+        self.assertEqual(res1["status"], "completed")
+        self.assertEqual(res1["result"]["scenario_id"], "fan-in")
+        self.assertEqual(res1["result"]["requested_event_count"], 5)
+        self.assertEqual(res1["result"]["persisted_transaction_count"], 5)
+        self.assertTrue(res1["result"]["synthetic"])
+        self.assertNotIn("error", res1)
+
+        res2 = self.router.get_run(run_id=r2["run_id"])[1]
+        self.assertEqual(res2["status"], "completed")
+        self.assertNotIn("result", res2)
+
 
 if __name__ == "__main__":
     unittest.main()
