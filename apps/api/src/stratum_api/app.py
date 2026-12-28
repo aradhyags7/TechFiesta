@@ -93,6 +93,11 @@ def create_wsgi_app(
         parts = [p for p in path.split("/") if p]
         if method == "POST" and path in ("/api/v1/runs", "/api/v1/simulations"):
             length = int(environ.get("CONTENT_LENGTH") or 0)
+            if length > 65536:
+                return _finish(
+                    413,
+                    {"schema_version": "1.0.0", "code": "payload_too_large", "message": "Request body exceeds 64 KB limit", "request_id": _req_id()},
+                )
             raw = environ["wsgi.input"].read(length) if length > 0 else b"{}"
             try:
                 body = json.loads(raw.decode("utf-8"))

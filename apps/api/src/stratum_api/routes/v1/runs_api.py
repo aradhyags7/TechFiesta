@@ -65,6 +65,105 @@ def _header(headers: Mapping[str, str], name: str) -> str | None:
     return None
 
 
+def _parse_utc(ts: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+
+def _validate_chronos_history(
+    conn: sqlite3.Connection,
+    dataset_id: str,
+    raw: Any,
+) -> tuple[dict[str, Any] | None, tuple[int, dict[str, Any]] | None]:
+    if not isinstance(raw, dict):
+        return None, _error(400, "invalid_request", "Field 'chronos_history' must be a JSON object")
+    if set(raw.keys()) != {"anchor", "snapshots"}:
+        return None, _error(
+            400,
+            "invalid_request",
+            "Field 'chronos_history' must contain exactly 'anchor' and 'snapshots' (references only)",
+        )
+    anchor = raw["anchor"]
+    if not isinstance(anchor, dict) or set(anchor.keys()) != {"snapshot_id", "ring_id"}:
+        return None, _error(400, "invalid_request", "chronos_history.anchor must contain exactly 'snapshot_id' and 'ring_id'")
+    anchor_snap = anchor["snapshot_id"]
+    anchor_ring = anchor["ring_id"]
+    if not isinstance(anchor_snap, str) or not anchor_snap.strip() or not isinstance(anchor_ring, str) or not anchor_ring.strip():
+        return None, _error(400, "invalid_request", "chronos_history.anchor IDs must be non-empty strings")
+    anchor_snap, anchor_ring = anchor_snap.strip(), anchor_ring.strip()
+
+    snaps = raw["snapshots"]
+    if not isinstance(snaps, list) or len(snaps) < 6 or len(snaps) > 90:
+        return None, _error(400, "invalid_request", "chronos_history.snapshots must contain between 6 and 90 references")
+
+    seen: set[str] = set()
+    normalized_snaps: list[dict[str, Any]] = []
+    as_of_times: list[dt.datetime] = []
+    for entry in snaps:
+        if not isinstance(entry, dict) or not set(entry.keys()).issubset({"snapshot_id", "source_run_id"}):
+            return None, _error(
+                400,
+                "invalid_request",
+                "Each chronos_history.snapshots entry may contain only 'snapshot_id' and optional 'source_run_id'",
+            )
+        sid = entry.get("snapshot_id")
+        if not isinstance(sid, str) or not sid.strip():
+            return None, _error(400, "invalid_request", "Each chronos_history snapshot_id must be a non-empty string")
+        sid = sid.strip()
+        if sid in seen:
+            return None, _error(400, "invalid_request", f"Duplicate snapshot_id '{sid}' in chronos_history")
+        seen.add(sid)
+
+        snap_row = conn.execute(
+            "SELECT as_of FROM snapshots WHERE dataset_id = ? AND snapshot_id = ? LIMIT 1",
+            (dataset_id, sid),
+        ).fetchone()
+        if snap_row is None:
+            return None, _error(400, "invalid_request", f"Snapshot '{sid}' not found in dataset '{dataset_id}'")
+        try:
+            as_of_dt = _parse_utc(str(snap_row[0]))
+        except ValueError:
+            return None, _error(400, "invalid_request", f"Snapshot '{sid}' has an invalid stored as_of timestamp")
+        if as_of_times and (as_of_dt - as_of_times[-1]).total_seconds() != 86400:
+            return None, _error(
+                400,
+                "invalid_request",
+                "chronos_history.snapshots must be strictly oldest-first with exactly 1 day between consecutive snapshots",
+            )
+        as_of_times.append(as_of_dt)
+
+        norm_entry: dict[str, Any] = {"snapshot_id": sid}
+        src_run = entry.get("source_run_id")
+        if src_run is not None:
+            if not isinstance(src_run, str) or not src_run.strip():
+                return None, _error(400, "invalid_request", "source_run_id must be a non-empty string when provided")
+            src_run = src_run.strip()
+            run_row = conn.execute(
+                "SELECT 1 FROM investigation_runs WHERE run_id = ? AND dataset_id = ? AND snapshot_id = ? LIMIT 1",
+                (src_run, dataset_id, sid),
+            ).fetchone()
+            if run_row is None:
+                return None, _error(
+                    400,
+                    "invalid_request",
+                    f"source_run_id '{src_run}' does not belong to dataset '{dataset_id}' and snapshot '{sid}'",
+                )
+            norm_entry["source_run_id"] = src_run
+        normalized_snaps.append(norm_entry)
+
+    ring_row = conn.execute(
+        "SELECT 1 FROM candidate_rings WHERE dataset_id = ? AND snapshot_id = ? AND ring_id = ? LIMIT 1",
+        (dataset_id, anchor_snap, anchor_ring),
+    ).fetchone()
+    if ring_row is None:
+        return None, _error(
+            400,
+            "invalid_request",
+            f"Anchor ring '{anchor_ring}' not found in dataset '{dataset_id}' and snapshot '{anchor_snap}'",
+        )
+
+    return {"anchor": {"snapshot_id": anchor_snap, "ring_id": anchor_ring}, "snapshots": normalized_snaps}, None
+
+
 def _safe_error_message(raw: str | None) -> str:
     """Return a single-line human-readable error message without tracebacks or paths."""
     if not raw or not raw.strip():
@@ -146,6 +245,12 @@ class RunsAPIRouter:
         effective_account_count = account_count if account_count is not None else _DEFAULT_SIM_ACCOUNT_COUNT
         effective_start_time = start_time if start_time is not None else _DEFAULT_SIM_START_TIME
 
+        chronos_history: dict[str, Any] | None = None
+        if "chronos_history" in body and body["chronos_history"] is not None:
+            chronos_history, ch_err = _validate_chronos_history(self._conn, dataset_id, body["chronos_history"])
+            if ch_err is not None:
+                return ch_err
+
         window = body.get("window")
         if window is not None and not isinstance(window, dict):
             return _error(400, "invalid_request", "Field 'window' must be a JSON object when provided")
@@ -165,6 +270,8 @@ class RunsAPIRouter:
             "start_time": effective_start_time,
             "window": window,
         }
+        if chronos_history is not None:
+            normalized["chronos_history"] = chronos_history
         canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"))
         payload_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest().upper()
 
@@ -246,6 +353,7 @@ class RunsAPIRouter:
                                 "account_count": effective_account_count,
                                 "start_time": effective_start_time,
                                 "window": window,
+                                **({"chronos_history": chronos_history} if chronos_history is not None else {}),
                             },
                         },
                         sort_keys=True,
