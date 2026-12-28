@@ -144,19 +144,34 @@ class StratumIntelligenceAdapter(IntelligenceAdapter):
             raw_fp = describe_fingerprint(
                 spectra_result, currency=snapshot.currency, run_id=afce_output.run_id
             )
+            raw_values: list[int | float | None] = []
+            for item in raw_fp.descriptors:
+                if isinstance(item, (list, tuple)) and len(item) == 2:
+                    raw_val = item[1]
+                else:
+                    raw_val = item
+                if raw_val is None:
+                    raw_values.append(None)
+                elif isinstance(raw_val, bool):
+                    raw_values.append(None)
+                elif isinstance(raw_val, (int, float)):
+                    raw_values.append(raw_val)
+                else:
+                    raw_values.append(None)
+
             desc_meta = [
                 {
                     "name": spec.name,
                     "unit": spec.unit,
                     "min": spec.minimum,
                     "max": spec.maximum,
+                    "value": val,
                 }
-                for spec in DESCRIPTORS
+                for spec, val in zip(DESCRIPTORS, raw_values)
             ]
             fp_vector = [
-                float(item[1]) if isinstance(item, (list, tuple)) and len(item) == 2 and item[1] is not None
-                else (0.0 if item is None or isinstance(item, (list, tuple)) else float(item))
-                for item in raw_fp.descriptors
+                0.0 if val is None else float(val)
+                for val in raw_values
             ]
             fingerprints.append(
                 {
