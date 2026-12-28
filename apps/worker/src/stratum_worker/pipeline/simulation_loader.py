@@ -93,7 +93,11 @@ class SimulationDatasetLoader(DatasetLoader):
             start_time=effective_start_time,
             currency=self._currency,
         )
-        batch = [_to_tx_dict(tx, dataset_id=dataset_id) for tx in txs]
+        batch = []
+        for tx in txs:
+            item = _to_tx_dict(tx, dataset_id=dataset_id)
+            item["transaction_id"] = f"{snapshot_id}-{item['transaction_id']}"
+            batch.append(item)
         account_ids = sorted(
             {tx["source_account_id"] for tx in batch}
             | {tx["destination_account_id"] for tx in batch}

@@ -32,6 +32,10 @@ class SimulationDatasetLoaderTests(unittest.TestCase):
         )
         self.assertGreater(len(s1.payload["batch"]), 0)
         self.assertNotEqual(s1.payload["batch"], s2.payload["batch"])
+        # Distinct snapshots sharing a dataset must have disjoint transaction IDs.
+        ids1 = {tx["transaction_id"] for tx in s1.payload["batch"]}
+        ids2 = {tx["transaction_id"] for tx in s2.payload["batch"]}
+        self.assertTrue(ids1.isdisjoint(ids2))
 
         # Same seed is reproducible.
         s1_again = l1.load(dataset_id="ds-live", dataset_version="v1", snapshot_id="snap-1")
