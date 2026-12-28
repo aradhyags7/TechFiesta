@@ -372,6 +372,14 @@ class PipelineInvestigationRunner(InvestigationRunner):
             except Exception as exc:
                 raise PersistenceError(f"Event publication failed after persistence: {exc}") from exc
 
+        execution_metadata: dict[str, Any] = {
+            "currency": snapshot.currency,
+            "afce_evidence_count": len(afce_output.afce_evidence),
+            "identifier_associations_count": len(afce_output.identifier_associations),
+        }
+        if isinstance(snapshot.payload, dict) and isinstance(snapshot.payload.get("batch"), list):
+            execution_metadata["persisted_transaction_count"] = len(snapshot.payload["batch"])
+
         return InvestigationResult(
             job_id=request.job_id,
             run_id=run_id,
@@ -379,9 +387,5 @@ class PipelineInvestigationRunner(InvestigationRunner):
             dataset_version=snapshot.dataset_version,
             snapshot_id=snapshot.snapshot_id,
             artifact_refs=artifact_refs,
-            execution_metadata={
-                "currency": snapshot.currency,
-                "afce_evidence_count": len(afce_output.afce_evidence),
-                "identifier_associations_count": len(afce_output.identifier_associations),
-            },
+            execution_metadata=execution_metadata,
         )
