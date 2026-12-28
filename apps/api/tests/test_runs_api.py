@@ -145,6 +145,64 @@ class RunsAPITests(unittest.TestCase):
         self.assertNotIn("secret.py", failed["error"]["message"])
         self.assertTrue(failed["error"]["request_id"].startswith("req-"))
 
+    def test_simulation_scenario_and_numeric_validation(self) -> None:
+        hdrs = {"x-test-reviewer-id": "rev-1"}
+        # Unknown scenario -> 400
+        st, _ = self.router.create_run(
+            body={"dataset_id": "sim-live-demo", "scenario_id": "bogus-scenario", "event_count": 10},
+            headers=hdrs,
+        )
+        self.assertEqual(st, 400)
+
+        # Negative seed -> 400
+        st, _ = self.router.create_run(
+            body={"dataset_id": "sim-live-demo", "seed": -1},
+            headers=hdrs,
+        )
+        self.assertEqual(st, 400)
+
+        # Boolean seed / event_count -> 400
+        for bad in ({"seed": True}, {"event_count": False}):
+            st, _ = self.router.create_run(body={"dataset_id": "sim-live-demo", **bad}, headers=hdrs)
+            self.assertEqual(st, 400)
+
+        # Confirmed per-scenario minimums
+        mins = {
+            "fan-in": 3,
+            "fan-out": 3,
+            "circular-network": 3,
+            "merchant-exposure": 3,
+            "multi-layer-chain": 4,
+            "gather-scatter": 5,
+            "connected-networks": 5,
+            "scatter-gather": 6,
+            "gradual-emergence": 9,
+        }
+        for scenario, min_count in mins.items():
+            st_low, _ = self.router.create_run(
+                body={"dataset_id": "sim-live-demo", "scenario_id": scenario, "event_count": min_count - 1},
+                headers=hdrs,
+            )
+            self.assertEqual(st_low, 400, f"{scenario} should reject event_count={min_count - 1}")
+            st_ok, _ = self.router.create_run(
+                body={"dataset_id": "sim-live-demo", "scenario_id": scenario, "event_count": min_count},
+                headers=hdrs,
+            )
+            self.assertEqual(st_ok, 202, f"{scenario} should accept event_count={min_count}")
+
+        # Idempotency conflict when scenario_id/event_count changes
+        st1, _ = self.router.create_run(
+            body={"dataset_id": "sim-live-demo", "scenario_id": "fan-in", "event_count": 5, "seed": 1, "idempotency_key": "sim-val-k1"},
+            headers=hdrs,
+        )
+        self.assertEqual(st1, 202)
+        st_conflict, body_conflict = self.router.create_run(
+            body={"dataset_id": "sim-live-demo", "scenario_id": "fan-out", "event_count": 5, "seed": 1, "idempotency_key": "sim-val-k1"},
+            headers=hdrs,
+        )
+        self.assertEqual(st_conflict, 409)
+        self.assertEqual(body_conflict["code"], "conflict")
+
 
 if __name__ == "__main__":
     unittest.main()

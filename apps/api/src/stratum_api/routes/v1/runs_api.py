@@ -18,6 +18,21 @@ _STATE_MAP: dict[str, str] = {
     "failed": "failed",
 }
 
+# Confirmed H-013 minimum event counts per scenario.
+# 'normal' keeps the current safe >= 1 check pending confirmation of 0-event handling.
+_SCENARIO_MIN_EVENTS: dict[str, int] = {
+    "normal": 1,
+    "fan-in": 3,
+    "fan-out": 3,
+    "circular-network": 3,
+    "merchant-exposure": 3,
+    "multi-layer-chain": 4,
+    "gather-scatter": 5,
+    "connected-networks": 5,
+    "scatter-gather": 6,
+    "gradual-emergence": 9,
+}
+
 
 def _utc_now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -82,18 +97,33 @@ class RunsAPIRouter:
             return _error(400, "invalid_request", "Field 'currency' must be a 3-letter uppercase ISO-4217 code")
 
         seed = body.get("seed")
-        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
-            return _error(400, "invalid_request", "Field 'seed' must be an integer when provided")
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int) or seed < 0):
+            return _error(400, "invalid_request", "Field 'seed' must be a non-negative integer when provided")
 
         scenario_id = body.get("scenario_id")
         if scenario_id is not None:
             if not isinstance(scenario_id, str) or not scenario_id.strip():
                 return _error(400, "invalid_request", "Field 'scenario_id' must be a non-empty string when provided")
             scenario_id = scenario_id.strip()
+            if scenario_id not in _SCENARIO_MIN_EVENTS:
+                return _error(
+                    400,
+                    "invalid_request",
+                    f"Unsupported scenario_id '{scenario_id}'. Supported: {sorted(_SCENARIO_MIN_EVENTS)}",
+                )
 
         event_count = body.get("event_count")
-        if event_count is not None and (isinstance(event_count, bool) or not isinstance(event_count, int) or event_count < 1):
-            return _error(400, "invalid_request", "Field 'event_count' must be a positive integer when provided")
+        if event_count is not None:
+            if isinstance(event_count, bool) or not isinstance(event_count, int) or event_count < 1:
+                return _error(400, "invalid_request", "Field 'event_count' must be a positive integer when provided")
+            if scenario_id is not None:
+                min_events = _SCENARIO_MIN_EVENTS[scenario_id]
+                if event_count < min_events:
+                    return _error(
+                        400,
+                        "invalid_request",
+                        f"Scenario '{scenario_id}' requires event_count >= {min_events}",
+                    )
 
         window = body.get("window")
         if window is not None and not isinstance(window, dict):
