@@ -199,10 +199,43 @@ describe("live source on the backend's real shapes", () => {
   });
 
   it("serves nothing from the fixture for routes the backend lacks", async () => {
-    for (const p of [src.getScenario(), src.listFlowAllocations("x"), src.listExplanations("x"), src.getEmergence("x"), src.listFingerprints(), src.getGroundTruth("x")]) {
+    for (const p of [src.getScenario(), src.listExplanations("x"), src.getGroundTruth("x")]) {
       expect(await reason(p)).toBe("not served by the API yet (awaiting Shrikar, H-018)");
     }
     expect(calls).toEqual([]);
+  });
+
+  it("asks the API for allocations, emergence and fingerprints, and gives its answer or its error, never the fixture", async () => {
+    // No route is mocked, so each answers 404.
+    for (const p of [src.listFlowAllocations("R-001"), src.getEmergence("SYN-C1"), src.listFingerprints()]) {
+      await expect(p).rejects.toMatchObject({ status: 404 });
+    }
+    expect(calls.map((c) => c.url.pathname)).toEqual(["/api/v1/allocations", "/api/v1/rings/SYN-C1/emergence", "/api/v1/fingerprints"]);
+    expect(calls[0]!.url.searchParams.get("run_id")).toBe("R-001");
+
+    for (const path of ["/api/v1/allocations", "/api/v1/rings/SYN-C1/emergence", "/api/v1/fingerprints"]) routes[path] = () => B.json(B.page([]));
+    expect(await src.listFlowAllocations("R-001")).toEqual([]);
+    expect(await src.getEmergence("SYN-C1")).toBeUndefined();
+    expect(await src.listFingerprints()).toEqual([]);
+  });
+
+  it("starts a simulation run and gives only what the API answered, with no simulation result", async () => {
+    const config = { schema_version: "1.0.0", scenario_id: "SCN-typed", seed: 7, event_count: 999 } as const;
+    routes["/api/v1/simulations"] = () => B.json(B.runStarted("run-1"), 202);
+    expect(await src.startSimulationRun(config)).toEqual(B.runStarted("run-1"));
+    expect(calls[0]!.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(config);
+
+    routes["/api/v1/simulations/run-1"] = () => B.json(B.runStatus("run-1", "running"));
+    expect(await src.getSimulationRun("run-1")).toMatchObject({ run_id: "run-1", status: "running" });
+    expect(await src.getSimulationRun("run-none")).toBeUndefined();
+
+    const asked = calls.length;
+    expect(await reason(src.submitSimulation(config))).toContain("serves no simulation/simulation-result");
+    expect(calls).toHaveLength(asked);
+
+    routes["/api/v1/simulations"] = () => B.json({ schema_version: "1.0.0", status: "queued" }, 202);
+    expect(await reason(src.startSimulationRun(config))).toContain("missing run_id, dataset_id");
   });
 
   it("fetches one bounded page of live transactions and validates against v1 schema", async () => {
@@ -443,5 +476,75 @@ describe("live run API client", () => {
         created_at: "2026-12-26T00:00:00Z",
       });
     await expect(getRunStatus("bad")).rejects.toBeInstanceOf(Unavailable);
+  });
+});
+
+describe("what main serves outside contracts/ (H-015, H-014, H-011, H-016, H-020)", () => {
+  const snap = () => B.json(B.page([B.snapshotRow("SYN-S1")]));
+
+  it("reads telemetry, and leaves out a latency the API did not measure", async () => {
+    routes["/api/v1/telemetry"] = () => B.json(B.telemetryRow());
+    expect(await src.getEngineTelemetry()).toEqual(B.telemetryRow());
+    expect("latency_ms_p50" in (await src.getEngineTelemetry())).toBe(false);
+    routes["/api/v1/telemetry"] = () => B.json({ ...B.telemetryRow(), events_sent: -1 });
+    expect(await reason(src.getEngineTelemetry())).toMatch(/invalid events_sent/);
+  });
+
+  it("keeps the descriptors of a fingerprint and drops the other extra fields", async () => {
+    routes["/api/v1/fingerprints"] = () => B.json(B.page([B.fingerprintRow("SYN-R1")]));
+    const [f] = await src.listFingerprints();
+    expect(f).toEqual({ schema_version: "1.0.0", ring_id: "SYN-R1", snapshot_id: "SYN-S1", descriptor_version: "genome-1", vector: [3, 0.33, 625, 1], descriptors: B.DESCRIPTORS });
+  });
+
+  it("never turns a value that is not a number into 0", async () => {
+    routes["/api/v1/fingerprints"] = () => B.json(B.page([B.fingerprintRow("SYN-R1"), B.fingerprintRow("SYN-R2", [3, null, 625, 1])]));
+    expect(await reason(src.listFingerprints())).toMatch(/^1 of 2 records invalid vector/);
+    routes["/api/v1/fingerprints"] = () => B.json(B.page([B.fingerprintRow("SYN-R1", undefined, [{ name: "account_count" }])]));
+    expect(await reason(src.listFingerprints())).toMatch(/invalid descriptors/);
+  });
+
+  it("reads coded reasons and the run context with the run", async () => {
+    routes["/api/v1/analysis/afce/SYN-RUN1"] = () =>
+      B.json({ ...B.afceWrapper("SYN-RUN1"), run_context: B.runContext, bystander_assessments: [B.bystanderRow("SYN-A1"), B.bystanderRow("SYN-A2", false)] });
+    const [a, b] = await src.listBystanderAssessments("SYN-RUN1");
+    expect(a).toEqual(B.bystanderRow("SYN-A1"));
+    expect(b!.reasons).toBeUndefined();
+    expect(await src.getAfceRunContext("SYN-RUN1")).toEqual(B.runContext);
+    routes["/api/v1/analysis/afce/SYN-RUN1"] = () => B.json({ ...B.afceWrapper("SYN-RUN1"), bystander_assessments: [{ ...B.bystanderRow("SYN-A1"), reasons: ["plain text"] }] });
+    expect(await reason(src.listBystanderAssessments("SYN-RUN1"))).toMatch(/invalid reasons/);
+    expect(await src.getAfceRunContext("SYN-RUN1")).toBeUndefined();
+  });
+
+  it("asks for accounts with the snapshot's dataset, a page at a time", async () => {
+    routes["/api/v1/snapshots"] = snap;
+    routes["/api/v1/accounts"] = (url) => B.json(url.searchParams.get("cursor") ? B.page([B.accountRow("SYN-A2")]) : B.page([B.accountRow("SYN-A1")], "SYN-A1"));
+    const first = await src.listAccounts("SYN-S1");
+    expect(first).toEqual({ items: [B.accountRow("SYN-A1")], nextCursor: "SYN-A1" });
+    expect((await src.listAccounts("SYN-S1", "SYN-A1")).nextCursor).toBeNull();
+    const q = calls.at(-1)!.url.searchParams;
+    expect([q.get("dataset_id"), q.get("snapshot_id"), q.get("cursor")]).toEqual(["SYN-D1", "SYN-S1", "SYN-A1"]);
+    expect(await reason(src.listAccounts("NOPE"))).toMatch(/snapshot NOPE is not in the API's snapshot list/);
+  });
+
+  it("reads one account, tells null from missing, and answers undefined for an unknown one", async () => {
+    routes["/api/v1/snapshots"] = snap;
+    routes["/api/v1/accounts/SYN-A1"] = () => B.json(B.accountDetail("SYN-A1"));
+    expect(await src.getAccount("SYN-A1", "SYN-S1")).toEqual(B.accountDetail("SYN-A1"));
+    const none = { ...B.accountDetail("SYN-A1"), risk_score: null, account_role: null };
+    routes["/api/v1/accounts/SYN-A1"] = () => B.json(none);
+    expect(await src.getAccount("SYN-A1", "SYN-S1")).toEqual(none);
+    const { risk_score: _dropped, ...without } = B.accountDetail("SYN-A1");
+    routes["/api/v1/accounts/SYN-A1"] = () => B.json(without);
+    expect(await reason(src.getAccount("SYN-A1", "SYN-S1"))).toMatch(/missing risk_score/);
+    expect(await src.getAccount("SYN-A9", "SYN-S1")).toBeUndefined();
+  });
+
+  it("reads counterparties and refuses a malformed total", async () => {
+    routes["/api/v1/snapshots"] = snap;
+    const row = B.counterpartyRow("SYN-A1", "SYN-A2");
+    routes["/api/v1/accounts/SYN-A1/counterparties"] = () => B.json(B.page([row]));
+    expect((await src.listCounterparties("SYN-A1", "SYN-S1")).items).toEqual([row]);
+    routes["/api/v1/accounts/SYN-A1/counterparties"] = () => B.json(B.page([{ ...row, incoming_amount_minor: 1.5 }]));
+    expect(await reason(src.listCounterparties("SYN-A1", "SYN-S1"))).toMatch(/invalid incoming_amount_minor/);
   });
 });

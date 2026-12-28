@@ -5,16 +5,18 @@
  * names, and an evaluation mode.
  *
  * Fixture mode starts no job: the configuration is looked up among synthetic
- * ones, and the lifecycle says so. Ground truth is withheld until detection
+ * ones, and the lifecycle says so. The live API starts a run (SimulationRun.tsx)
+ * and serves no simulation result, so replay and evaluation stay off there.
+ * Ground truth is withheld until detection
  * output has been captured AND the evaluation toggle is turned on; it is
  * hidden again, and dropped from the cache, when the case or dataset changes,
  * when output is captured again, and when the view is left.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { getSource } from "@/api/client";
+import { getSource, useSourceMode } from "@/api/client";
 import type { SimulationConfiguration, SimulationResult } from "@/api/generated/contracts";
-import { useSubmitSimulation } from "@/api/mutations";
+import { useStartSimulationRun, useSubmitSimulation } from "@/api/mutations";
 import { afceQuery, candidateRingsQuery, casesQuery, evidenceQuery, groundTruthQuery, snapshotsQuery, useScenario } from "@/api/queries";
 import { qk } from "@/api/queryKeys";
 import { ReplayControls } from "@/components/controls/ReplayControls";
@@ -28,8 +30,10 @@ import { detectionOutput, type DetectionCapture } from "@/utils/detectionCapture
 import { checkSimulationForm, type SimulationForm, type SimulationFormErrors } from "@/utils/simulationConfig";
 import { formatUtc } from "@/utils/time";
 import { AfceJobPanel } from "./AfceJob";
+import { SimulationRunSteps } from "./SimulationRun";
 
 export const FIXTURE_DEMO = "Fixture demo: no backend job was started";
+export const NO_LIVE_RESULT = "Unavailable: the API serves no simulation result, so there is no dataset to replay or evaluate here (H-013).";
 export const REVEAL = "Reveal ground truth (evaluation mode)";
 
 /** Freezes what the detection views had by `asOf`, from the same queries they use. */
@@ -46,11 +50,18 @@ export async function captureDetection(qc: QueryClient, asOf: string | null): Pr
   return detectionOutput({ asOf, snapshots, rings, evidence, runSnapshot });
 }
 
+/** Another data source starts the Lab afresh, so nothing sent to one is shown as the other's. */
 export function LaboratoryView() {
+  const mode = useSourceMode();
+  return <Laboratory key={mode} live={mode === "live"} />;
+}
+
+function Laboratory({ live }: { live: boolean }) {
   const qc = useQueryClient();
   const caseId = useInvestigation((s) => s.caseId);
   const loadedDataset = useScenario().data?.dataset_id ?? null;
   const simulate = useSubmitSimulation();
+  const start = useStartSimulationRun();
   const [sent, setSent] = useState<SimulationConfiguration | null>(null);
   const result = simulate.data; // undefined: none yet; null: no result for the configuration
   const dataset = result && result.dataset_id === loadedDataset ? result.dataset_id : null;
@@ -86,21 +97,23 @@ export function LaboratoryView() {
 
   return (
     <div className="grid h-full grid-cols-[340px_minmax(0,1fr)] gap-3 overflow-auto p-3">
-      <div className="flex min-h-0 flex-col gap-3">
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto [&>*]:shrink-0">
         <Panel title="Simulation configuration">
           <ConfigForm
-            pending={simulate.isPending}
+            pending={live ? start.isPending : simulate.isPending}
             onSubmit={(c) => {
               setSent(c);
-              simulate.mutate(c);
+              if (live) start.mutate(c);
+              else simulate.mutate(c);
             }}
           />
         </Panel>
-        <Panel
-          title="Job lifecycle"
-          actions={<ProvenanceBadge kind="synthetic">{getSource().mode === "fixture" ? FIXTURE_DEMO : "Job status unavailable (H-013)"}</ProvenanceBadge>}
-        >
-          <Lifecycle sent={sent} status={simulate.status} result={result} />
+        <Panel title="Job lifecycle" actions={live ? undefined : <ProvenanceBadge kind="synthetic">{FIXTURE_DEMO}</ProvenanceBadge>}>
+          {live ? (
+            <SimulationRunSteps sent={sent} run={start.data} pending={start.isPending} error={start.isError ? start.error : null} />
+          ) : (
+            <Lifecycle sent={sent} status={simulate.status} result={result} />
+          )}
         </Panel>
         <AfceJobPanel />
       </div>
@@ -108,7 +121,7 @@ export function LaboratoryView() {
       <div className="flex min-h-0 flex-col gap-3">
         <Panel title="Replay" actions={<ReplayControls disabled={!dataset} />}>
           <p className="px-3 py-2 text-xs text-fg-muted">
-            <DatasetNote result={result} loadedDataset={loadedDataset} dataset={dataset} />
+            {live ? NO_LIVE_RESULT : <DatasetNote result={result} loadedDataset={loadedDataset} dataset={dataset} />}
           </p>
         </Panel>
 
@@ -240,7 +253,7 @@ function Lifecycle({
       <li>
         <p className="text-fg">2. Handled by the synthetic fixture</p>
         <p className="text-fg-muted">
-          No backend job was started, so there is no job ID or status. No job status route is planned yet (awaiting Mayur and Shrikar, H-013).
+          No backend job was started, so there is no job ID or status. Only the live API starts a run.
         </p>
       </li>
       <li>

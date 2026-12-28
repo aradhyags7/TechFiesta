@@ -42,7 +42,7 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
       await expect(page.getByRole("img", { name: /^Used JS heap, measured\. Latest: \d+ MB/ })).toBeVisible();
       await expect(page.getByRole("img", { name: /^Long-task time per second, measured/ })).toBeVisible();
       await expect(page.getByText("Unavailable in this browser")).toHaveCount(0);
-      await expect(page.getByText("Engine stream latency and throughput: Unavailable (awaiting Shrikar, H-015).")).toBeVisible();
+      await expect(page.getByText("Engine telemetry: Unavailable: the synthetic fixture has no engine; switch to the live API.")).toBeVisible();
       await expect(page.getByText(/^Event stream: offline \(fixture\)/)).toBeVisible();
       expect(await fits(page)).toBe(true);
       expect(problems).toEqual([]);
@@ -51,7 +51,8 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
     test("the report route checks and renders the active case's report", async ({ page }) => {
       const problems = watch(page);
       await page.goto("/reports?case_id=CASE-001");
-      await expect(page.getByRole("status").filter({ hasText: /Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/ })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText("Generated 2026-01-01 11:05:00 UTC", { exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("heading", { name: "Evidence ledger (4 IDs)" })).toBeVisible();
       await expect(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")).toHaveCount(0);
       await page.goto("/reports?case_id=CASE-002");
       await expect(page.getByText("No report supplied for CASE-002.")).toBeVisible({ timeout: 15_000 });

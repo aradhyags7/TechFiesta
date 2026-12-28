@@ -33,12 +33,14 @@ describe("ReportMount", () => {
 
   it("renders the validated fixture report for CASE-001", async () => {
     await open("CASE-001");
-    const meta = await screen.findByText(/Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/);
-    const reportStatus = within(meta.parentElement!);
+    // Samruddhi's ReportView, which loads each evidence record itself.
+    expect(await screen.findByText("Generated 2026-01-01 11:05:00 UTC")).toBeTruthy();
+    const ledger = screen.getByRole("heading", { name: "Evidence ledger (4 IDs)" }).closest("section")!;
+    const table = within(await within(ledger).findByRole("table"));
     expect(screen.queryByText(/Report view not mounted/)).toBeNull();
-    expect(reportStatus.getByText(reports[0]!.summary)).toBeTruthy();
+    expect(screen.getByText(reports[0]!.summary)).toBeTruthy();
     for (const id of reports[0]!.evidence_ids) {
-      expect(reportStatus.getByText(id)).toBeTruthy();
+      expect(table.getByText(id)).toBeTruthy();
     }
   });
 

@@ -125,6 +125,11 @@ export const afceJobStatus = (run_id: string, status: "queued" | "running" | "co
   }),
 });
 
+/** POST /simulations and GET /simulations/{run_id} (apps/api/.../routes/v1/runs_api.py): neither repeats the configuration. */
+const runRow = (run_id: string) => ({ schema_version: "1.0.0", run_id, dataset_id: "SYN-D1", snapshot_id: `snap-${run_id}`, case_id: `CASE-${run_id}`, currency: "USD" });
+export const runStarted = (run_id: string) => ({ ...runRow(run_id), status: "queued", request_id: "req-000000000002" });
+export const runStatus = (run_id: string, status: "queued" | "running" | "completed" | "failed") => ({ ...runRow(run_id), status, created_at: "2026-01-01T10:00:00Z" });
+
 export const auditEvent = (case_id: string) => ({
   schema_version: "1.0.0",
   event_id: "aud-0001",
@@ -164,3 +169,75 @@ export function sseFrame(e: { event_id: string; event_type?: string; generation?
 }
 
 export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+/*
+ * main at 48fddd0. Field for field as realtime/telemetry.py, read_queries.py and
+ * the worker's intelligence_adapter.py build them. Descriptor names and values are
+ * what packages/intelligence gives for its own spectra-aegis-inputs.json fixture.
+ */
+export const telemetryRow = (latency?: { p50: number; p95: number }) => ({
+  schema_version: "1.0.0",
+  measured_by: "stratum-api",
+  window_start: "2026-01-15T00:00:00Z",
+  window_end: "2026-01-15T00:05:00Z",
+  events_sent: 1234,
+  ...(latency && { latency_ms_p50: latency.p50, latency_ms_p95: latency.p95 }),
+});
+
+export const runContext = {
+  engine: "stratum-cli",
+  adapter_version: 4,
+  platform: "Windows",
+  python_version: "3.13.9",
+  dataset_id: "SYN-D1",
+  snapshot_id: "SYN-S1",
+  currency: "INR",
+};
+
+export const DESCRIPTORS = [
+  { name: "account_count", unit: "count", min: 0, max: null },
+  { name: "density", unit: "ratio", min: 0, max: 1 },
+  { name: "observed_gross_transfer_minor", unit: "minor_units", min: 0, max: null },
+  { name: "attributed_boundary_retention_ratio", unit: "ratio", min: null, max: 1 },
+];
+export const fingerprintRow = (ring_id: string, vector: unknown[] = [3, 0.33, 625, 1], descriptors: unknown = DESCRIPTORS) => ({
+  schema_version: "1.0.0",
+  dataset_id: "SYN-D1",
+  snapshot_id: "SYN-S1",
+  run_id: "SYN-RUN1",
+  currency: "INR",
+  ring_id,
+  descriptor_version: "genome-1",
+  vector,
+  descriptors,
+  budget_exhausted: false,
+  as_of: "2026-01-01T10:00:00Z",
+});
+
+export const bystanderRow = (account_id: string, coded = true) => ({
+  schema_version: "1.0.0",
+  account_id,
+  run_id: "SYN-RUN1",
+  evidence_ids: ["SYN-E1"],
+  exposure_minor: 500,
+  currency: "INR",
+  review_required: true,
+  ...(coded && {
+    reasons: [{ code: "payers_outside_flow", text: "2 of 3 current payers outside this flow." }],
+    uncertainties: [{ code: "forwarding_unknown", text: "No verified forwarding links. Forwarding is unknown." }],
+    outlook: "possible_bystander",
+  }),
+});
+
+const at = { schema_version: "1.0.0", dataset_id: "SYN-D1", snapshot_id: "SYN-S1" };
+const activity = { currency: "INR", incoming_count: 2, incoming_amount_minor: 150_000, outgoing_count: 1, outgoing_amount_minor: 0 };
+export const accountRow = (account_id: string) => ({ ...at, account_id });
+export const accountDetail = (account_id: string) => ({
+  ...at,
+  as_of: "2026-01-01T10:00:00Z",
+  account_id,
+  risk_score: { score_id: "SYN-SC-1", model_version: "syn-model-1", score: 0.75, as_of: "2026-01-01T10:00:00Z" },
+  account_role: { ring_id: "SYN-R1", role: "collector", confidence: 0.7 },
+  activity_by_currency: [activity],
+});
+export const counterpartyRow = (account_id: string, counterparty_id: string) => ({ ...at, account_id, counterparty_id, ...activity });

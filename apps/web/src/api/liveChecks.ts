@@ -5,13 +5,12 @@
  * ever filled in.
  */
 import { ACCOUNT_ROLES } from "./generated/contracts";
-import { AFCE_JOB_STATUSES } from "./backendContracts";
+import { AEGIS_OUTLOOKS, AFCE_JOB_STATUSES } from "./backendContracts";
 import type {
   AccountRole,
   AfceResult,
   ApiError,
   AuditEvent,
-  BystanderAssessment,
   CandidateRing,
   Evidence,
   NetworkLink,
@@ -23,7 +22,19 @@ import type {
   Timeline,
   Transaction,
 } from "./generated/contracts";
-import type { BackendAfceJobStatus, BackendCase, BackendEventEnvelope } from "./backendContracts";
+import type {
+  BackendAccount,
+  BackendAccountDetail,
+  BackendActivity,
+  BackendAfceJobStatus,
+  BackendBystanderAssessment,
+  BackendCase,
+  BackendCounterparty,
+  BackendEventEnvelope,
+  BackendFingerprint,
+  BackendRunContext,
+  BackendTelemetry,
+} from "./backendContracts";
 
 type Kind =
   | "version"
@@ -38,6 +49,10 @@ type Kind =
   | "utc"
   | "currency"
   | "object"
+  | "array"
+  | "numbers"
+  | "descriptors"
+  | "indicators"
   | "generation"
   | readonly string[];
 
@@ -49,6 +64,9 @@ export interface Spec {
 export type Checked<T> = { ok: true; value: T } | { ok: false; missing: string[]; invalid: string[] };
 
 const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const boundOrNull = (v: unknown) => v === null || isFiniteNumber(v);
 
 function fits(kind: Kind, v: unknown): boolean {
   if (Array.isArray(kind)) return typeof v === "string" && kind.includes(v);
@@ -78,7 +96,19 @@ function fits(kind: Kind, v: unknown): boolean {
     case "currency":
       return typeof v === "string" && /^[A-Z]{3}$/.test(v);
     case "object":
-      return typeof v === "object" && v !== null && !Array.isArray(v);
+      return isRecord(v);
+    case "array":
+      return Array.isArray(v);
+    case "numbers":
+      return Array.isArray(v) && v.length > 0 && v.every(isFiniteNumber);
+    case "descriptors":
+      // One per vector position: a name, a raw unit, and bounds that are numbers or null.
+      return (
+        Array.isArray(v) &&
+        v.every((d) => isRecord(d) && isId(d.name) && isId(d.unit) && "min" in d && "max" in d && boundOrNull(d.min) && boundOrNull(d.max))
+      );
+    case "indicators":
+      return Array.isArray(v) && v.every((i) => isRecord(i) && isId(i.code) && isId(i.text));
   }
   return false;
 }
@@ -117,8 +147,48 @@ export const specs = {
   accountRole: { required: { ...V, account_id: "id", ring_id: "id", snapshot_id: "id", role: ACCOUNT_ROLES, confidence: "unit" } } satisfies Spec,
   afceResult: { required: { ...V, run_id: "id", snapshot_id: "id", allocation_ids: "ids", evidence_ids: "ids", budget_exhausted: "boolean" } } satisfies Spec,
   searchMetrics: { required: { ...V, run_id: "id", explored: "count", pruned: "count", elapsed_ms: "count" } } satisfies Spec,
+  /** Plus the coded explanation main stores per account and run (backendContracts.ts). */
   bystander: {
     required: { ...V, account_id: "id", run_id: "id", evidence_ids: "ids", exposure_minor: "exposure", currency: "currency", review_required: "true" },
+    optional: { outlook: AEGIS_OUTLOOKS, reasons: "indicators", uncertainties: "indicators" },
+  } satisfies Spec,
+  /** intelligence/fingerprint, plus the per-position descriptors main's worker stores. */
+  fingerprint: {
+    required: { ...V, ring_id: "id", snapshot_id: "id", descriptor_version: "id", vector: "numbers" },
+    optional: { descriptors: "descriptors" },
+  } satisfies Spec,
+  /** GET /telemetry on main (backendContracts.ts). Latency is sent only once measured. */
+  telemetry: {
+    required: { ...V, measured_by: "id", window_start: "utc", window_end: "utc", events_sent: "count" },
+    optional: { latency_ms_p50: "count", latency_ms_p95: "count" },
+  } satisfies Spec,
+  /** `run_context` on an AFCE run (backendContracts.ts). It carries no schema_version. */
+  runContext: {
+    required: { engine: "id", adapter_version: "count", platform: "id", python_version: "id", dataset_id: "id", snapshot_id: "id", currency: "currency" },
+  } satisfies Spec,
+  account: { required: { ...V, dataset_id: "id", snapshot_id: "id", account_id: "id" } } satisfies Spec,
+  /** risk_score and account_role may be null; accountDetail() in httpSource.ts checks them. */
+  accountDetail: {
+    required: { ...V, dataset_id: "id", snapshot_id: "id", as_of: "utc", account_id: "id", activity_by_currency: "array" },
+  } satisfies Spec,
+  activity: {
+    required: { currency: "currency", incoming_count: "count", incoming_amount_minor: "exposure", outgoing_count: "count", outgoing_amount_minor: "exposure" },
+  } satisfies Spec,
+  accountScore: { required: { score_id: "id", model_version: "id", score: "unit", as_of: "utc" } } satisfies Spec,
+  accountRoleRef: { required: { ring_id: "id", role: ACCOUNT_ROLES, confidence: "unit" } } satisfies Spec,
+  counterparty: {
+    required: {
+      ...V,
+      dataset_id: "id",
+      snapshot_id: "id",
+      account_id: "id",
+      counterparty_id: "id",
+      currency: "currency",
+      incoming_count: "count",
+      incoming_amount_minor: "exposure",
+      outgoing_count: "count",
+      outgoing_amount_minor: "exposure",
+    },
   } satisfies Spec,
   evidence: { required: { ...V, evidence_id: "id", run_id: "id", transaction_ids: "ids", observed_at: "utc" } } satisfies Spec,
   networkLink: { required: { ...V, source_ring_id: "id", target_ring_id: "id", kind: ["observed_transfer", "shared_identifier", "similarity"], evidence_ids: "ids" } } satisfies Spec,
@@ -159,7 +229,16 @@ export interface SpecTypes {
   accountRole: AccountRole;
   afceResult: AfceResult;
   searchMetrics: SearchMetrics;
-  bystander: BystanderAssessment;
+  bystander: BackendBystanderAssessment;
+  fingerprint: BackendFingerprint;
+  telemetry: BackendTelemetry;
+  runContext: BackendRunContext;
+  account: BackendAccount;
+  accountDetail: Omit<BackendAccountDetail, "risk_score" | "account_role">;
+  activity: BackendActivity;
+  accountScore: NonNullable<BackendAccountDetail["risk_score"]>;
+  accountRoleRef: NonNullable<BackendAccountDetail["account_role"]>;
+  counterparty: BackendCounterparty;
   evidence: Evidence;
   networkLink: NetworkLink;
   timeline: Timeline;

@@ -9,10 +9,10 @@
  * Every method returns contract types (api/generated/contracts.ts) unchanged.
  * Missing records resolve to `undefined`/omitted, never to fabricated values.
  */
+import type { CreateRunResponse, RunStatusResponse } from "./httpSource";
 import type {
   AccountRole,
   AfceResult,
-  BystanderAssessment,
   CandidateRing,
   Case,
   CounterfactualRequest,
@@ -22,7 +22,6 @@ import type {
   Explanation,
   Feedback,
   AuditEvent,
-  Fingerprint,
   FlowAllocation,
   GroundTruth,
   NetworkLink,
@@ -37,7 +36,18 @@ import type {
   Timeline,
   Transaction,
 } from "./generated/contracts";
-import type { BackendAfceJobStatus, BackendAfceRequest } from "./backendContracts";
+import type {
+  BackendAccount,
+  BackendAccountDetail,
+  BackendAfceJobStatus,
+  BackendAfceRequest,
+  BackendBystanderAssessment,
+  BackendCounterparty,
+  BackendFingerprint,
+  BackendRunContext,
+  BackendTelemetry,
+  Page,
+} from "./backendContracts";
 
 export type SourceMode = "fixture" | "live";
 
@@ -62,19 +72,41 @@ export interface DataSource {
   getAfceResult(runId: string): Promise<AfceResult | undefined>;
   listFlowAllocations(runId: string): Promise<FlowAllocation[]>;
   getSearchMetrics(runId: string): Promise<SearchMetrics | undefined>;
+  /**
+   * Live: the AFCE run's `run_context`, or undefined when the run or its context
+   * is not there. It is built when the run is read (backendContracts.ts). The
+   * fixture has none, so it answers Unavailable.
+   */
+  getAfceRunContext(runId: string): Promise<BackendRunContext | undefined>;
   /** Returns only the evidence that exists; callers detect unresolved IDs. */
   listEvidence(evidenceIds: string[]): Promise<Evidence[]>;
-  listBystanderAssessments(runId: string): Promise<BystanderAssessment[]>;
+  /** Live: with the coded outlook, reasons and uncertainties when the API stores them. */
+  listBystanderAssessments(runId: string): Promise<BackendBystanderAssessment[]>;
   listExplanations(caseId: string): Promise<Explanation[]>;
   getTimeline(ringId: string): Promise<Timeline | undefined>;
   getEmergence(ringId: string): Promise<Emergence | undefined>;
-  listFingerprints(): Promise<Fingerprint[]>;
+  /** Live: with `descriptors` (name, unit, bounds per position) when the worker stored them. */
+  listFingerprints(): Promise<BackendFingerprint[]>;
   listNetworkLinks(): Promise<NetworkLink[]>;
   /**
    * intelligence/operation records, as supplied. Live: GET /operations. The
    * fixture has none, so it answers Unavailable; nothing groups rings itself.
    */
   listOperations(): Promise<Operation[]>;
+  /**
+   * Live: GET /telemetry, what the API measured about itself (H-015). The fixture
+   * has no engine, so it answers Unavailable.
+   */
+  getEngineTelemetry(): Promise<BackendTelemetry>;
+  /**
+   * /accounts, live only (H-020: routes on main, no schema in contracts/ yet).
+   * Accounts with a transfer at or before the snapshot, a page at a time. The
+   * fixture has no account records, so all three answer Unavailable.
+   */
+  listAccounts(snapshotId: string, cursor?: string): Promise<Page<BackendAccount>>;
+  /** One account at the snapshot, or undefined when the API has no such account. */
+  getAccount(accountId: string, snapshotId: string): Promise<BackendAccountDetail | undefined>;
+  listCounterparties(accountId: string, snapshotId: string, cursor?: string): Promise<Page<BackendCounterparty>>;
   /**
    * investigation/report for a case, or undefined if it has none. Planned as
    * GET /cases/{case_id}/report; the backend does not serve it yet, so live mode
@@ -102,10 +134,18 @@ export interface DataSource {
    */
   getAfceJob(runId: string): Promise<BackendAfceJobStatus | undefined>;
   /**
-   * Lab. POST /simulations is planned (202 with a scenario_id); no job status
-   * route is (awaiting Mayur and Shrikar, H-013). Undefined: no result.
+   * Lab, fixture only: the synthetic result for this configuration. Undefined: no
+   * result. The live API serves no simulation/simulation-result, so it answers
+   * Unavailable (H-013).
    */
   submitSimulation(configuration: SimulationConfiguration): Promise<SimulationResult | undefined>;
+  /**
+   * Lab, live only: POST /simulations. Resolves to the run the API started, as it
+   * answers it. The fixture starts no run, so it answers Unavailable.
+   */
+  startSimulationRun(configuration: SimulationConfiguration): Promise<CreateRunResponse>;
+  /** Lab, live only: that run from GET /simulations/{run_id}, or undefined when the API has no such run. */
+  getSimulationRun(runId: string): Promise<RunStatusResponse | undefined>;
   /**
    * Withheld planted truth. Only the Lab's evaluation mode may call this, and
    * only after detection output is captured (tests/unit/lab.test.tsx checks).

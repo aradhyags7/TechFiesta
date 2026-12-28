@@ -5,7 +5,8 @@
  * computes a similarity: supplied similarity links are listed as leads.
  */
 import { useMemo, useState } from "react";
-import type { Fingerprint } from "@/api/generated/contracts";
+import type { BackendFingerprint as Fingerprint } from "@/api/backendContracts";
+import { getSource } from "@/api/client";
 import { useCases, useFingerprints, useNetworkLinks, useSnapshots } from "@/api/queries";
 import { EmptyState, ErrorState, LoadingState, Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { Button } from "@/components/ui/button";
@@ -15,13 +16,17 @@ import { useReplayCursor } from "@/hooks/useVisibleTransactions";
 import { useInvestigation } from "@/stores/investigation";
 import { isReplaying, usePlayback } from "@/stores/playback";
 import { linkStyle } from "@/styles/tokens";
-import { assignSlot, featureLabels, fingerprintsAt, MAX_COMPARED, notComparable } from "@/utils/fingerprints";
+import { assignSlot, featureGroups, fingerprintsAt, MAX_COMPARED, notComparable, suppliedDescriptors } from "@/utils/fingerprints";
 import { useTokens } from "@/stores/theme";
 import { formatUtc } from "@/utils/time";
 import { AlignedBars } from "@/visualization/charts/AlignedBars";
 
 export const SIMILARITY_NOTE = "A lead, not a common-operator probability. No similarity score is supplied and none is computed here.";
-export const FEATURE_NOTE = "Feature names, units and scale: not supplied (awaiting Mayur, H-014). Labels are positions only.";
+export const FEATURE_NOTE = "Feature names, units and scale: not supplied. Labels are positions only.";
+export const NAMED_NOTE = "Feature names and units as supplied. Each unit has its own axis, so bars compare only within a unit.";
+/** The worker writes 0 for a descriptor it could not measure (pipeline/intelligence_adapter.py), H-014. */
+export const ZERO_NOTE = "A 0 can also mean not measured: the API does not tell the two apart yet (H-014).";
+const UNIT: Record<string, string> = { count: "Counts", ratio: "Ratios", minor_units: "Amounts, in minor units", seconds: "Durations, in seconds" };
 
 /** The open case's ring first, then the rest by ID, as many as there are colours. */
 function defaultSlots(reached: Fingerprint[], openRing: string | null): Record<string, number> {
@@ -137,8 +142,10 @@ function Comparison({ reached, slots, openRing }: { reached: Fingerprint[]; slot
   const drawn = chosen.filter((f) => !notComparable(ref, f));
   const apart = chosen.filter((f) => notComparable(ref, f));
   const synthetic = chosen.every((f) => f.ring_id.startsWith("SYN-"));
+  const descriptors = suppliedDescriptors(drawn);
   return (
     <Panel
+      className="shrink-0"
       title={`Descriptor values · ${ref.descriptor_version}`}
       actions={
         <>
@@ -147,12 +154,20 @@ function Comparison({ reached, slots, openRing }: { reached: Fingerprint[]; slot
         </>
       }
     >
-      <p className="px-3 pt-2 text-[11px] text-fg-muted">{FEATURE_NOTE}</p>
-      <AlignedBars
-        label={`Descriptor values, ${ref.descriptor_version}`}
-        labels={featureLabels(ref.vector.length)}
-        series={drawn.map((f) => ({ id: f.ring_id, color: seriesPalette[slots[f.ring_id]!]!, values: f.vector }))}
-      />
+      <p className="px-3 pt-2 text-[11px] text-fg-muted">
+        {descriptors ? NAMED_NOTE : FEATURE_NOTE}
+        {getSource().mode === "live" && ` ${ZERO_NOTE}`}
+      </p>
+      {featureGroups(ref.vector.length, descriptors).map((g) => (
+        <section key={g.unit ?? "all"} className="border-t border-border first-of-type:border-t-0">
+          {g.unit && <h3 className="px-3 pt-2 text-xs font-bold text-fg">{UNIT[g.unit] ?? g.unit}</h3>}
+          <AlignedBars
+            label={`Descriptor values, ${ref.descriptor_version}${g.unit ? `, ${g.unit}` : ""}`}
+            labels={g.labels}
+            series={drawn.map((f) => ({ id: f.ring_id, color: seriesPalette[slots[f.ring_id]!]!, values: g.positions.map((i) => f.vector[i]!) }))}
+          />
+        </section>
+      ))}
       {apart.length > 0 && (
         <div className="border-t border-border px-3 py-2 text-xs">
           <p className="text-fg-muted">Not comparable with {ref.ring_id}, so not drawn:</p>
@@ -173,7 +188,7 @@ function SimilarityLeads({ reachedIds }: { reachedIds: Set<string> }) {
   const links = useNetworkLinks();
   const leads = (links.data ?? []).filter((l) => l.kind === "similarity" && reachedIds.has(l.source_ring_id) && reachedIds.has(l.target_ring_id));
   return (
-    <Panel title="Supplied similarity leads" actions={<ProvenanceBadge kind="inferred" />}>
+    <Panel title="Supplied similarity leads" className="shrink-0" actions={<ProvenanceBadge kind="inferred" />}>
       <div className="space-y-2 px-3 py-2 text-xs">
         <p className="text-fg-muted">{SIMILARITY_NOTE}</p>
         {links.isError ? (

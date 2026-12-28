@@ -55,6 +55,8 @@ export interface CaseGraphProps {
    * (ring mode), and a key on the graph. Colour only tells rings apart.
    */
   look?: "rings";
+  /** "selected": a transfer shows its ID only while selected or highlighted, so IDs never cover account labels. */
+  edgeLabels?: "selected";
 }
 
 export interface AccountMark {
@@ -76,7 +78,7 @@ const PADDING = 48;
 const FAR_ZOOM = 0.6;
 
 export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void }) {
-  const { graph, positions, mode, highlight, ringAccounts, hidden, fitKey, label, marks = NO_MARKS, tone, look } = props;
+  const { graph, positions, mode, highlight, ringAccounts, hidden, fitKey, label, marks = NO_MARKS, tone, look, edgeLabels } = props;
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const g6 = useRef<Graph | null>(null);
@@ -93,13 +95,13 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
   const data = useMemo(
     () =>
       toG6(
-        { graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, look },
+        { graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, look, edgeLabels },
         selection,
         tokens,
         clusters,
         rings && hoverKind && hoverId ? { kind: hoverKind, id: hoverId } : null,
       ),
-    [graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, look, selection, tokens, clusters, rings, hoverKind, hoverId],
+    [graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, look, edgeLabels, selection, tokens, clusters, rings, hoverKind, hoverId],
   );
   const hulls = useMemo(() => (rings ? ringHulls(graph, positions, clusters, tokens) : []), [rings, graph, positions, clusters, tokens]);
   const latest = useRef({ data, hulls, fitKey, props });
@@ -266,12 +268,12 @@ export default function G6CaseGraph(props: CaseGraphProps & { onFail: () => void
   );
 }
 
-type Drawn = Pick<CaseGraphProps, "graph" | "positions" | "mode" | "highlight" | "ringAccounts" | "hidden" | "tone" | "look"> & {
+type Drawn = Pick<CaseGraphProps, "graph" | "positions" | "mode" | "highlight" | "ringAccounts" | "hidden" | "tone" | "look" | "edgeLabels"> & {
   marks: ReadonlyMap<string, AccountMark>;
 };
 
 function toG6(
-  { graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, look }: Drawn,
+  { graph, positions, mode, highlight, ringAccounts, hidden, marks, tone, look, edgeLabels }: Drawn,
   selection: Selection,
   tokens: ThemeTokens,
   clusters: RingGroups | null,
@@ -339,7 +341,7 @@ function toG6(
     ];
   });
   const drawn = new Set(nodes.map((n) => n.id));
-  const labelAll = graph.edges.length <= LABEL_ALL_BELOW;
+  const labelAll = edgeLabels !== "selected" && graph.edges.length <= LABEL_ALL_BELOW;
   const edges = graph.edges.flatMap((e): EdgeData[] => {
     if (!drawn.has(e.source) || !drawn.has(e.target)) return [];
     const selected = isSelected(selection, "transaction", e.id);

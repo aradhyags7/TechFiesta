@@ -160,7 +160,8 @@ test("the demo path works from the keyboard alone", async ({ page }) => {
 
   // Report.
   await press(page, nav(page, /^Report$/));
-  await expect(page.getByRole("status").filter({ hasText: /Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Generated 2026-01-01 11:05:00 UTC", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Evidence ledger (4 IDs)" })).toBeVisible();
 });
 
 const VIEWS: [string, RegExp][] = [

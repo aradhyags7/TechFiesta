@@ -152,12 +152,13 @@ export function ChronosView() {
                   fitKey={`chronos/${ringId}/${shown.snapshot_id}`}
                   onToggleExpand={(id) => setExpanded(id, !around.expanded.has(id))}
                   label={`Ring ${ringId} at snapshot ${shown.snapshot_id}`}
+                  edgeLabels="selected"
                 />
               )}
             </div>
             {!graphTable && <Legend inline />}
             <p className="px-3 pb-1.5 text-[11px] text-fg-muted">
-              The graph shows the newest snapshot reached and changes once per snapshot. Network Explorer follows every transfer.
+              The graph shows the newest snapshot reached and changes once per snapshot. Select a transfer to see its ID. Network Explorer follows every transfer.
             </p>
           </div>
         )}

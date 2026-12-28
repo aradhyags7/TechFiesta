@@ -80,7 +80,7 @@ export function AfceView() {
     return (
       <EmptyState
         title="No AFCE run for this case"
-        hint="Runs are found through the case's evidence until a case can name its run (awaiting Shrikar, H-001)."
+        hint="Neither the case nor its evidence names a run."
       />
     );
   }

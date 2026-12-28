@@ -7,6 +7,8 @@ import { Unavailable } from "./http";
 import type { DataSource } from "./source";
 import * as fx from "@/mocks/fixtures/syntheticDemo";
 
+const NO_ACCOUNTS = "the synthetic fixture has no account records; switch to the live API";
+
 const sameSet = (a: string[], b: string[]) => {
   const x = new Set(a);
   const y = new Set(b);
@@ -40,6 +42,7 @@ export const mockSource: DataSource = {
   getAfceResult: (runId) => delay([...fx.afceResults, ...fx.counterfactualRuns].find((r) => r.run_id === runId)),
   listFlowAllocations: (runId) => delay([...fx.flowAllocations, ...fx.counterfactualAllocations].filter((a) => a.run_id === runId)),
   getSearchMetrics: (runId) => delay(fx.searchMetrics.find((m) => m.run_id === runId)),
+  getAfceRunContext: () => Promise.reject(new Unavailable("Run context", "the synthetic fixture has none; the live API sends it with each AFCE run")),
   listEvidence: (ids) => delay(fx.evidence.filter((e) => ids.includes(e.evidence_id))),
   listBystanderAssessments: (runId) => delay(fx.bystanderAssessments.filter((b) => b.run_id === runId)),
   listExplanations: (caseId) => delay(fx.explanations.filter((e) => e.case_id === caseId)),
@@ -49,6 +52,10 @@ export const mockSource: DataSource = {
   listNetworkLinks: () => delay(fx.networkLinks),
   // The fixture has no intelligence/operation record, and none is made up.
   listOperations: () => Promise.reject(new Unavailable("Operations", "the synthetic fixture has no operation records")),
+  getEngineTelemetry: () => Promise.reject(new Unavailable("API telemetry", "the synthetic fixture has no engine; switch to the live API")),
+  listAccounts: () => Promise.reject(new Unavailable("Accounts", NO_ACCOUNTS)),
+  getAccount: () => Promise.reject(new Unavailable("Accounts", NO_ACCOUNTS)),
+  listCounterparties: () => Promise.reject(new Unavailable("Counterparties", NO_ACCOUNTS)),
   getReport: (caseId) => delay(fx.reports.find((r) => r.case_id === caseId)),
 
   // The fixture cannot run the engine. It looks the request up among the
@@ -83,6 +90,8 @@ export const mockSource: DataSource = {
         (r) => r.configuration.scenario_id === c.scenario_id && r.configuration.seed === c.seed && r.configuration.event_count === c.event_count,
       )?.result,
     ),
+  startSimulationRun: () => Promise.reject(new Unavailable("Simulation runs", "the synthetic fixture starts no run; switch to the live API")),
+  getSimulationRun: () => Promise.reject(new Unavailable("Simulation runs", "the synthetic fixture starts no run; switch to the live API")),
   // The fixture cannot run the engine, so it starts no AFCE job and has no job status.
   submitAfceJob: () => Promise.reject(new Unavailable("AFCE jobs", "the synthetic fixture runs no engine; switch to the live API")),
   getAfceJob: () => Promise.reject(new Unavailable("AFCE jobs", "the synthetic fixture runs no engine; switch to the live API")),

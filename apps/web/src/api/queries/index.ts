@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRiskScoreTime } from "@/hooks/useRiskScoreTime";
 import { getSource } from "../client";
 import { qk } from "../queryKeys";
@@ -100,6 +100,46 @@ export const useFingerprints = () => useQuery({ queryKey: qk.fingerprints(), que
 export const useNetworkLinks = () => useQuery({ queryKey: qk.networkLinks(), queryFn: () => src().listNetworkLinks() });
 export const useOperations = () => useQuery({ queryKey: qk.operations(), queryFn: () => src().listOperations() });
 
+/** How often Telemetry asks the API for its measurements while the view is open. */
+export const ENGINE_TELEMETRY_POLL_MS = 5_000;
+/** GET /telemetry, asked again every ENGINE_TELEMETRY_POLL_MS until an answer fails. */
+export const useEngineTelemetry = () =>
+  useQuery({
+    queryKey: qk.engineTelemetry(),
+    queryFn: () => src().getEngineTelemetry(),
+    staleTime: 0,
+    refetchInterval: (q) => (q.state.status === "error" ? false : ENGINE_TELEMETRY_POLL_MS),
+  });
+
+/** A run with no run context is cached as null: not supplied, not an error. */
+export const runContextQuery = (runId: string) =>
+  queryOptions({ queryKey: qk.runContext(runId), queryFn: async () => (await src().getAfceRunContext(runId)) ?? null });
+
+/** /accounts at a snapshot, a page at a time ("Load more" asks for the next cursor). */
+export const useAccounts = (snapshotId: string | null) =>
+  useInfiniteQuery({
+    queryKey: qk.accounts(snapshotId ?? ""),
+    queryFn: ({ pageParam }) => src().listAccounts(snapshotId!, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !!snapshotId,
+  });
+/** An account the API does not have is cached as null, not treated as an error. */
+export const useAccount = (accountId: string | null, snapshotId: string | null) =>
+  useQuery({
+    queryKey: qk.account(accountId ?? "", snapshotId ?? ""),
+    queryFn: async () => (await src().getAccount(accountId!, snapshotId!)) ?? null,
+    enabled: !!accountId && !!snapshotId,
+  });
+export const useCounterparties = (accountId: string | null, snapshotId: string | null, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: qk.counterparties(accountId ?? "", snapshotId ?? ""),
+    queryFn: ({ pageParam }) => src().listCounterparties(accountId!, snapshotId!, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: enabled && !!accountId && !!snapshotId,
+  });
+
 /** How often the Lab asks for an AFCE job's status while it is queued or running. */
 export const AFCE_JOB_POLL_MS = 2_000;
 /**
@@ -111,6 +151,19 @@ export const useAfceJob = (runId: string | null) =>
   useQuery({
     queryKey: qk.afceJob(runId ?? ""),
     queryFn: async () => (await src().getAfceJob(runId!)) ?? null,
+    enabled: !!runId,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: (q) => {
+      const status = q.state.status === "success" ? q.state.data?.status : undefined;
+      return status === "queued" || status === "running" ? AFCE_JOB_POLL_MS : false;
+    },
+  });
+/** A simulation run's status, asked again on the same rule as useAfceJob. */
+export const useSimulationRun = (runId: string | null) =>
+  useQuery({
+    queryKey: qk.simulationRun(runId ?? ""),
+    queryFn: async () => (await src().getSimulationRun(runId!)) ?? null,
     enabled: !!runId,
     staleTime: 0,
     retry: false,

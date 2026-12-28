@@ -21,8 +21,16 @@ export const qk = {
   fingerprints: () => ["fingerprints"] as const,
   networkLinks: () => ["networkLinks"] as const,
   operations: () => ["operations"] as const,
+  /** GET /telemetry: the API's own measurements. */
+  engineTelemetry: () => ["engineTelemetry"] as const,
+  runContext: (runId: string) => ["runContext", runId] as const,
+  /** /accounts pages, scoped by the snapshot they were read at. */
+  accounts: (snapshotId: string) => ["accounts", snapshotId] as const,
+  account: (accountId: string, snapshotId: string) => ["account", accountId, snapshotId] as const,
+  counterparties: (accountId: string, snapshotId: string) => ["counterparties", accountId, snapshotId] as const,
   /** Lab: the status of an AFCE job submitted from the browser. */
   afceJob: (runId: string) => ["afceJob", runId] as const,
+  simulationRun: (runId: string) => ["simulationRun", runId] as const,
   report: (caseId: string) => ["report", caseId] as const,
   /** Lab evaluation mode only. */
   groundTruth: (scenarioId: string) => ["groundTruth", scenarioId] as const,

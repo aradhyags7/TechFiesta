@@ -2,14 +2,16 @@
  * M7 · Benchmarks. AFCE search metrics for the open case's runs that the replay
  * has reached, exactly as engine/search-metrics supplies them. explored and
  * pruned share one axis (both counts); elapsed_ms has its own chart. A run with
- * no metrics is a gap marked Unavailable, never a zero. ML results and run
- * context have no contract yet, so they are Unavailable.
+ * no metrics is a gap marked Unavailable, never a zero. Run context is shown as
+ * the live API sends it; ML results are served nowhere, so they are Unavailable.
  */
 import { SnapshotsRetry } from "@/components/feedback/SnapshotsRetry";
 import { useQueries } from "@tanstack/react-query";
 import { getSource } from "@/api/client";
 import type { AfceResult, SearchMetrics } from "@/api/generated/contracts";
-import { afceQuery, searchMetricsQuery } from "@/api/queries";
+import type { BackendRunContext } from "@/api/backendContracts";
+import { isUnavailable } from "@/api/http";
+import { afceQuery, runContextQuery, searchMetricsQuery } from "@/api/queries";
 import { useCaseContext, type CaseRun } from "@/api/queries/caseContext";
 import { EmptyState, ErrorState, LoadingState, Missing, ProvenanceBadge } from "@/components/feedback/Provenance";
 import { Panel } from "@/components/ui/panel";
@@ -21,7 +23,7 @@ import { formatUtc } from "@/utils/time";
 import { CategoryBarChart } from "@/visualization/charts/CategoryBarChart";
 
 export const ML_NOTE = "ML benchmark results (dataset, split, model, baseline, metrics): Unavailable (awaiting Harsh and Aradhya, H-016).";
-export const CONTEXT_NOTE = "Run context (hardware, build, search settings): Unavailable (awaiting Aradhya, H-016).";
+export const CONTEXT_NOTE = "The API fills this in when the run is read, so host and Python describe the API now, not the machine that ran the search. Search budget and settings: not supplied (awaiting Aradhya, H-016).";
 
 /** The case's runs whose analysed snapshot the replay has reached; all of them without a replay. */
 export function runsAt(runs: CaseRun[], replaying: boolean, asOf: string | null): CaseRun[] {
@@ -39,6 +41,7 @@ export function BenchmarksView() {
   const runs = runsAt(ctx.data?.runs ?? [], replaying, asOf);
   const metrics = useQueries({ queries: runs.map((r) => searchMetricsQuery(r.runId)) });
   const results = useQueries({ queries: runs.map((r) => afceQuery(r.runId)) });
+  const contexts = useQueries({ queries: runs.map((r) => runContextQuery(r.runId)) });
 
   if (!caseId) return <EmptyState title="No case open" hint="Open a case to see its AFCE search metrics." />;
   if (ctx.isError) return <ErrorState what="the case" onRetry={() => void ctx.refetch()} error={ctx.error} />;
@@ -110,10 +113,40 @@ export function BenchmarksView() {
           <p className="p-3 text-xs"><Missing what={ML_NOTE} /></p>
         </Panel>
         <Panel title="Run context">
-          <p className="p-3 text-xs"><Missing what={CONTEXT_NOTE} /></p>
+          <div className="space-y-2 p-3 text-xs">
+            {runs.length === 0 && <Missing what="Unavailable: no AFCE run to describe" />}
+            {runs.map((r, i) => <RunContext key={r.runId} runId={r.runId} context={contexts[i]?.data} error={contexts[i]?.error} loading={!!contexts[i]?.isLoading} />)}
+            <p className="text-[11px] text-fg-muted">{CONTEXT_NOTE}</p>
+          </div>
         </Panel>
       </div>
     </div>
+  );
+}
+
+function RunContext({ runId, context, error, loading }: { runId: string; context: BackendRunContext | null | undefined; error: unknown; loading: boolean }) {
+  return (
+    <section aria-label={`Run context of ${runId}`}>
+      <h3 className="font-mono text-fg">{runId}</h3>
+      {loading ? (
+        <Missing what="Loading…" />
+      ) : error ? (
+        <Missing what={isUnavailable(error) ? `Unavailable: ${error.reason}` : "Couldn't load it"} />
+      ) : !context ? (
+        <Missing what="Unavailable: the API sent none" />
+      ) : (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3">
+          <dt className="text-fg-muted">Engine</dt>
+          <dd className="font-mono">{context.engine}</dd>
+          <dt className="text-fg-muted">Adapter version</dt>
+          <dd className="font-mono">{context.adapter_version}</dd>
+          <dt className="text-fg-muted">API host</dt>
+          <dd className="font-mono">{context.platform}, Python {context.python_version}</dd>
+          <dt className="text-fg-muted">Dataset</dt>
+          <dd className="font-mono">{context.dataset_id} · {context.currency}</dd>
+        </dl>
+      )}
+    </section>
   );
 }
 

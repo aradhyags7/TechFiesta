@@ -108,7 +108,7 @@ export function AegisView() {
             ) : !runId && runsUnavailable ? (
               <EmptyState title="Unavailable: AFCE run" hint={runsUnavailable} action={<SnapshotsRetry />} />
             ) : !runId ? (
-              <EmptyState title="No AFCE run for this case" hint="The case does not name its run yet (H-001)." />
+              <EmptyState title="No AFCE run for this case" hint="Neither the case nor its evidence names a run." />
             ) : bystanders.isLoading ? (
               <LoadingState label="Loading bystander assessments…" />
             ) : bystanders.isError ? (
