@@ -10,7 +10,7 @@
  * throw Unavailable. Nothing falls back to fixture data.
  */
 import type { DataSource } from "./source";
-import type { Case, CounterfactualResult, Emergence, FlowAllocation, SimulationResult, Snapshot } from "./generated/contracts";
+import type { Case, CounterfactualResult, Emergence, FlowAllocation, Snapshot } from "./generated/contracts";
 import type { BackendAccountDetail, BackendAfceJobStatus } from "./backendContracts";
 import { check, checkAs, type SpecTypes } from "./liveChecks";
 import { ApiProblem, isUnavailable, notServed, outsideContract, pageItems, requestJson, Unavailable } from "./http";
@@ -485,7 +485,7 @@ export function createHttpSource(): DataSource {
       return checkAll("bystander", `Bystanders for ${runId}`, w.bystander_assessments);
     },
 
-    // GET /cases/{id}/explanations answers an empty page for every case.
+    // GET /cases/{id}/explanations answers 501 not_implemented on main.
     listExplanations: () => Promise.reject(notServed("Explanations")),
 
     async getTimeline(ringId) {
@@ -598,28 +598,20 @@ export function createHttpSource(): DataSource {
       return { schema_version: "1.0.0", run_id: c.value.run_id, status: "completed" };
     },
 
-    async submitSimulation(config) {
-      const raw = await requestJson("/simulations", {
-        method: "POST",
-        body: {
-          dataset_id: "sim-live-demo",
-          scenario_id: config.scenario_id,
-          seed: config.seed,
-          event_count: config.event_count,
-        },
-      });
-      if (!raw || typeof raw !== "object") return undefined;
-      const r = raw as Record<string, unknown>;
-      const datasetId = typeof r.dataset_id === "string" && r.dataset_id ? r.dataset_id : "sim-live-demo";
-      const result: SimulationResult = {
-        schema_version: "1.0.0",
-        scenario_id: config.scenario_id,
-        dataset_id: datasetId,
-        event_count: config.event_count,
-        synthetic: true,
-      };
-      return result;
+    // POST /simulations starts a run and answers with that run, never with a
+    // simulation/simulation-result, so there is no result to give here (H-013).
+    submitSimulation: () => Promise.reject(new Unavailable("Simulation result", "the API starts a run and serves no simulation/simulation-result (H-013)")),
+
+    // The configuration is sent as it is. The API picks the dataset and names it in its answer.
+    async startSimulationRun(config) {
+      return validateCreateRunResponse(await requestJson("/simulations", { method: "POST", body: config }));
     },
+
+    async getSimulationRun(runId) {
+      const raw = await requestJson(`/simulations/${enc(runId)}`, { allow: [404] });
+      return raw === null ? undefined : validateRunStatusResponse(raw, runId);
+    },
+
     getGroundTruth: () => Promise.reject(notServed("Ground truth")),
   };
 }

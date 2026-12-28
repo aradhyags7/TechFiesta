@@ -8,6 +8,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 const page1 = (items: unknown[]) => ({ schema_version: "1.0.0", items, next_cursor: null });
 const caseRow = { schema_version: "1.0.0", case_id: "SYN-CASE-1", ring_ids: ["SYN-RING-1"], evidence_ids: ["SYN-EV-1"], status: "open", run_id: "SYN-RUN-2" };
 const snapshotRow = { dataset_id: "SYN-DS-1", snapshot_id: "SYN-SNAP-1", as_of: "2026-01-01T10:00:00Z", currency: "INR" };
+const runRow = { schema_version: "1.0.0", run_id: "SYN-RUN-2", dataset_id: "SYN-DS-1", snapshot_id: "SYN-SNAP-1", case_id: "SYN-CASE-1", currency: "INR" };
 const apiError = (code: string, message: string) => ({ schema_version: "1.0.0", code, message });
 
 const tx = (id: string, at: string) => ({
@@ -28,7 +29,8 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 
 interface Mock {
   events: (lastEventId: string | null, n: number) => { status: number; body: string; contentType: string };
-  noAuth?: boolean;
+  /** true: 401 everywhere. "after-run": the run is accepted, then every other route answers 401. */
+  noAuth?: boolean | "after-run";
   /** The /snapshots items; default: the backend's rows, which lack schema_version and graph_id. */
   snapshots?: () => unknown[];
   /** Counts /snapshots requests. */
@@ -43,13 +45,17 @@ async function mockApi(page: Page, mock: Mock) {
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
-    if (mock.noAuth) return json(route, apiError("unauthorized", "Missing authenticated reviewer context"), 401);
+    const startsRun = path === "/api/v1/runs" && route.request().method() === "POST";
+    if (mock.noAuth === true || (mock.noAuth === "after-run" && !startsRun)) return json(route, apiError("unauthorized", "Missing authenticated reviewer context"), 401);
     if (path === "/api/v1/events") {
       const last = (await route.request().headerValue("last-event-id")) ?? null;
       eventRequests.push(last);
       const r = mock.events(last, eventRequests.length);
       return route.fulfill({ status: r.status, contentType: r.contentType, body: r.body });
     }
+    // "Run live demo" starts a run, asks for its status, and opens the stream (f9a8155).
+    if (startsRun) return json(route, { ...runRow, status: "queued", request_id: "SYN-REQ-1" }, 202);
+    if (path === "/api/v1/runs/SYN-RUN-2") return json(route, { ...runRow, status: "running", created_at: "2026-01-01T10:00:00Z" });
     if (path === "/api/v1/cases") return json(route, page1([caseRow]));
     if (path === "/api/v1/cases/SYN-CASE-1") return json(route, caseRow);
     if (path === "/api/v1/evidence") return json(route, page1([]));
@@ -129,12 +135,20 @@ test("a cursor the server no longer knows starts a new generation from the begin
 });
 
 test("a 401 stops the stream and shows the server's error", async ({ page }) => {
-  await mockApi(page, { events: () => sse(""), noAuth: true });
+  await mockApi(page, { events: () => sse(""), noAuth: "after-run" });
   await goLive(page, 1);
   await play(page);
   await expect(page.getByText("Event stream disconnected.")).toBeVisible();
   await expect(page.getByText("HTTP 401 · unauthorized · Missing authenticated reviewer context (error body missing request_id)").first()).toBeVisible();
   await expect(page.locator("header").first().getByText("disconnected")).toBeVisible();
+});
+
+test("a 401 on the run itself shows the server's error and opens no stream", async ({ page }) => {
+  const requests = await mockApi(page, { events: () => sse(""), noAuth: true });
+  await goLive(page, 1);
+  await play(page);
+  await expect(footer(page).getByText(/^Live run error: HTTP 401 · unauthorized · Missing authenticated reviewer context/)).toBeVisible();
+  expect(requests).toEqual([]);
 });
 
 test("an unusable /snapshots answer offers Try again, which asks once more", async ({ page }) => {

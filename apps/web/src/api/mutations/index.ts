@@ -80,7 +80,6 @@ export const useCounterfactuals = (caseId: string | null): CounterfactualScenari
 export const nextScenarioId = (qc: QueryClient) =>
   `SYN-CF-${qc.getMutationCache().findAll({ mutationKey: ["counterfactual"] }).length + 1}`;
 
-/** Lab. Null: the source has no result for this configuration. No job is started in fixture mode. */
 /** Lab: starts an AFCE job. The API's answer seeds the job's status query, which then asks again on its own. */
 export const useSubmitAfceJob = () => {
   const qc = useQueryClient();
@@ -90,6 +89,10 @@ export const useSubmitAfceJob = () => {
   });
 };
 
+/** Lab, live: starts a run. Its status is asked for separately (useSimulationRun). */
+export const useStartSimulationRun = () => useMutation({ mutationFn: (c: SimulationConfiguration) => getSource().startSimulationRun(c) });
+
+/** Lab, fixture. Null: the fixture has no result for this configuration. No run is started. */
 export const useSubmitSimulation = () =>
   useMutation({ mutationFn: async (c: SimulationConfiguration) => (await getSource().submitSimulation(c)) ?? null });
 

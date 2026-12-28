@@ -125,6 +125,11 @@ export const afceJobStatus = (run_id: string, status: "queued" | "running" | "co
   }),
 });
 
+/** POST /simulations and GET /simulations/{run_id} (apps/api/.../routes/v1/runs_api.py): neither repeats the configuration. */
+const runRow = (run_id: string) => ({ schema_version: "1.0.0", run_id, dataset_id: "SYN-D1", snapshot_id: `snap-${run_id}`, case_id: `CASE-${run_id}`, currency: "USD" });
+export const runStarted = (run_id: string) => ({ ...runRow(run_id), status: "queued", request_id: "req-000000000002" });
+export const runStatus = (run_id: string, status: "queued" | "running" | "completed" | "failed") => ({ ...runRow(run_id), status, created_at: "2026-01-01T10:00:00Z" });
+
 export const auditEvent = (case_id: string) => ({
   schema_version: "1.0.0",
   event_id: "aud-0001",

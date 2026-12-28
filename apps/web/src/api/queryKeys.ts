@@ -30,6 +30,7 @@ export const qk = {
   counterparties: (accountId: string, snapshotId: string) => ["counterparties", accountId, snapshotId] as const,
   /** Lab: the status of an AFCE job submitted from the browser. */
   afceJob: (runId: string) => ["afceJob", runId] as const,
+  simulationRun: (runId: string) => ["simulationRun", runId] as const,
   report: (caseId: string) => ["report", caseId] as const,
   /** Lab evaluation mode only. */
   groundTruth: (scenarioId: string) => ["groundTruth", scenarioId] as const,

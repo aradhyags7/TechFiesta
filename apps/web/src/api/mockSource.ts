@@ -90,6 +90,8 @@ export const mockSource: DataSource = {
         (r) => r.configuration.scenario_id === c.scenario_id && r.configuration.seed === c.seed && r.configuration.event_count === c.event_count,
       )?.result,
     ),
+  startSimulationRun: () => Promise.reject(new Unavailable("Simulation runs", "the synthetic fixture starts no run; switch to the live API")),
+  getSimulationRun: () => Promise.reject(new Unavailable("Simulation runs", "the synthetic fixture starts no run; switch to the live API")),
   // The fixture cannot run the engine, so it starts no AFCE job and has no job status.
   submitAfceJob: () => Promise.reject(new Unavailable("AFCE jobs", "the synthetic fixture runs no engine; switch to the live API")),
   getAfceJob: () => Promise.reject(new Unavailable("AFCE jobs", "the synthetic fixture runs no engine; switch to the live API")),

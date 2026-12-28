@@ -175,9 +175,10 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
       await expect(page.getByRole("group", { name: "Ring network: 2 rings, 2 supplied links" })).toBeVisible();
       await noGroundTruth(page);
 
-      // 10. Report: Samruddhi's view is not mounted yet, and the page says so.
+      // 10. Report: Samruddhi's view shows the checked report.
       await nav(page, /^Report$/).click();
-      await expect(page.getByRole("status").filter({ hasText: /Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/ })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText("Generated 2026-01-01 11:05:00 UTC", { exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("heading", { name: "Evidence ledger (4 IDs)" })).toBeVisible();
       await expect(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")).toHaveCount(0);
 
       expect(await fits(page)).toBe(true);

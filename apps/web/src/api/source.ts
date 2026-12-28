@@ -9,6 +9,7 @@
  * Every method returns contract types (api/generated/contracts.ts) unchanged.
  * Missing records resolve to `undefined`/omitted, never to fabricated values.
  */
+import type { CreateRunResponse, RunStatusResponse } from "./httpSource";
 import type {
   AccountRole,
   AfceResult,
@@ -133,10 +134,18 @@ export interface DataSource {
    */
   getAfceJob(runId: string): Promise<BackendAfceJobStatus | undefined>;
   /**
-   * Lab. POST /simulations is planned (202 with a scenario_id); no job status
-   * route is (awaiting Mayur and Shrikar, H-013). Undefined: no result.
+   * Lab, fixture only: the synthetic result for this configuration. Undefined: no
+   * result. The live API serves no simulation/simulation-result, so it answers
+   * Unavailable (H-013).
    */
   submitSimulation(configuration: SimulationConfiguration): Promise<SimulationResult | undefined>;
+  /**
+   * Lab, live only: POST /simulations. Resolves to the run the API started, as it
+   * answers it. The fixture starts no run, so it answers Unavailable.
+   */
+  startSimulationRun(configuration: SimulationConfiguration): Promise<CreateRunResponse>;
+  /** Lab, live only: that run from GET /simulations/{run_id}, or undefined when the API has no such run. */
+  getSimulationRun(runId: string): Promise<RunStatusResponse | undefined>;
   /**
    * Withheld planted truth. Only the Lab's evaluation mode may call this, and
    * only after detection output is captured (tests/unit/lab.test.tsx checks).

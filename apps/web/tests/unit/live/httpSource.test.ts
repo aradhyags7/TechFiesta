@@ -199,10 +199,43 @@ describe("live source on the backend's real shapes", () => {
   });
 
   it("serves nothing from the fixture for routes the backend lacks", async () => {
-    for (const p of [src.getScenario(), src.listFlowAllocations("x"), src.listExplanations("x"), src.getEmergence("x"), src.listFingerprints(), src.getGroundTruth("x")]) {
+    for (const p of [src.getScenario(), src.listExplanations("x"), src.getGroundTruth("x")]) {
       expect(await reason(p)).toBe("not served by the API yet (awaiting Shrikar, H-018)");
     }
     expect(calls).toEqual([]);
+  });
+
+  it("asks the API for allocations, emergence and fingerprints, and gives its answer or its error, never the fixture", async () => {
+    // No route is mocked, so each answers 404.
+    for (const p of [src.listFlowAllocations("R-001"), src.getEmergence("SYN-C1"), src.listFingerprints()]) {
+      await expect(p).rejects.toMatchObject({ status: 404 });
+    }
+    expect(calls.map((c) => c.url.pathname)).toEqual(["/api/v1/allocations", "/api/v1/rings/SYN-C1/emergence", "/api/v1/fingerprints"]);
+    expect(calls[0]!.url.searchParams.get("run_id")).toBe("R-001");
+
+    for (const path of ["/api/v1/allocations", "/api/v1/rings/SYN-C1/emergence", "/api/v1/fingerprints"]) routes[path] = () => B.json(B.page([]));
+    expect(await src.listFlowAllocations("R-001")).toEqual([]);
+    expect(await src.getEmergence("SYN-C1")).toBeUndefined();
+    expect(await src.listFingerprints()).toEqual([]);
+  });
+
+  it("starts a simulation run and gives only what the API answered, with no simulation result", async () => {
+    const config = { schema_version: "1.0.0", scenario_id: "SCN-typed", seed: 7, event_count: 999 } as const;
+    routes["/api/v1/simulations"] = () => B.json(B.runStarted("run-1"), 202);
+    expect(await src.startSimulationRun(config)).toEqual(B.runStarted("run-1"));
+    expect(calls[0]!.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(config);
+
+    routes["/api/v1/simulations/run-1"] = () => B.json(B.runStatus("run-1", "running"));
+    expect(await src.getSimulationRun("run-1")).toMatchObject({ run_id: "run-1", status: "running" });
+    expect(await src.getSimulationRun("run-none")).toBeUndefined();
+
+    const asked = calls.length;
+    expect(await reason(src.submitSimulation(config))).toContain("serves no simulation/simulation-result");
+    expect(calls).toHaveLength(asked);
+
+    routes["/api/v1/simulations"] = () => B.json({ schema_version: "1.0.0", status: "queued" }, 202);
+    expect(await reason(src.startSimulationRun(config))).toContain("missing run_id, dataset_id");
   });
 
   it("fetches one bounded page of live transactions and validates against v1 schema", async () => {

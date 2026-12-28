@@ -159,6 +159,19 @@ export const useAfceJob = (runId: string | null) =>
       return status === "queued" || status === "running" ? AFCE_JOB_POLL_MS : false;
     },
   });
+/** A simulation run's status, asked again on the same rule as useAfceJob. */
+export const useSimulationRun = (runId: string | null) =>
+  useQuery({
+    queryKey: qk.simulationRun(runId ?? ""),
+    queryFn: async () => (await src().getSimulationRun(runId!)) ?? null,
+    enabled: !!runId,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: (q) => {
+      const status = q.state.status === "success" ? q.state.data?.status : undefined;
+      return status === "queued" || status === "running" ? AFCE_JOB_POLL_MS : false;
+    },
+  });
 /** A case with no report is cached as null. The payload is checked by utils/report.ts before use. */
 export const useReport = (caseId: string | null) =>
   useQuery({ queryKey: qk.report(caseId ?? ""), queryFn: async () => (await src().getReport(caseId!)) ?? null, enabled: !!caseId });

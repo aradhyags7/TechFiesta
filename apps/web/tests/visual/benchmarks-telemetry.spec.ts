@@ -51,7 +51,8 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
     test("the report route checks and renders the active case's report", async ({ page }) => {
       const problems = watch(page);
       await page.goto("/reports?case_id=CASE-001");
-      await expect(page.getByRole("status").filter({ hasText: /Generated 2026-01-01 11:05:00 UTC · 4 evidence IDs/ })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText("Generated 2026-01-01 11:05:00 UTC", { exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("heading", { name: "Evidence ledger (4 IDs)" })).toBeVisible();
       await expect(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")).toHaveCount(0);
       await page.goto("/reports?case_id=CASE-002");
       await expect(page.getByText("No report supplied for CASE-002.")).toBeVisible({ timeout: 15_000 });

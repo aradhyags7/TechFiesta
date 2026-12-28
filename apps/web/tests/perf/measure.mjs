@@ -217,7 +217,7 @@ async function measureDemo(browser, viewport) {
     await step("12 Genome: chart drawn", () => nav(/Genome/).click(), () => shown(page.getByRole("img", { name: /^Descriptor values, fixture-desc-0\./ })));
     await step("13 Nexus: ring network drawn", () => nav(/Nexus/).click(), () =>
       page.locator('[data-testid="nexus-cosmos"][data-ready="true"]').waitFor({ timeout: 60_000 }));
-    await step("14 Report: view shown", () => nav(/^Report$/).click(), () => shown(page.getByText("Report view not mounted (awaiting Samruddhi, H-017).")));
+    await step("14 Report: view shown", () => nav(/^Report$/).click(), () => shown(page.getByRole("heading", { name: "Executive summary" })));
   } catch (e) {
     valid = false;
     process.exitCode = 1;

@@ -536,7 +536,7 @@ Missing-data example (needs a schema change, because today `simulated_run_id` an
 ## H-013: following a simulation job, and releasing ground truth for evaluation
 
 - **Owner:** Mayur (simulation), with Shrikar (backend APIs)
-- **Status:** open
+- **Status:** partly answered on main (743db0e): `POST /simulations` starts a run and `GET /simulations/{run_id}` gives its status. See the update below for what is still open.
 - **Contract:** `simulation/configuration`, `simulation/simulation-result`, `simulation/ground-truth`, `contracts/interfaces/simulation-to-engine.md`, `contracts/api/README.md` (`POST /simulations`)
 
 **Problem.**
@@ -550,6 +550,13 @@ Missing-data example (needs a schema change, because today `simulated_run_id` an
 2. Whether running the same configuration again gives the same dataset, and who assigns `dataset_id`.
 3. An approved way to release ground truth for evaluation: the route, who may call it, and the condition, for example only after detection output for that scenario has been recorded. Confirmation that detection services never receive it.
 4. Optionally, a way to record the captured detection output on the server, so that an evaluation can be checked later.
+
+**Update (main at 743db0e).** In live mode the Lab now sends the configuration to `POST /simulations` and follows the run with `GET /simulations/{run_id}`. Still open:
+
+- **The configuration has no effect.** `runs_api.py` drops `scenario_id` and `event_count`. It stores `seed` in the job, but nothing in `apps/worker/src` reads it. Every request runs the `sim-live-demo` dataset as it was loaded. Please use the three values, or refuse a configuration that cannot be run.
+- **No result.** Neither route gives a `simulation/simulation-result`, and a failed run has no error. The Lab shows the run, dataset, snapshot, case and status the API sends, and says that the result is unavailable. It no longer builds a result from what was typed.
+- **Reading a run needs no sign-in.** `app.py` answers `GET /runs/{run_id}` and `GET /simulations/{run_id}` before its authentication check, so they work without a reviewer. Every other read route needs one.
+- **Schemas** for both answers, which `contracts/` does not have.
 
 Field names below are suggestions.
 
@@ -758,7 +765,7 @@ Missing-data example (valid: no baseline was run, so Benchmarks shows the baseli
 ## H-017: mounting the report view
 
 - **Owner:** Samruddhi (reports, validation, presentation)
-- **Status:** open
+- **Status:** answered on main (59420d5): `src/features/reports/components/ReportView.tsx` exports `ReportView` with the proposed props, and `ReportMount` passes it the checked report. The view loads the evidence records itself.
 - **Contract:** `investigation/report`; `src/features/reports/CONTRACT.md`
 
 **Problem.** `src/features/reports/` has no component yet. The workstation must not guess its path, export or props, and must not render the report itself.
