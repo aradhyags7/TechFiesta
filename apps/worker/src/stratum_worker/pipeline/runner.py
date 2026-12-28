@@ -319,6 +319,25 @@ class PipelineInvestigationRunner(InvestigationRunner):
             snapshot_id=snapshot.snapshot_id, case_id=case_id,
         )
 
+        # Wire real multi-snapshot Chronos execution when references-only chronos_history is supplied.
+        chronos_history = request.configuration.get("chronos_history")
+        persisted_conn = getattr(self._persistence_adapter, "_conn", None)
+        if chronos_history is not None and persisted_conn is not None:
+            from dataclasses import replace
+            from stratum_worker.pipeline.chronos_resolver import execute_chronos_history
+
+            chronos_records = execute_chronos_history(
+                persisted_conn,
+                dataset_id=snapshot.dataset_id,
+                chronos_history=chronos_history,
+            )
+            if chronos_records:
+                existing = tuple(getattr(intelligence_output, "emergence_records", ()) or ())
+                intelligence_output = replace(
+                    intelligence_output,
+                    emergence_records=existing + chronos_records,
+                )
+
         self._emit_stage(
             "persistence", "started",
             run_id=run_id, dataset_id=snapshot.dataset_id,

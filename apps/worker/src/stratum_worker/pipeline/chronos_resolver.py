@@ -244,3 +244,112 @@ def resolve_or_record_detected_at(
     if _parse_utc(now) < _parse_utc(evidence_ready_at):
         return evidence_ready_at
     return now
+
+
+def execute_chronos_history(
+    conn: sqlite3.Connection,
+    *,
+    dataset_id: str,
+    chronos_history: Mapping[str, Any],
+) -> tuple[dict[str, Any], ...]:
+    """Resolve and run real Chronos multi-snapshot emergence detection.
+
+    Returns an empty tuple whenever history has fewer than 6 consecutive usable
+    daily observations or Chronos detects no confirmed emergence. Never invents
+    metrics, ChangePoint objects, or timestamps.
+    """
+    resolved = resolve_chronos_history(
+        conn, dataset_id=dataset_id, chronos_history=chronos_history
+    )
+    if not resolved.has_six_consecutive_usable or resolved.evidence_ready_at is None:
+        return ()
+
+    # Pick the longest consecutive usable daily sequence containing >= 6 observations.
+    usable_seq = max(
+        (seq for seq in resolved.consecutive_usable_runs if len(seq) >= _MIN_CONSECUTIVE_USABLE),
+        key=len,
+        default=(),
+    )
+    if not usable_seq:
+        return ()
+
+    from stratum_intelligence.chronos.lineage import CommunityRef
+    from stratum_intelligence.chronos.snapshots import prepare_snapshots
+    from stratum_intelligence.chronos.timeline import RecordedDetection, run_chronos
+
+    snapshot_records = []
+    tx_records = []
+    ring_records = []
+    for obs in usable_seq:
+        graph_id = f"graph-{dataset_id}-{obs.snapshot_id}"
+        snapshot_records.append(
+            {
+                "schema_version": "1.0.0",
+                "snapshot_id": obs.snapshot_id,
+                "graph_id": graph_id,
+                "as_of": obs.as_of,
+            }
+        )
+        for tx in obs.transactions:
+            tx_item: dict[str, Any] = {
+                "schema_version": "1.0.0",
+                "transaction_id": tx["transaction_id"],
+                "dataset_id": tx["dataset_id"],
+                "source_account_id": tx["source_account_id"],
+                "destination_account_id": tx["destination_account_id"],
+                "amount_minor": int(tx["amount_minor"]),
+                "currency": tx["currency"],
+                "timestamp": tx["timestamp"],
+            }
+            if tx.get("channel") is not None:
+                tx_item["channel"] = tx["channel"]
+            tx_records.append(tx_item)
+        for ring in obs.candidate_rings:
+            ring_records.append(
+                {
+                    "schema_version": "1.0.0",
+                    "ring_id": ring["ring_id"],
+                    "snapshot_id": obs.snapshot_id,
+                    "account_ids": list(ring["account_ids"]),
+                    "score": float(ring["score"]),
+                }
+            )
+
+    anchor_ref = CommunityRef(resolved.anchor_snapshot_id, resolved.anchor_ring_id)
+    if not any(
+        r["snapshot_id"] == anchor_ref.snapshot_id and r["ring_id"] == anchor_ref.ring_id
+        for r in ring_records
+    ):
+        return ()
+
+    hist_snaps = prepare_snapshots(snapshot_records, tx_records, dataset_id=dataset_id)
+    detected_at = resolve_or_record_detected_at(
+        conn,
+        dataset_id=dataset_id,
+        snapshot_id=resolved.anchor_snapshot_id,
+        ring_id=resolved.anchor_ring_id,
+        evidence_ready_at=resolved.evidence_ready_at,
+    )
+    timeline = run_chronos(
+        hist_snaps,
+        ring_records,
+        anchor=anchor_ref,
+        available_at=resolved.available_at_by_snapshot,
+        detections=(RecordedDetection(anchor_ref.ring_id, detected_at),),
+    )
+    out: list[dict[str, Any]] = []
+    for rec in timeline.emergence_records():
+        out.append(
+            {
+                "ring_id": rec["ring_id"],
+                "first_seen_at": rec["estimated_at"],
+                "estimated_at": rec["estimated_at"],
+                "detected_at": rec["detected_at"],
+                "snapshot_ids": [obs.snapshot_id for obs in usable_seq],
+                "details": {
+                    "anchor_snapshot_id": resolved.anchor_snapshot_id,
+                    "observation_count": len(usable_seq),
+                },
+            }
+        )
+    return tuple(out)
