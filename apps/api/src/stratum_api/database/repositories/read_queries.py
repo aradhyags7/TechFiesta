@@ -977,13 +977,15 @@ class ReadQueryRepository:
             "WHERE dataset_id = ? AND snapshot_id = ? AND account_id = ? LIMIT 1",
             (dataset_id, snapshot_id, account_id),
         ).fetchone()
-        role_row = self._conn.execute(
-            "SELECT ring_id, role, confidence FROM account_roles "
-            "WHERE dataset_id = ? AND snapshot_id = ? AND account_id = ? LIMIT 1",
+        role_rows = self._conn.execute(
+            "SELECT DISTINCT ring_id, role, confidence FROM account_roles "
+            "WHERE dataset_id = ? AND snapshot_id = ? AND account_id = ? "
+            "ORDER BY ring_id ASC, role ASC, confidence DESC",
             (dataset_id, snapshot_id, account_id),
-        ).fetchone()
+        ).fetchall()
+        role_row = role_rows[0] if role_rows else None
 
-        if not tx_rows and rs_row is None and role_row is None:
+        if not tx_rows and rs_row is None and not role_rows:
             raise LookupError(
                 f"Account '{account_id}' not found in dataset '{dataset_id}' at snapshot '{snapshot_id}'"
             )
@@ -997,6 +999,14 @@ class ReadQueryRepository:
                 "outgoing_amount_minor": int(r[4] or 0),
             }
             for r in tx_rows
+        ]
+        account_roles = [
+            {
+                "ring_id": r[0],
+                "role": r[1],
+                "confidence": float(r[2]),
+            }
+            for r in role_rows
         ]
         return {
             "schema_version": "1.0.0",
@@ -1014,15 +1024,8 @@ class ReadQueryRepository:
                 if rs_row is not None
                 else None
             ),
-            "account_role": (
-                {
-                    "ring_id": role_row[0],
-                    "role": role_row[1],
-                    "confidence": float(role_row[2]),
-                }
-                if role_row is not None
-                else None
-            ),
+            "account_role": account_roles[0] if account_roles else None,
+            "account_roles": account_roles,
             "activity_by_currency": activity_by_currency,
         }
 
@@ -1043,6 +1046,32 @@ class ReadQueryRepository:
             account_id=account_id, dataset_id=dataset_id, snapshot_id=snapshot_id
         )
         cutoff = self._require_dataset_snapshot(dataset_id, snapshot_id)
+        cursor_clause = ""
+        cursor_params: list[Any] = []
+        if cursor:
+            decoded_cp: str | None = None
+            decoded_ccy: str | None = None
+            try:
+                raw_pad = cursor + "=" * (-len(cursor) % 4)
+                parsed = json.loads(base64.urlsafe_b64decode(raw_pad.encode("ascii")).decode("utf-8"))
+                if (
+                    isinstance(parsed, list)
+                    and len(parsed) == 2
+                    and isinstance(parsed[0], str)
+                    and isinstance(parsed[1], str)
+                    and parsed[0]
+                    and parsed[1]
+                ):
+                    decoded_cp, decoded_ccy = parsed[0], parsed[1]
+            except Exception:
+                decoded_cp, decoded_ccy = None, None
+            if decoded_cp is not None and decoded_ccy is not None:
+                cursor_clause = "HAVING (counterparty_id > ? OR (counterparty_id = ? AND currency > ?)) "
+                cursor_params = [decoded_cp, decoded_cp, decoded_ccy]
+            else:
+                cursor_clause = "HAVING counterparty_id > ? "
+                cursor_params = [cursor]
+
         rows = self._conn.execute(
             "SELECT counterparty_id, currency, "
             "  SUM(in_cnt), SUM(in_amt), SUM(out_cnt), SUM(out_amt) "
@@ -1054,11 +1083,11 @@ class ReadQueryRepository:
             "  FROM transactions WHERE dataset_id = ? AND timestamp <= ? AND source_account_id = ? AND destination_account_id != ?"
             ") "
             "GROUP BY counterparty_id, currency "
-            + ("HAVING counterparty_id > ? " if cursor else "")
+            + cursor_clause
             + "ORDER BY counterparty_id ASC, currency ASC LIMIT ?",
             (
                 [dataset_id, cutoff, account_id, account_id, dataset_id, cutoff, account_id, account_id]
-                + ([cursor] if cursor else [])
+                + cursor_params
                 + [limit + 1]
             ),
         ).fetchall()
@@ -1079,5 +1108,13 @@ class ReadQueryRepository:
             }
             for r in page
         ]
-        next_cursor = str(page[-1][0]) if has_more and page else None
+        next_cursor = (
+            base64.urlsafe_b64encode(
+                json.dumps([str(page[-1][0]), str(page[-1][1])], separators=(",", ":")).encode("utf-8")
+            )
+            .decode("ascii")
+            .rstrip("=")
+            if has_more and page
+            else None
+        )
         return items, next_cursor
