@@ -89,11 +89,22 @@ class PipelineInvestigationRunner(InvestigationRunner):
             snapshot_id=request.snapshot_id, case_id=case_id,
         )
         try:
-            snapshot = self._dataset_loader.load(
-                dataset_id=request.dataset_id,
-                dataset_version=request.dataset_version,
-                snapshot_id=request.snapshot_id,
-            )
+            load_kwargs: dict[str, Any] = {
+                "dataset_id": request.dataset_id,
+                "dataset_version": request.dataset_version,
+                "snapshot_id": request.snapshot_id,
+            }
+            sim_overrides = {
+                key: request.configuration[key]
+                for key in ("scenario_id", "seed", "event_count")
+                if request.configuration.get(key) is not None
+            }
+            if sim_overrides:
+                from stratum_worker.pipeline.simulation_loader import SimulationDatasetLoader
+
+                if isinstance(self._dataset_loader, SimulationDatasetLoader):
+                    load_kwargs.update(sim_overrides)
+            snapshot = self._dataset_loader.load(**load_kwargs)
         except MissingDatasetError as exc:
             self._emit_stage(
                 "ingestion", "failed",

@@ -59,17 +59,28 @@ class SimulationDatasetLoader(DatasetLoader):
         self._currency = currency
 
     def load(
-        self, *, dataset_id: str, dataset_version: str, snapshot_id: str
+        self,
+        *,
+        dataset_id: str,
+        dataset_version: str,
+        snapshot_id: str,
+        scenario_id: str | None = None,
+        seed: int | None = None,
+        event_count: int | None = None,
     ) -> LoadedSnapshot:
         from stratum_simulation.scenarios import generate_scenario
 
+        effective_scenario = self._scenario_id if scenario_id is None else scenario_id
+        effective_seed = self._seed if seed is None else seed
+        effective_event_count = self._event_count if event_count is None else event_count
+
         # Intentionally discard GroundTruth (_truth) for strict truth-label isolation.
         txs, _truth = generate_scenario(
-            self._scenario_id,
+            effective_scenario,
             dataset_id=dataset_id,
-            seed=self._seed,
+            seed=effective_seed,
             account_count=self._account_count,
-            event_count=self._event_count,
+            event_count=effective_event_count,
             start_time=self._start_time,
             currency=self._currency,
         )

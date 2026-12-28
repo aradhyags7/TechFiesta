@@ -38,6 +38,34 @@ class SimulationDatasetLoaderTests(unittest.TestCase):
         self.assertEqual(s1.payload["batch"], s1_again.payload["batch"])
         self.assertEqual(s1.payload["account_graph"], s1_again.payload["account_graph"])
 
+    def test_per_run_overrides_do_not_cross_contaminate_defaults(self) -> None:
+        loader = SimulationDatasetLoader(
+            scenario_id="fan-in",
+            seed=42,
+            account_count=10,
+            event_count=12,
+        )
+        default_a = loader.load(dataset_id="ds-live", dataset_version="v1", snapshot_id="snap-a")
+        overridden = loader.load(
+            dataset_id="ds-live",
+            dataset_version="v1",
+            snapshot_id="snap-b",
+            scenario_id="multi-layer-chain",
+            seed=99,
+            event_count=8,
+        )
+        default_b = loader.load(dataset_id="ds-live", dataset_version="v1", snapshot_id="snap-a")
+
+        # Per-run override changes generated output and preserves GroundTruth isolation.
+        self.assertEqual(len(overridden.payload["batch"]), 8)
+        self.assertNotEqual(default_a.payload["batch"], overridden.payload["batch"])
+        self.assertNotIn("truth", overridden.payload)
+        self.assertNotIn("ground_truth", overridden.payload)
+
+        # Subsequent default call is unaffected by the previous override.
+        self.assertEqual(default_a.payload["batch"], default_b.payload["batch"])
+        self.assertEqual(len(default_b.payload["batch"]), 12)
+
 
 if __name__ == "__main__":
     unittest.main()

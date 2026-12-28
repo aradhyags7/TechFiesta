@@ -75,6 +75,16 @@ class RunsAPIRouter:
         if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
             return _error(400, "invalid_request", "Field 'seed' must be an integer when provided")
 
+        scenario_id = body.get("scenario_id")
+        if scenario_id is not None:
+            if not isinstance(scenario_id, str) or not scenario_id.strip():
+                return _error(400, "invalid_request", "Field 'scenario_id' must be a non-empty string when provided")
+            scenario_id = scenario_id.strip()
+
+        event_count = body.get("event_count")
+        if event_count is not None and (isinstance(event_count, bool) or not isinstance(event_count, int) or event_count < 1):
+            return _error(400, "invalid_request", "Field 'event_count' must be a positive integer when provided")
+
         window = body.get("window")
         if window is not None and not isinstance(window, dict):
             return _error(400, "invalid_request", "Field 'window' must be a JSON object when provided")
@@ -87,7 +97,9 @@ class RunsAPIRouter:
         normalized = {
             "dataset_id": dataset_id,
             "currency": currency,
+            "scenario_id": scenario_id,
             "seed": seed,
+            "event_count": event_count,
             "window": window,
         }
         canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"))
@@ -165,7 +177,9 @@ class RunsAPIRouter:
                                 "run_id": job_id,
                                 "case_id": case_id,
                                 "currency": currency,
+                                "scenario_id": scenario_id,
                                 "seed": seed,
+                                "event_count": event_count,
                                 "window": window,
                             },
                         },
