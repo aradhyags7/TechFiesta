@@ -27,6 +27,7 @@ def repo() -> LineageRepository:
         "006_intelligence_artifacts",
         "007_emergence_timestamps",
         "008_transaction_snapshot_id",
+        "009_bystander_reviews",
     ]
     # Idempotent re-run
     assert apply_migrations(conn) == []

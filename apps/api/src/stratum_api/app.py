@@ -25,6 +25,7 @@ from stratum_api.realtime.telemetry import build_telemetry_payload, record_laten
 from stratum_api.realtime.wsgi_sse import _extract_headers, make_sse_wsgi_app
 from stratum_api.routes.v1 import ReadAPIRouter
 from stratum_api.routes.v1.afce_api import AFCEJobsAPIRouter
+from stratum_api.routes.v1.bystander_reviews_api import BystanderReviewsAPIRouter
 from stratum_api.routes.v1.counterfactual_api import CounterfactualAPIRouter
 from stratum_api.routes.v1.feedback_api import FeedbackAPIRouter
 from stratum_api.routes.v1.runs_api import RunsAPIRouter
@@ -68,6 +69,7 @@ def create_wsgi_app(
 
     read_router = ReadAPIRouter(ReadQueryRepository(conn))
     feedback_router = FeedbackAPIRouter(LineageRepository(conn), auth)
+    bystander_reviews_router = BystanderReviewsAPIRouter(conn, auth)
     afce_jobs_router = AFCEJobsAPIRouter(conn, auth)
     counterfactual_router = CounterfactualAPIRouter(conn, auth)
     runs_router = RunsAPIRouter(conn, auth)
@@ -143,6 +145,28 @@ def create_wsgi_app(
             and parts[0] == "api"
             and parts[1] == "v1"
             and parts[2] == "cases"
+            and parts[4] == "bystander-reviews"
+        ):
+            length = int(environ.get("CONTENT_LENGTH") or 0)
+            raw = environ["wsgi.input"].read(length) if length > 0 else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return _finish(
+                    400,
+                    {"schema_version": "1.0.0", "code": "invalid_json", "message": "Invalid JSON body", "request_id": _req_id()},
+                )
+            status, payload = bystander_reviews_router.submit_review(
+                case_id=parts[3], body=body, headers=headers
+            )
+            return _finish(status, payload)
+
+        if (
+            method == "POST"
+            and len(parts) == 5
+            and parts[0] == "api"
+            and parts[1] == "v1"
+            and parts[2] == "cases"
             and parts[4] == "feedback"
         ):
             length = int(environ.get("CONTENT_LENGTH") or 0)
@@ -170,6 +194,20 @@ def create_wsgi_app(
 
         if method == "GET" and len(parts) == 4 and parts[:2] == ["api", "v1"] and parts[2] in ("runs", "simulations"):
             status, payload = runs_router.get_run(run_id=parts[3])
+            return _finish(status, payload)
+
+        if (
+            method == "GET"
+            and len(parts) == 5
+            and parts[0] == "api"
+            and parts[1] == "v1"
+            and parts[2] == "cases"
+            and parts[4] == "bystander-reviews"
+        ):
+            qs_br = {k: v[0] for k, v in parse_qs(environ.get("QUERY_STRING", "")).items()}
+            status, payload = bystander_reviews_router.list_reviews(
+                case_id=parts[3], run_id=qs_br.get("run_id")
+            )
             return _finish(status, payload)
 
         if method == "GET" and path == "/api/v1/telemetry":
