@@ -83,7 +83,7 @@ class ReadAPIRouter:
                 case = self._repo.get_case(parts[1])
                 if case is None:
                     return _error(404, "not_found", f"Case '{parts[1]}' not found")
-                return _error(501, "not_implemented", "Explanations are not served yet")
+                return 200, _paginated(self._repo.list_case_explanations(parts[1]), None)
 
             if len(parts) == 3 and parts[0] == "cases" and parts[2] == "audit-events":
                 case = self._repo.get_case(parts[1])

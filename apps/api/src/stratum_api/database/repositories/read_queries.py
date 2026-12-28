@@ -476,6 +476,39 @@ class ReadQueryRepository:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def list_case_explanations(self, case_id: str) -> list[dict[str, Any]]:
+        """Build contract-valid v1 explanations strictly from persisted case/run facts."""
+        case = self.get_case(case_id)
+        if case is None:
+            return []
+        run_id = case.get("run_id")
+        ring_ids = list(dict.fromkeys(case.get("ring_ids") or []))
+        evidence_ids = sorted(set(case.get("evidence_ids") or []))
+        if not run_id and not evidence_ids:
+            return []
+
+        parts = [f"Case {case_id} (status={case['status']}, rings={len(ring_ids)}, evidence={len(evidence_ids)})"]
+        if run_id:
+            metrics = self._conn.execute(
+                "SELECT explored, pruned, elapsed_ms FROM search_metrics WHERE run_id = ? LIMIT 1",
+                (run_id,),
+            ).fetchone()
+            if metrics is not None:
+                parts.append(
+                    f"AFCE run {run_id}: explored={int(metrics[0])}, pruned={int(metrics[1])}, elapsed_ms={int(metrics[2])}"
+                )
+            else:
+                parts.append(f"Linked run {run_id}")
+        text = "; ".join(parts) + "."
+        return [
+            {
+                "schema_version": "1.0.0",
+                "case_id": case_id,
+                "evidence_ids": evidence_ids,
+                "text": text,
+            }
+        ]
+
     def list_case_audit_events(self, case_id: str) -> list[dict[str, Any]]:
         rows = self._conn.execute(
             "SELECT * FROM audit_events WHERE case_id = ? ORDER BY timestamp ASC, event_id ASC",
